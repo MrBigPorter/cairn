@@ -1,0 +1,80 @@
+"""最小 LLM 客户端：一次非流式 chat completions 调用。
+
+这是 I1 的全部"Agent 能力"：把 messages 发出去，拿回一段文本。
+I2 会把它改造成流式，I3 会在它上面长出工具循环。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import httpx
+
+from .config import Settings
+
+
+class LLMError(RuntimeError):
+    """调用模型失败（网络、鉴权、限流、响应格式）。"""
+
+
+@dataclass
+class ChatResult:
+    text: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
+def chat(
+    messages: list[dict],
+    settings: Settings | None = None,
+    *,
+    transport: httpx.BaseTransport | None = None,
+) -> ChatResult:
+    """发送一轮对话。transport 参数只为测试注入 mock，业务代码不用传。"""
+    settings = settings or Settings.from_env()
+    url = f"{settings.base_url.rstrip('/')}/chat/completions"
+    payload = {
+        "model": settings.model,
+        "messages": messages,
+        "stream": False,
+    }
+    headers = {
+        "Authorization": f"Bearer {settings.api_key}",
+        "Content-Type": "application/json",
+    }
+
+    try:
+        with httpx.Client(timeout=settings.timeout, transport=transport) as client:
+            response = client.post(url, json=payload, headers=headers)
+    except httpx.TimeoutException as exc:
+        raise LLMError(f"请求超时（{settings.timeout}s）：{url}") from exc
+    except httpx.HTTPError as exc:
+        raise LLMError(f"网络请求失败：{exc}") from exc
+
+    if response.status_code == 401:
+        raise LLMError("鉴权失败（401）：检查 DEEPSEEK_API_KEY 是否正确、是否过期。")
+    if response.status_code == 429:
+        raise LLMError("被限流（429）：稍后重试，或检查账户额度。")
+    if response.status_code >= 400:
+        body = response.text[:300]
+        raise LLMError(f"模型返回 HTTP {response.status_code}：{body}")
+
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise LLMError(f"响应不是合法 JSON：{response.text[:300]}") from exc
+
+    choices = data.get("choices") or []
+    if not choices:
+        raise LLMError(f"响应里没有 choices：{str(data)[:300]}")
+
+    content = (choices[0].get("message") or {}).get("content")
+    if not isinstance(content, str):
+        raise LLMError(f"无法从响应中取出 message.content：{str(data)[:300]}")
+
+    usage = data.get("usage") or {}
+    return ChatResult(
+        text=content,
+        prompt_tokens=int(usage.get("prompt_tokens", 0)),
+        completion_tokens=int(usage.get("completion_tokens", 0)),
+    )
