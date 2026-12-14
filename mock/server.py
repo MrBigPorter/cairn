@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST = "127.0.0.1"
@@ -38,6 +39,10 @@ class Handler(BaseHTTPRequestHandler):
         last = messages[-1].get("content", "") if messages else ""
         text = f"[mock] 收到 {len(messages)} 条消息，最后一条是：{last}"
 
+        if body.get("stream"):
+            self._send_stream(text)
+            return
+
         self._send_json(
             200,
             {
@@ -66,6 +71,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _send_stream(self, text: str) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        for i in range(0, len(text), 4):
+            piece = text[i:i + 4]
+            event = {"choices": [{"delta": {"content": piece}}]}
+            self.wfile.write(f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode())
+            self.wfile.flush()
+            time.sleep(0.02)
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.wfile.flush()
 
     def log_message(self, fmt: str, *args) -> None:
         print(f"[mock] {self.address_string()} {fmt % args}")

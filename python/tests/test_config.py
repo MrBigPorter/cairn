@@ -28,3 +28,16 @@ def test_missing_key_raises_actionable_error(monkeypatch: pytest.MonkeyPatch) ->
 
     assert ".env.example" in str(exc_info.value)
     assert "mock" in str(exc_info.value)
+
+
+def test_timeout_read_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("AGENTLAB_TIMEOUT", "5")
+    assert Settings.from_env().timeout == 5.0
+
+
+def test_invalid_timeout_raises_actionable_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("AGENTLAB_TIMEOUT", "abc")
+    with pytest.raises(ConfigError, match="AGENTLAB_TIMEOUT"):
+        Settings.from_env()

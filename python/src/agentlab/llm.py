@@ -6,6 +6,7 @@ I2 会把它改造成流式，I3 会在它上面长出工具循环。
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 
 import httpx
@@ -22,6 +23,7 @@ class ChatResult:
     text: str
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    total_tokens: int = 0
 
 
 def chat(
@@ -55,6 +57,9 @@ def chat(
         raise LLMError("鉴权失败（401）：检查 DEEPSEEK_API_KEY 是否正确、是否过期。")
     if response.status_code == 429:
         raise LLMError("被限流（429）：稍后重试，或检查账户额度。")
+    if response.status_code >= 500:
+        body = response.text[:300]
+        raise LLMError(f"模型服务端错误（{response.status_code}）：{body}")
     if response.status_code >= 400:
         body = response.text[:300]
         raise LLMError(f"模型返回 HTTP {response.status_code}：{body}")
@@ -77,4 +82,58 @@ def chat(
         text=content,
         prompt_tokens=int(usage.get("prompt_tokens", 0)),
         completion_tokens=int(usage.get("completion_tokens", 0)),
+        total_tokens=int(usage.get("total_tokens", 0)),
     )
+
+
+def chat_stream(
+    messages: list[dict],
+    settings: Settings | None = None,
+    *,
+    transport: httpx.BaseTransport | None = None,
+):
+    """流式发送一轮对话，逐块 yield 文本增量（SSE）。"""
+    settings = settings or Settings.from_env()
+    url = f"{settings.base_url.rstrip('/')}/chat/completions"
+    payload = {
+        "model": settings.model,
+        "messages": messages,
+        "stream": True,
+    }
+    headers = {
+        "Authorization": f"Bearer {settings.api_key}",
+        "Content-Type": "application/json",
+    }
+
+    try:
+        with httpx.Client(timeout=settings.timeout, transport=transport) as client:
+            with client.stream("POST", url, json=payload, headers=headers) as response:
+                if response.status_code == 401:
+                    raise LLMError("鉴权失败（401）：检查 DEEPSEEK_API_KEY 是否正确、是否过期。")
+                if response.status_code == 429:
+                    raise LLMError("被限流（429）：稍后重试，或检查账户额度。")
+                if response.status_code >= 500:
+                    raise LLMError(f"模型服务端错误（{response.status_code}）")
+                if response.status_code >= 400:
+                    raise LLMError(f"模型返回 HTTP {response.status_code}")
+
+                for line in response.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[len("data:") :].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except ValueError as exc:
+                        raise LLMError(f"流式响应不是合法 JSON：{data[:100]}") from exc
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    content = (choices[0].get("delta") or {}).get("content")
+                    if isinstance(content, str) and content:
+                        yield content
+    except httpx.TimeoutException as exc:
+        raise LLMError(f"请求超时（{settings.timeout}s）：{url}") from exc
+    except httpx.HTTPError as exc:
+        raise LLMError(f"网络请求失败：{exc}") from exc

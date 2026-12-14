@@ -46,4 +46,12 @@ class Settings(BaseModel):
                 "AGENTLAB_BASE_URL=http://127.0.0.1:8787/v1"
             )
 
-        return cls(api_key=api_key, base_url=base_url, model=model)
+        timeout_raw = os.getenv("AGENTLAB_TIMEOUT")
+        try:
+            timeout = float(timeout_raw) if timeout_raw is not None else 60.0
+        except ValueError as exc:
+            raise ConfigError(
+                f"AGENTLAB_TIMEOUT 必须是数字，当前是：{timeout_raw!r}\n  例：AGENTLAB_TIMEOUT=30"
+            ) from exc
+
+        return cls(api_key=api_key, base_url=base_url, model=model, timeout=timeout)
