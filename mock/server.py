@@ -16,6 +16,102 @@ HOST = "127.0.0.1"
 PORT = 8787
 
 
+def _first_user(messages: list[dict]) -> str:
+    for message in messages:
+        if message.get("role") == "user":
+            return str(message.get("content") or "")
+    return ""
+
+
+def _tool_count(messages: list[dict]) -> int:
+    return sum(1 for message in messages if message.get("role") == "tool")
+
+
+def _final_payload(text: str, model: str) -> dict:
+    return {
+        "id": "mock-1",
+        "object": "chat.completion",
+        "model": model,
+        "choices": [
+            {"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}
+        ],
+        "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": len(text),
+            "total_tokens": 10 + len(text),
+        },
+    }
+
+
+def _tool_call_payload(n: int, name: str, arguments: dict, model: str) -> dict:
+    return {
+        "id": "mock-1",
+        "object": "chat.completion",
+        "model": model,
+        "choices": [
+            {
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": f"call_{n}",
+                            "type": "function",
+                            "function": {
+                                "name": name,
+                                "arguments": json.dumps(arguments, ensure_ascii=False),
+                            },
+                        }
+                    ],
+                },
+                "finish_reason": "tool_calls",
+            }
+        ],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20},
+    }
+
+
+def _tool_scene(messages: list[dict], model: str) -> dict | None:
+    """按首个 user 消息的关键词脚本化返回 tool_calls，未命中返回 None。"""
+    first = _first_user(messages)
+    last = messages[-1] if messages else {}
+    n = _tool_count(messages)
+
+    def final() -> dict:
+        return _final_payload(f"[mock] 工具结果是：{last.get('content', '')}", model)
+
+    if "然后计算" in first:
+        prefix, _, expr = first.partition("然后计算")
+        _, _, path = prefix.partition("读")
+        path, expr = path.strip(), expr.strip()
+        if n == 0:
+            return _tool_call_payload(n + 1, "read_file", {"path": path}, model)
+        if n == 1:
+            return _tool_call_payload(n + 1, "calculator", {"expression": expr}, model)
+        return final()
+
+    if "重试" in first:
+        if n == 0:
+            return _tool_call_payload(n + 1, "calculator", {"expression": "1/0"}, model)
+        if n == 1 and str(last.get("content", "")).startswith("错误："):
+            return _tool_call_payload(n + 1, "calculator", {"expression": "6*7"}, model)
+        return final()
+
+    for keyword, name, arg_key in (
+        ("计算", "calculator", "expression"),
+        ("读", "read_file", "path"),
+        ("抓", "http_get", "url"),
+    ):
+        if keyword in first:
+            if n == 0:
+                value = first.split(keyword, 1)[1].strip()
+                return _tool_call_payload(n + 1, name, {arg_key: value}, model)
+            return final()
+
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/health":
@@ -36,6 +132,13 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         messages = body.get("messages") or []
+        model = body.get("model", "mock")
+        if body.get("tools") and not body.get("stream"):
+            payload = _tool_scene(messages, model)
+            if payload is not None:
+                self._send_json(200, payload)
+                return
+
         last = messages[-1].get("content", "") if messages else ""
         text = f"[mock] 收到 {len(messages)} 条消息，最后一条是：{last}"
 

@@ -829,3 +829,162 @@ def countdown(n: int):
 
 </details>
 
+## I3 手写工具循环：function calling、**kwargs、异常变字符串
+
+配合 [03_tool_agent.py](python/scripts/03_tool_agent.py)、[agent.py](python/src/agentlab/agent.py)、[tools.py](python/src/agentlab/tools.py) 一起读。
+
+### 1. function calling 的回合流程
+
+```
+user: "计算 2+3*4"
+  ↓ 请求里带 tools: [三个工具的 schema]
+assistant: content=null,
+           tool_calls=[{id:"call_1", function:{name:"calculator", arguments:'{"expression":"2+3*4"}'}}]
+  ↓ 你执行 execute_tool → 把结果作为 tool 消息回填进 messages
+{"role":"tool","tool_call_id":"call_1","content":"14"}
+  ↓ 再请求（带着完整历史）
+assistant: content="[mock] 工具结果是：14"   ← 最终回答，循环结束
+```
+
+循环条件很简单：**还有 `tool_calls` 就执行、回填、继续；没有就是最终回答**。模型不知道你的工具怎么实现，它只知道 schema 和回填的字符串。
+
+### 2. tool schema：用 JSON 描述参数
+
+```python
+{
+    "type": "function",
+    "function": {
+        "name": "calculator",
+        "description": "计算数学表达式，支持 + - * / // % ** 和括号",
+        "parameters": {
+            "type": "object",
+            "properties": {"expression": {"type": "string"}},
+            "required": ["expression"],
+        },
+    },
+}
+```
+
+- `parameters` 是一段 **JSON Schema**：描述「参数是一个对象，有哪些字段、什么类型、哪些必填」。
+- 模型照着 schema 生成 `arguments`——注意 **`arguments` 是字符串**（`'{"expression":"2+3*4"}'`），不是 dict，所以要 `json.loads` 才能用。
+- **Go 对照**：schema ≈ 接口契约/校验规则；解析 `arguments` ≈ `json.Unmarshal` 到 struct，只是 Python 直接得到 dict。
+
+### 3. 关键字参数与 `**kwargs`
+
+```python
+def build_schema(name: str, description: str, **properties: str) -> dict:
+    # properties 收集所有没被 name/description 接住的具名参数
+    ...
+
+build_schema("calculator", "算数", expression="string")
+# properties == {"expression": "string"}
+```
+
+- `**kwargs`：把「多出来的具名参数」收进一个 **dict**。
+- 反向操作 `fn(**args)`：把 dict **拆开**成具名参数传进去——`execute_tool` 里就是 `_TOOLS[name](**args)`，`args = {"expression": "2+3*4"}` 变成 `calculator(expression="2+3*4")`。
+- 别忘了区分：`def f(a, *, b)` 里的 `*` 表示「后面的参数必须写成关键字传」，`**kwargs` 是「收集任意关键字参数」。
+- **Go 对照**：Go 没有 `**kwargs`；最接近的是传一个参数结构体（`opts Options`）或 option funcs（`WithTimeout(5)`）。
+
+### 4. 异常变成字符串：为什么不崩？
+
+```python
+def execute_tool(name: str, arguments: str) -> str:
+    ...
+    try:
+        return _TOOLS[name](**args)
+    except Exception as exc:
+        return f"错误：{exc}"
+```
+
+工具失败（除零、文件不存在、路径越权）时**不往外抛**，而是变成 `"错误：..."` 字符串回填给模型。模型看不到 Python traceback，它只能看到 `role=tool` 的消息内容——所以把错误写成它看得懂的文字，它下一轮就能换参数、或向用户解释原因（自纠错）。
+
+如果让异常直接冒出去，整个进程就崩了，模型根本没有第二次机会。
+
+**Go 对照**：≈ handler 里把 `err` 转成 `{"error": "..."}` 返回，而不是 `panic`。`except Exception` 在这里是**故意的边界**：工具是可插拔的第三方代码，边界上兜底。
+
+### 5. JSON 往返
+
+```python
+args = json.loads(arguments)          # 字符串 → dict
+fn(**args)                            # 执行
+json.dumps(obj, ensure_ascii=False)   # dict → 字符串（中文不转 \uXXXX）
+```
+
+协议里 `arguments` 是字符串，所以「字符串 ↔ dict」的往返每轮都在发生。
+
+### 6. 装饰器「会用」层
+
+`@classmethod`、`@dataclass`、`@staticmethod` 都是**装饰器**：
+
+```python
+@dataclass
+class Usage: ...
+
+# 大致等价于
+class Usage: ...
+Usage = dataclass(Usage)
+```
+
+`@名字` 写在 `def`/`class` 上面，就是「把下面的定义交给这个名字的函数加工一下，再用结果替换它」。我们只要求**看得懂 `@xxx` 是标记/加工**，不要求自己写。Go 没有对应语法，接近的是中间件包装或代码生成。
+
+### 7. 给循环加上限
+
+```python
+for round_no in range(1, max_rounds + 1):
+    ...
+raise LLMError(f"工具调用轮数超过上限（{max_rounds}）")
+```
+
+模型理论上可能一直要工具；`max_rounds` 是兜底。I2 的 `while True` 靠用户退出，这里靠明确的上限。
+
+### 本节练习
+
+做完 `python/scripts/exercises/07_tools_and_json.py` 里的 3 个 TODO：
+
+```bash
+cd python && uv run python scripts/exercises/07_tools_and_json.py
+```
+
+看到 `I3 练习通过 ✅` 就算过。
+
+### 你来讲
+
+工具执行报错时，为什么不让程序崩掉，而是把错误变成字符串写回对话？
+
+### 练习答案（先做再看）
+
+<details>
+<summary>点开看参考实现</summary>
+
+```python
+import json
+
+
+def build_schema(name: str, description: str, **properties: str) -> dict:
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": {key: {"type": value} for key, value in properties.items()},
+                "required": list(properties),
+            },
+        },
+    }
+
+
+def round_trip(obj):
+    return json.loads(json.dumps(obj))
+
+
+def safe_call(fn, **kwargs) -> str:
+    try:
+        return f"ok: {fn(**kwargs)}"
+    except Exception as exc:
+        return f"错误：{exc}"
+```
+
+</details>
+

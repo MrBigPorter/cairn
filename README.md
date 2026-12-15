@@ -64,8 +64,8 @@ go/toolsvc/           # 第 5 轮：工具服务
 | 迭代 | 交付物 | 语言分工 | 状态 |
 |---|---|---|---|
 | I1 | 单轮对话 CLI | 纯 Python | ✅ |
-| I2 | 多轮 + 流式 REPL | 纯 Python | ⬜ |
-| I3 | 手写工具循环（3 个工具） | 纯 Python | ⬜ |
+| I2 | 多轮 + 流式 REPL | 纯 Python | ✅ |
+| I3 | 手写工具循环（3 个工具） | 纯 Python | ✅ |
 | I4 | Agent 服务 + Go SSE 网关 | Python + Go | ⬜ |
 | I5 | 工具并发 + Go 工具服务 | Python + Go | ⬜ |
 | I6 | 记忆 + 最小 RAG（带引用） | Python + Go | ⬜ |

@@ -25,3 +25,9 @@
 - 新 Python 点：生成器与 `yield`（暂停/恢复、迭代器、`list()` 消费）、SSE 行格式（`data:` 前缀、空行分隔、`[DONE]` 终止）、`while True` + `input()`、`EOFError`/`KeyboardInterrupt` 干净退出、`argparse`（`action="store_true"`/`type=int`/`default`）、字符串切片 `line[len("data:"):].strip()`、`json.loads`/`json.dumps`、`.get()` 链防御取值、`print(end="", flush=True)` 打字机输出、ruff（format + lint，≈ gofmt + go vet）。
 - 踩坑 / 失败模式：`parse_sse` 里写了 `yield` 后函数变成生成器，不再返回列表 → `assert 生成器 == 列表` 永远失败；`return` 缩进留在 `for` 循环体内 → 第一轮就返回、只拿到一项；`def f(): ...` 仍是返回 `None` 的占位；`from json import JSONDecodeError` 只导入一个名字，`json.loads` 不可用；字符串不能按字段下标取（`string indices must be integers`）——必须先 `json.loads` 成 dict；工具不会提示「`return` 写在循环里」这种逻辑错误，只能靠测试/断言抓。
 - Go 对照：`yield` ≈ channel 生产者 goroutine（但生成器单线程、懒）、`range(n, 0, -1)` ≈ `for i := n; i > 0; i--`、`EOFError`/`KeyboardInterrupt` ≈ `scanner.Scan()` 返回 false + `signal.Notify`、dict 缺键抛 `KeyError` vs Go map 返回零值（所以 Python 用 `.get()`）、`json.loads` ≈ `json.Unmarshal`（直接得 dict，不用预定义 struct）、字符串切片 `line[5:]` 两边都返回字符串、`argparse` ≈ `flag` 包。
+
+## I3 手写工具循环（2026-12-15）
+
+- 新 Python 点：`**kwargs` 把多出来的具名参数收成 dict、`fn(**args)` 拆包调用、JSON Schema 描述工具参数、`json.loads` / `json.dumps(..., ensure_ascii=False)` 往返、`ast.parse(..., mode="eval")` + 白名单递归求值（安全替代 `eval`）、`Path.resolve()` + `is_relative_to` 防路径越界、装饰器 `@xxx` 会用层（`@classmethod`/`@dataclass` 都是）、工具边界 `except Exception` 变错误字符串、`range(1, max_rounds + 1)` 兜底上限。
+- 踩坑 / 失败模式：模型只回 `tool_calls` 时 `content` 是 `None`，旧 `chat()` 直接抛 LLMError——必须允许「无文本、有工具调用」；`arguments` 是 JSON 字符串不是 dict，`**args` 前要先 `json.loads`；工具异常若任意外抛会打断整个循环、模型看不到错误，必须在工具边界 catch 成 `"错误：..."` 回填；`read_file` 直接拼路径会被 `../` 或绝对路径逃逸，`resolve()` 后必须校验 `is_relative_to`；`eval` 能执行任意代码，改用 `ast` 白名单。
+- Go 对照：`**kwargs` ≈ 参数结构体 / option funcs、`execute_tool` 的 catch-all ≈ handler 里把 `err` 转成 JSON 错误字段而不是 panic、工具注册表 `dict[str, Callable]` ≈ `map[string]func`、`is_relative_to` 校验 ≈ `filepath.Rel` 检查 `..`、装饰器 ≈ 中间件包装 / 代码生成（Go 无语法对应）。

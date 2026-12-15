@@ -7,7 +7,7 @@ I2 会把它改造成流式，I3 会在它上面长出工具循环。
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 
@@ -24,12 +24,15 @@ class ChatResult:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
+    tool_calls: list[dict] = field(default_factory=list)
+    message: dict = field(default_factory=dict)
 
 
 def chat(
     messages: list[dict],
     settings: Settings | None = None,
     *,
+    tools: list[dict] | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> ChatResult:
     """发送一轮对话。transport 参数只为测试注入 mock，业务代码不用传。"""
@@ -40,6 +43,8 @@ def chat(
         "messages": messages,
         "stream": False,
     }
+    if tools:
+        payload["tools"] = tools
     headers = {
         "Authorization": f"Bearer {settings.api_key}",
         "Content-Type": "application/json",
@@ -73,16 +78,22 @@ def chat(
     if not choices:
         raise LLMError(f"响应里没有 choices：{str(data)[:300]}")
 
-    content = (choices[0].get("message") or {}).get("content")
-    if not isinstance(content, str):
+    message = choices[0].get("message") or {}
+    content = message.get("content")
+    tool_calls = message.get("tool_calls") or []
+    if (content is not None and not isinstance(content, str)) or (
+        content is None and not tool_calls
+    ):
         raise LLMError(f"无法从响应中取出 message.content：{str(data)[:300]}")
 
     usage = data.get("usage") or {}
     return ChatResult(
-        text=content,
+        text=content if isinstance(content, str) else "",
         prompt_tokens=int(usage.get("prompt_tokens", 0)),
         completion_tokens=int(usage.get("completion_tokens", 0)),
         total_tokens=int(usage.get("total_tokens", 0)),
+        tool_calls=tool_calls,
+        message=message,
     )
 
 
