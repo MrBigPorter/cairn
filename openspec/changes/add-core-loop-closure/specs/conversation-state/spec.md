@@ -1,11 +1,11 @@
 ## Purpose
 
-为 Agent 对话提供服务端持久化的会话状态与可靠消息生命周期：Go 网关作为唯一写者把 session、消息、事件与幂等键存入 SQLite，保证顺序、幂等、取消落库、并发回合互斥与重启恢复，让无状态流式对话升级为可恢复、可审计的完整闭环。
+为 Agent 对话提供服务端持久化的会话状态与可靠消息生命周期：Go 网关作为唯一写者把 session、消息、事件与幂等键存入其独占的 PostgreSQL 17 数据库 `cairn_gateway`（GORM v2 + pgx v5，golang-migrate 版本化迁移），保证顺序、幂等、取消落库、并发回合互斥与重启恢复，让无状态流式对话升级为可恢复、可审计的完整闭环。
 
 ## ADDED Requirements
 
 ### Requirement: 会话与消息持久化
-系统 SHALL 在 Go 网关拥有的 SQLite 中持久化会话、消息与消息事件；Python 服务 MUST NOT 直连该数据库。每条消息记录状态、角色、内容/错误码与创建/更新时间，状态限于 `streaming`、`done`、`cancelled`、`error`。
+系统 SHALL 在 Go 网关独占的 PostgreSQL 17 数据库（`cairn_gateway`，独立迁移目录与迁移/运行时角色）中持久化会话、消息与消息事件；Python 服务 MUST NOT 直连数据库，其他 Go 服务 MUST NOT 读写该库。标识使用 UUIDv7/带前缀 ID，时间使用 `TIMESTAMPTZ` 存 UTC，JSONB 仅存明确 schema 的元数据。每条消息记录状态、角色、内容/错误码与创建/更新时间，状态限于 `streaming`、`done`、`cancelled`、`error`。
 
 #### Scenario: 正常创建会话并完成一轮对话（正面）
 - **WHEN** 客户端以有效 principal 创建会话并发送一条用户消息，模型正常返回
@@ -16,8 +16,8 @@
 - **THEN** 领域层返回冲突/校验错误，数据库记录不被修改
 
 #### Scenario: 跨服务越权访问数据库（对抗）
-- **WHEN** 检查 Python 配置或代码，尝试直接打开 Go 拥有的 SQLite 文件
-- **THEN** 架构/配置检查失败，Python 只能通过 Go 契约读写状态
+- **WHEN** 检查 Python 配置/代码或 toolservice/ragservice 的 SQL，尝试直连、跨库查询或写入 gateway 的 PostgreSQL 数据库
+- **THEN** 架构/配置/权限检查失败（库角色/连接串隔离，无跨服务 SQL），Python 与其他服务只能通过 Go 契约读写状态
 
 #### Scenario: 服务重启后状态不丢失（补充）
 - **WHEN** 服务完成若干会话后收到 SIGTERM 正常重启

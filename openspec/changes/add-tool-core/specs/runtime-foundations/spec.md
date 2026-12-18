@@ -8,7 +8,7 @@
 
 ### Requirement: 环境感知配置与启动校验
 
-所有服务 SHALL 在启动时一次性加载强类型配置并根据 `APP_ENV`（`dev|test|staging|prod`）校验：缺失或非法配置 MUST fail-fast 退出；`prod` MUST 禁止 mock LLM/embedding、禁止 debug；密钥 MUST 只从环境/本地 `.env`（gitignore）注入，不得写入镜像、日志或错误响应；业务代码 MUST 通过依赖注入获取配置，不散读环境变量。
+所有服务 SHALL 在启动时一次性加载强类型配置并根据 `APP_ENV`（`dev|test|staging|prod`）校验：Go 使用 Viper 局部实例（`viper.New()` + 每键显式 `BindEnv`，优先级 默认值 < 非密钥可选文件 < 本地开发 `.env` < 进程环境），Python 使用 pydantic-settings；缺失或非法配置 MUST fail-fast 退出并一次报告全部非法项；`prod` MUST 禁止 mock LLM/embedding、禁止 debug，生产密钥 MUST 只从环境变量读取；密钥不得写入镜像、日志或错误响应；业务代码 MUST 通过依赖注入获取配置，不散读环境变量。根 `.env.example` 与环境变量表 MUST 标明键名、默认值、是否必填、是否密钥。
 
 #### Scenario: dev 默认 mock 启动成功（正面）
 - **WHEN** `APP_ENV=dev` 且使用 `.env.example` 的 mock 配置启动服务
@@ -24,14 +24,14 @@
 
 ### Requirement: 存活与就绪检查
 
-各服务 SHALL 提供 `GET /health`（存活）与 `GET /ready`（就绪）：`health` 仅检查进程可响应并返回服务名与版本；`ready` MUST 在超时内检查关键依赖（网关：Python/toolservice/SQLite；Python：模型配置/状态客户端；toolservice：SQLite），就绪返回 `200`，依赖不可用返回 `503` 且不泄露连接串、密钥或堆栈。
+各服务 SHALL 提供 `GET /health`（存活）与 `GET /ready`（就绪）：`health` 仅检查进程可响应并返回服务名与版本；`ready` MUST 在超时内检查关键依赖（网关：Python/toolservice/PostgreSQL 17 连接与 schema 版本；Python：模型配置/状态客户端；toolservice：PostgreSQL 17 连接与 schema 版本；ragservice：PostgreSQL 17、schema 版本、必需扩展（`vector`、`pg_textsearch`、中文 `text_config`）与活动 embedding 模型配置一致性），就绪返回 `200`，依赖不可用返回 `503` 且不泄露连接串、密钥或堆栈。
 
 #### Scenario: 依赖全部可用（正面）
 - **WHEN** 服务与依赖启动完成且探测在超时内完成
 - **THEN** `/health` 与 `/ready` 均返回 `200`，响应包含 `status`、`service`、`version` 字段
 
 #### Scenario: 依赖不可用（反面）
-- **WHEN** Python/toolservice/SQLite 任一关键依赖不可用或探测超时
+- **WHEN** Python/toolservice/PostgreSQL 任一关键依赖不可用、schema 版本不兼容或探测超时
 - **THEN** `/ready` 返回 `503` 与安全的状态摘要，`/health` 仍返回 `200`（进程存活），服务记录依赖探测失败日志
 
 #### Scenario: 未就绪时拒绝新业务请求（反面）
@@ -103,7 +103,7 @@ Python 与 Go SHALL 使用 `docs/contracts.md` 与 `contracts/error-codes.json` 
 - **THEN** 架构检查（Python import-linter/等价测试、Go internal/import 边界）失败并使 `make check` 非零退出
 
 #### Scenario: compose 健康启动与非 root（补充）
-- **WHEN** 执行 `make up` 启动最小 compose（mock/Python/Go gateway/toolservice）
+- **WHEN** 执行 `make up` 启动最小 compose（mock/Python/Go gateway/toolservice/自定义 PostgreSQL 17）
 - **THEN** 所有容器以非 root 用户运行，healthcheck 通过，`/ready` 全部就绪，mock 在 `APP_ENV=prod` 配置下被拒绝启动
 
 #### Scenario: 镜像不含敏感文件（对抗）

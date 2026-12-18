@@ -10,11 +10,11 @@
 
 ## 2. 会话状态与持久化（Go gateway）
 
-- [ ] 2.1 新增 `go/migrations/gateway/0001_create_state_tables.sql`（sessions/messages/message_events/approvals/handoffs/idempotency_keys/audit_events） 与 migration 测试（空库/重复执行/失败不破坏数据）；更新 `docs/database.md`
+- [ ] 2.1 新增 `go/migrations/gateway/0001_create_state_tables.sql`（独立 `cairn_gateway` 数据库与迁移/运行时角色分离；UUIDv7/TIMESTAMPTZ/JSONB/CHECK/唯一与部分唯一约束/索引；sessions/messages/message_events/approvals/handoffs/idempotency_keys/audit_events）与 golang-migrate 嵌入及 migration 测试（空库/上一版本升级/重复执行/失败 dirty 阻断/索引与约束验证）；启动校验 schema 版本与必需扩展；更新 `docs/database.md`
 - [ ] 2.2 实现 gateway domain（Session/Message/MessageStatus/Approval 状态机与规则、端口）与单测（合法/非法状态迁移、过期/一次性/归属规则）
-- [ ] 2.3 实现 repository（session/message/event/idempotency/audit/approval、WithTx、row↔domain、驱动错误翻译）与临时 SQLite 集成测试（正/反/约束冲突/事务回滚）
+- [ ] 2.3 实现 repository（session/message/event/idempotency/audit/approval；GORM v2 常规 CRUD + pgx v5 `FOR UPDATE`/CAS/序号分配；WithTx、row↔domain、PostgreSQL SQLSTATE 翻译：`23505`→CONFLICT、`40001`/`40P01` 回滚后有界重试）与 testcontainers-go 自定义 PostgreSQL 17 集成测试（正/反/约束冲突/事务回滚/并发序号唯一/查询计划）
 - [ ] 2.4 实现 `SessionService` + handler：`POST /v1/sessions`、`GET /v1/sessions/{id}`、`GET /v1/sessions/{id}/messages`、归属校验与分页/`after_seq`；httptest 覆盖 200/201/401/403/404
-- [ ] 2.5 实现会话回合锁（per-session mutex + DB 活跃校验）与 `409 CONFLICT`；并发测试/race 覆盖同会话竞争与跨会话并行
+- [ ] 2.5 实现会话回合锁（per-session mutex + `sessions` 行锁/活跃消息部分唯一索引兜底）与 `409 CONFLICT`；真实 PostgreSQL 并发测试/race 覆盖同会话竞争、跨会话并行、重启后流式消息恢复
 
 ## 3. 流式回合、生命周期与幂等
 
@@ -54,8 +54,8 @@
 ## 7. 演练、文档与报告
 
 - [ ] 7.1 更新 `docs/architecture.md`（含能力状态与拓扑/时序）、`environment.md`、`database.md`、`operations.md`、`security.md`、`testing.md`、`development.md`、`roadmap.md`、`README.md`；`make docs-check` 扩项通过
-- [ ] 7.2 新增 runbook `graceful-shutdown-and-crash-recovery.md`、`task-recovery-idempotent-replay.md`（症状/诊断/恢复/验证/回滚/上次演练日期）并执行重启恢复、待审批保留、幂等重放、SQLite 备份恢复、migration 重复执行、seed/reset prod 拒绝、prod 闸门演练，记录证据与演练日期
-- [ ] 7.3 Compose 增加 gateway SQLite 卷/healthcheck/内部网络隔离与 `.env.example`；验证非 root、healthcheck、依赖顺序、重启保留数据
+- [ ] 7.2 新增 runbook `graceful-shutdown-and-crash-recovery.md`、`task-recovery-idempotent-replay.md`（症状/诊断/恢复/验证/回滚/上次演练日期）并扩展 `postgres-backup-restore.md`；执行重启恢复、待审批保留、幂等重放、PostgreSQL `pg_dump`/`pg_restore` 备份恢复、migration 空库/上一版本/重复执行/失败阻断、数据一致性核对、seed/reset prod 拒绝、prod 闸门演练，记录证据与演练日期
+- [ ] 7.3 Compose 增加 gateway 对 PostgreSQL 17 的依赖/healthcheck/内部网络隔离与根 `.env.example`/`python/.env.example` 对齐（移除本地状态文件卷）；验证非 root、healthcheck、依赖顺序、重启保留数据、数据库初始化/迁移顺序
 - [ ] 7.4 产出 `docs/test-reports/YYYY-MM-DD-add-core-loop-closure.md`（11 章、Requirement 追踪矩阵、四类场景/演练结果、缺陷与结论，无 blocker/critical）并链接到 README/testing/报告索引/本 change
 - [ ] 7.5 运行 `make check`（lint、架构检查、test、`go test -race ./...`、e2e、eval、docs-check）与 `openspec validate add-core-loop-closure --strict` 全部通过；评审后归档
 
@@ -71,7 +71,7 @@
 | 正例 | 覆盖 | 会话创建/消息流式/审批批准与拒绝/转人工/评测用例；tasks 2.4、3.5、4.4、4.7、5.5、6.5 |
 | 反例 | 覆盖 | 非法状态迁移、401/403/404/409、畸形输出、非法审批决策、过期审批；tasks 2.2、2.4、3.3、4.3、5.2 |
 | 并发 | 覆盖 | 同会话回合锁竞争、并发双审批决策 CAS、并发订阅/流不串 seq、race；tasks 2.5、3.2、4.3、6.1 |
-| 异常故障 | 覆盖 | 上游超时/断流/乱序、DB 故障、下游失败续跑回填、取消传播；tasks 3.3、3.4、4.4、6.1 |
+| 异常故障 | 覆盖 | 上游超时/断流/乱序、PostgreSQL 连接失败/约束冲突/死锁重试/迁移失败、下游失败续跑回填、取消传播；tasks 2.1、2.3、3.3、3.4、4.4、6.1 |
 | 生命周期 | 覆盖 | 启动恢复残留 streaming、重启保留审批、SIGTERM 取消、清理器与 goroutine 无泄漏；tasks 3.4、3.6、4.5、7.2 |
 | 数据量 | 覆盖 | 历史加载/上下文预算裁剪与摘要、消息分页 `after_seq`、事件大流与心跳；tasks 2.4、5.1、6.1 |
 | 安全 | 覆盖 | 越权会话/审批、伪造 principal/内部令牌、审批 token 篡改、prompt 注入与 PII/密钥脱敏扫描；tasks 1.3、4.3、5.2、6.3 |
@@ -80,7 +80,7 @@
 
 - 并发 100 个会怎样：同会话竞争 409、审批 CAS 只成功一次、SSE 单 writer 顺序，由 tasks 2.5、3.2、4.3 覆盖。
 - 数据 10 万条会怎样：长历史裁剪/摘要、消息分页与响应大小限制，由 tasks 2.4、5.1、6.1 覆盖。
-- 进程被 kill 会怎样：残留 `streaming`→`cancelled`、pending 审批保留、幂等重放与 SQLite 恢复，由 tasks 3.6、7.2 覆盖。
+- 进程被 kill 会怎样：残留 `streaming`→`cancelled`、pending 审批保留、幂等重放与 PostgreSQL 恢复，由 tasks 3.6、7.2 覆盖。
 
 ### 跨层时序三问
 

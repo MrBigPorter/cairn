@@ -17,6 +17,4 @@ Makefile text eol=lf
 *.gif binary
 *.ico binary
 *.pdf binary
-*.sqlite binary
-*.sqlite3 binary
 *.db binary

@@ -1,7 +1,7 @@
 # 架构总纲（核心优先）
 
-> 状态：I1–I4 旧实现与历史文档已删除（保存在 git tag `i4-gateway`）；当前仓库只有文档、契约与 I5–I8 OpenSpec 规格，代码待按规格手写。本文件是架构决策、服务边界、数据所有权与目标结构的权威来源；规范性工程细则在 `docs/standards/`（权威表见 [docs/README.md](README.md)）。服务拓扑、数据流与时序在对应阶段补充到下文。
-> 关联：[文档门户](README.md)、[路线图](roadmap.md)、[跨服务契约](contracts.md)、[命名规范](standards/naming-conventions.md)、[README](../README.md)、`openspec/changes/`。
+> 状态：I1–I4 旧实现与历史文档已删除（保存在 git tag `i4-gateway`）；当前仓库只有文档、契约、OpenSpec 规格（I5–I8 与 I7.5 `add-multiformat-rag`）与脚手架，代码待按规格手写。本文件是架构决策、服务边界、数据所有权与目标结构的权威来源；技术选型以 [ADR 0000](adr/0000-tech-stack.md) 为准，数据库设计以 [database.md](database.md) 为准，规范性工程细则在 `docs/standards/`（权威表见 [docs/README.md](README.md)）。服务拓扑、数据流与时序在对应阶段补充到下文。
+> 关联：[文档门户](README.md)、[路线图](roadmap.md)、[跨服务契约](contracts.md)、[技术栈 ADR](adr/0000-tech-stack.md)、[数据库设计](database.md)、[命名规范](standards/naming-conventions.md)、[README](../README.md)、`openspec/changes/`。
 
 ## 1. 背景与目标
 
@@ -17,7 +17,7 @@
 
   | 层 | 内容 | 归属 |
   |---|---|---|
-  | 平台层（Cairn 中台） | Gateway、Agent 运行时、ToolService 通用执行、RAGService、会话/审批/转人工/任务、观测/评测、部署运维 | 本仓库核心，I5–I8 交付 |
+  | 平台层（Cairn 中台） | Gateway、Agent 运行时、ToolService 通用执行、RAGService、会话/审批/转人工/任务、观测/评测、部署运维 | 本仓库核心，I5–I8 交付（多格式/混合 RAG 为 I7.5 `add-multiformat-rag`） |
   | 参考应用（业务 Agent） | 商品发布审核闭环、经营分析、客服售后；评价洞察/批量日报作为长任务与评测验证 | 薄配置 + 工具适配 + 知识内容 + 业务规则，见 [reference-apps.md](reference-apps.md) |
   | 业务数据与外部系统 | 订单、物流、退款、工单、商品、指标数据、业务系统 API | 业务系统拥有；项目演示用 dev/test 独立 mock 业务服务，不放中台核心库 |
 
@@ -56,15 +56,16 @@
 | 工具系统 | 工具注册 schema、本地工具、并发调用、超时、部分失败、重试；Go toolservice 执行与数据访问 | 插件市场、MCP、动态工具发现、多工具服务路由 | 并发/超时/幂等/错误隔离；为什么工具执行放 Go | I5（I3/I4 契约基础） | ⬜ |
 | 工具循环保护 | 每轮工具数上限、重复调用检测、结果截断、工具结果视为不可信数据 | 基于语义的重复检测、成本自适应截断 | 防无限循环/注入/上下文爆炸 | I5 | ⬜ |
 | 上下文管理 | 历史加载、token 预算、裁剪/摘要规则、system 与近期消息保留 | LLM 摘要压缩、向量记忆、分层记忆 | 上下文预算如何算、裁剪为何可解释 | I2 基础 / I6 | ⬜ |
-| 会话与消息生命周期 | session/messages 持久化（Go SQLite）、状态机 `streaming/done/cancelled/error`、`seq` 顺序、请求幂等、session 回合锁、取消落库 | Redis session、跨实例锁、消息编辑/重生成 | 为什么顺序与幂等必须服务端保证；单写者 | I6 | ⬜ |
+| 会话与消息生命周期 | session/messages 持久化（Go PostgreSQL 17 + GORM/pgx）、状态机 `streaming/done/cancelled/error`、`seq` 顺序、请求幂等、session 回合锁、取消落库 | Redis session、跨实例锁、消息编辑/重生成 | 为什么顺序与幂等必须服务端保证；单写者 | I6 | ⬜ |
 | 人在回路（HITL） | 敏感工具审批：暂停、持久化审批状态、批准恢复/拒绝返回、token 单次有效与过期；转人工暂停/恢复 | 多级审批、策略引擎、外部工单/IM 集成 | 长事务暂停恢复、审批 token 安全、取消语义 | I6 | ⬜ |
 | 护栏与预算 | Prompt/输出校验、循环上限、token/费用/超时预算、预算超限安全终止与记账 | 策略引擎、内容审核、自适应预算 | 预算如何做“先扣后调”、超限如何优雅失败 | I6 | ⬜ |
 | 身份、权限与隐私 | 可信网关透传 principal/tenant、工具级授权、PII/密钥脱敏、最小输出检查、内部服务不暴露 | RBAC/多租户、OIDC、字段级权限、WAF、审计合规 | 信任边界、principal 不能由客户端伪造 | I5–I7 | ⬜ |
 | 流式可靠性 | SSE heartbeat、空闲超时、事件顺序、逐事件 flush、结束/断开处理、开始后不重试 | 断线重连、事件回放、多路复用 | SSE 在代理/超时/断开场景的坑 | I4 契约基础 / I6 / I8 | ⬜ |
 | 可观测与审计 | 结构化日志字段与事件名、`req_id` 跨服务串联、每步 trace、最小指标、工具/审批/会话审计 | OTel/Langfuse、Prometheus/Grafana、Loki/ELK | 如何用一个 req_id 排查跨语言链路 | I5–I6 | ⬜ |
 | 评测 | 固定数据集 + 断言 + `make eval` 报告；工具循环/预算/拒答等场景；mock 可重复，真实 LLM 可选 | LLM-as-judge、线上回放、评测平台 | 评测先保证可重复和可追踪，而非追求“大而全” | I6 | ⬜ |
-| 最小 RAG | Postgres+pgvector（Docker）、文档上传/更新/删除/重建索引、元数据、切分/embedding、Go 执行向量 KNN、阈值拒答、context 预算、引用、用户过滤、文档注入防护 | 混合检索、rerank、HNSW 调优、增量索引、Qdrant/Milvus、多租户 | 数据所有权、向量维度/索引、为什么 Python 不直连 DB | I7 | ⬜ |
-| 长任务 | 任务提交（幂等）、状态持久化、异步执行、进度 SSE 重连、重试/取消、崩溃恢复、幂等重放 | 分布式队列、多 worker、断线续传高级策略 | 任务状态机、幂等键、重连不重复副作用 | I8 | ⬜ |
+| 最小 RAG | PostgreSQL 17 + pgvector（Docker）、版本化文档/向量代际与回退、文档上传/更新/删除/重建索引、元数据、切分/embedding、Go 执行向量 KNN、阈值拒答、context 预算、引用、用户过滤、文档注入防护 | 多格式解析、混合检索、rerank、图片/PDF/Word、R2 资产与异步任务（转入 I7.5 `add-multiformat-rag`） | 数据所有权、向量版本/索引、为什么 Python 不直连 DB | I7 | ⬜ |
+| 多格式混合 RAG | PDF（文本/扫描）/DOCX/图片 + 嵌入图片；Docling + RapidOCR + pypdfium2 + 可选 VLM；`pg_textsearch` BM25 + pgvector HNSW → RRF → rerank（Infinity）；Cloudflare R2 内容寻址资产；PostgreSQL 任务表租约 + 无状态 Python worker；embedding/索引代际影子重建与回退 | ColPali/多模态向量、云解析默认化、外部向量库、PPTX/XLSX | 混合检索如何不误称 BM25、版本代际/回滚、异步租约、R2 与单写者 | I7.5（`add-multiformat-rag`） | ⬜ |
+| 长任务 | 任务提交（幂等）、状态持久化、异步执行、进度 SSE 重连、重试/取消、崩溃恢复、幂等重放（Go PostgreSQL 17） | 分布式队列、多 worker、断线续传高级策略 | 任务状态机、幂等键、重连不重复副作用 | I8 | ⬜ |
 | 成本、容量与背压 | token/费用统计、请求体/并发/超时限制、限流与过载返回 | 自适应限流、熔断、配额计费、Dashboard | 过载时如何保护系统而不是雪崩 | I6–I8 | ⬜ |
 | 发布与版本治理 | `/v1` 兼容、版本号进日志与 health、镜像 tag、migration expand-contract 与回滚顺序 | 灰度、蓝绿、特性开关平台、自动回滚 | 发布与数据库迁移如何可回滚 | I8 | ⬜ |
 | 部署与运维 | Dockerfile 多阶段非 root、compose、healthcheck、数据卷、启动顺序、优雅退出、备份恢复、运行手册与演练 | K8s/Helm、Secret Manager、TLS/Ingress、自动备份/PITR/跨地域灾备 | 能现场演示故障与恢复；readiness 与 liveness 区别 | I5–I8 | ⬜ |
@@ -84,10 +85,10 @@
 
 | 数据 | 拥有/写入方 | 存储 | 访问方式 |
 |---|---|---|---|
-| 通用工具数据/文件索引/幂等/审计 | Go toolservice | SQLite（I5） | 仅 toolservice repository 访问 |
-| 合成业务数据（dev/test 演示：订单/物流/退款/工单/商品等） | 独立 mock 业务服务（dev/test，非中台核心） | 独立 SQLite/内存数据 | ToolService 适配器通过内部 HTTP 调用；真实环境替换为业务系统 API |
-| 会话/消息/审批/审计/任务 | Go gateway（I6/I8） | SQLite | 仅 Go repository 访问；Python 经 Go API 或由 gateway 传入状态 |
-| 文档/Chunk/向量 | Go ragservice（I7） | Postgres + pgvector（Docker） | Go pgx/SQL；Python 只负责切分、embedding 编排、引用组装 |
+| 通用工具数据/文件索引/幂等/审计 | Go toolservice | PostgreSQL 17（独立数据库 `cairn_toolservice`） | 仅 toolservice repository 访问；GORM 常规 CRUD + pgx 复杂 SQL |
+| 合成业务数据（dev/test 演示：订单/物流/退款/工单/商品等） | 独立 mock 业务服务（dev/test，非中台核心） | 独立测试数据/内存数据 | ToolService 适配器通过内部 HTTP 调用；真实环境替换为业务系统 API |
+| 会话/消息/审批/审计/任务 | Go gateway（I6/I8） | PostgreSQL 17（独立数据库 `cairn_gateway`） | 仅 Go repository 访问；Python 经 Go API 或由 gateway 传入状态 |
+| 文档/版本/Chunk/向量代际/任务/资产元数据 | Go ragservice（I7/I7.5） | PostgreSQL 17 + pgvector + `pg_textsearch`（独立数据库 `cairn_ragservice`）；对象存储为 Cloudflare R2 | Go GORM/pgx；Python 只负责切分、embedding/解析编排、引用组装，不直连 DB/R2 |
 | 模型侧临时计算数据 | Python | 内存/临时文件（非权威存储） | 不直连数据库 |
 | 真实业务库（项目参考背景） | NestJS（仓库外） | 业务 DB | 仅通过内部 API/只读方式；本仓库不包含 |
 
@@ -101,38 +102,46 @@
 - 重试/降级：仅瞬时错误（超时/连接失败/429/5xx）且未超过 deadline 时指数退避；4xx 不重试；工具失败结构化回填，不中断循环。
 - 日志：统一字段与事件名，禁止记录密钥、完整 prompt/PII；工具参数仅记摘要/脱敏。
 
-## 5. 阶段路线 I5–I8
+## 5. 阶段路线 I5–I8（含 I7.5）
 
-阶段依赖：I5 → I6 → I7 → I8（I7 依赖 I6 的 session/审批/审计与统一工程基线；I8 汇总前序能力）。每阶段完成后归档对应 OpenSpec change，合并进 `openspec/specs/`。
+阶段依赖：I5 → I6 → I7 → I7.5 → I8（I7 依赖 I6 的 session/审批/审计与统一工程基线；I7.5 在最小 RAG 上增加多格式/混合检索/版本代际；I8 汇总前序能力）。每阶段完成后归档对应 OpenSpec change，合并进 `openspec/specs/`。
 
 ### I5：工具核心 + Go toolservice + 企业级基础（change：`add-tool-core`）
 
-- 核心交付：Python 工具并发/超时/部分失败/重试、循环保护（每轮上限、重复检测、结果截断、结果不可信）；Go toolservice 最小服务（白名单工具、参数校验、SQLite 通用工具数据/文件索引、幂等键、并发/限流、审计）。
-- 工程化：OpenSpec 初始化；分层重构（Go `cmd/`+`internal/`、Python `api/services/domain/infrastructure`）；平台包 config/logging/apperror/middleware/identifier/clock；统一错误码与错误体；`APP_ENV` 分层；`/health`+`/ready`；优雅退出；Dockerfile/compose/healthcheck；SQLite migration；`make dev/up/down/check/docs-check/e2e`；文档体系 I5 落点（README/architecture/development/environment/database/operations/security/testing/ADR 0001/0003/4 个 runbook）；测试标准与报告。
+- 核心交付：Python 工具并发/超时/部分失败/重试、循环保护（每轮上限、重复检测、结果截断、结果不可信）；Go toolservice 最小服务（白名单工具、参数校验、PostgreSQL 17 通用工具数据/文件索引、幂等键、并发/限流、审计）。
+- 工程化：OpenSpec 初始化；分层重构（Go `cmd/`+`internal/`、Python `api/services/domain/infrastructure`）；平台包 config/logging/apperror/middleware/identifier/clock/database；统一错误码与错误体；`APP_ENV` 分层；`/health`+`/ready`；优雅退出；Dockerfile/compose/healthcheck；PostgreSQL 17（自定义镜像含 pgvector + `pg_textsearch` + 中文分词）与 golang-migrate；Viper 配置、GORM/pgx 边界；`make dev/up/down/check/docs-check/e2e`；文档体系 I5 落点（README/architecture/development/environment/database/operations/security/testing/ADR、runbooks）；测试标准与报告。
 - 扩展（后置）：工具熔断、动态插件、MCP、限流策略平台化。
 - 面试可讲点：并发耗时≈最慢工具；部分失败隔离；幂等键与审计；为什么要分层和统一错误模型。
 - DoD：见 5.1；产出 `docs/test-reports/YYYY-MM-DD-add-tool-core.md`。
 
 ### I6：核心闭环（change：`add-core-loop-closure`）
 
-- 核心交付：上下文裁剪/摘要；Go SQLite session/messages/approval/audit；消息状态机/`seq`/请求幂等/session 回合锁/取消落库；审批暂停恢复与转人工基础（token 单次/过期/归属校验）；护栏（prompt/输出校验、循环/预算）、token/费用记账；PII 脱敏与 principal 透传；每步 trace/审计/最小指标；固定数据集评测 `make eval`；流式 heartbeat/空闲超时/顺序与 flush。
-- 工程化：session/审批/审计 migration；事务边界与幂等；SQLite 备份/恢复演练；合成数据 seed/reset（非 prod guard）；文档 I6 扩展（database/operations/environment/security/testing/runbooks）。
+- 核心交付：上下文裁剪/摘要；Go PostgreSQL 17 session/messages/approval/audit（gateway 独立数据库与迁移目录）；消息状态机/`seq`/请求幂等/session 回合锁/取消落库；审批暂停恢复与转人工基础（token 单次/过期/归属校验）；护栏（prompt/输出校验、循环/预算）、token/费用记账；PII 脱敏与 principal 透传；每步 trace/审计/最小指标；固定数据集评测 `make eval`；流式 heartbeat/空闲超时/顺序与 flush。
+- 工程化：session/审批/审计 migration；事务边界与幂等；pg_dump/pg_restore 与迁移/恢复演练；合成数据 seed/reset（非 prod guard）；文档 I6 扩展（database/operations/environment/security/testing/runbooks）。
 - 扩展（后置）：LLM 摘要压缩、Redis session、多级审批、策略引擎、LLM-as-judge、OTel/Langfuse。
 - 面试可讲点：消息有序/幂等/锁；审批恢复的事务与安全；预算如何防失控；评测为什么先固定用例。
 - DoD：见 5.1；产出 `docs/test-reports/YYYY-MM-DD-add-core-loop-closure.md`。
 
 ### I7：最小 RAG（change：`add-minimal-rag`）
 
-- 核心交付：Docker Postgres + pgvector；Go 拥有 schema/写入与 pgx 向量 KNN 查询；Python markdown 切分、embedding 编排（mock/可配置）、引用组装；文档上传/更新/删除/重建索引/元数据；相似度阈值与拒答、context 预算、用户/租户过滤、文档注入防护；RAG 不可用/维度不匹配/索引缺失结构化降级。
-- 工程化：容器 healthcheck、migration、pgx 连接池、`/ready` 检查 DB、`make test-rag`；pg_dump 备份/恢复与从原始文档重建索引演练；环境变量与维度一致性校验；ADR 0002；文档/runbook I7 落点。
-- 扩展（后置）：混合检索、rerank、增量索引、HNSW 调优、外部向量库 Qdrant/Milvus、多租户。
-- 面试可讲点：为什么选 pgvector 而非 SQLite 向量；Python 不直连 DB 的边界；阈值拒答与引用可追溯；维度/索引迁移与降级。
+- 核心交付：Docker PostgreSQL 17 + pgvector（自定义镜像）；Go 拥有 schema/写入与 pgx 向量 KNN 查询；Python markdown 切分、embedding 编排（默认确定性 mock，真实默认 BGE-M3 1024 维）、引用组装；文档版本与活动版本指针、独立向量代际表/归档、局部+整体更新与回退基线；文档上传/更新/删除/重建索引/元数据；相似度阈值与拒答、context 预算、用户/租户过滤、文档注入防护；RAG 不可用/维度不匹配/索引缺失结构化降级。
+- 工程化：容器 healthcheck、golang-migrate migration、pgx 连接池、`/ready` 检查 DB/schema/扩展、`make test-rag`；pg_dump 备份/恢复与从原始文档重建索引演练；环境变量与维度一致性校验；ADR；文档/runbook I7 落点。
+- 扩展（后置）：多格式解析/混合检索/rerank/图片/异步任务/R2 → 见 I7.5 `add-multiformat-rag`；外部向量库 Qdrant/Milvus、多租户 RBAC 后续另立 change。
+- 面试可讲点：为什么 Python 不直连 DB 的边界；阈值拒答与引用可追溯；文档/向量版本与回退；维度/索引迁移与降级。
 - DoD：见 5.1；产出 `docs/test-reports/YYYY-MM-DD-add-minimal-rag.md`。
+
+### I7.5：多格式与混合检索 RAG（change：`add-multiformat-rag`）
+
+- 核心交付：PDF（文本/扫描）、DOCX、图片及文档内嵌图片解析（Docling + RapidOCR + pypdfium2 + 可选 VLM）；Cloudflare R2 内容寻址资产与 Go 流式上传代理；PostgreSQL 任务表租约 + 无状态 Python worker；`pg_textsearch` BM25 + pgvector HNSW 两路召回 → RRF（k=60）→ Infinity/BGE reranker 与降级；embedding/vector index 版本注册表、独立代际表/归档表、整体影子重建与局部文档更新并存、切换门禁、保留 1 个旧代际与回退、GC；引用返回图片/页码/bbox。
+- 工程化：自定义 PostgreSQL 17 镜像（pgvector + `pg_textsearch` + 中文分词配置）、Infinity 模型 profile、ingestion worker 镜像与模型 NOTICE、迁移/索引计划（`EXPLAIN (ANALYZE, BUFFERS)`）、观测/告警、回退与恢复演练；评测集与 Langfuse 概念映射记录；文档/runbook I7.5 落点。
+- 扩展（后置）：PPTX/XLSX、旧版 `.doc`、ColPali/多模态向量、云解析默认化、外部向量库、多租户/按租户活动代际、Langfuse/OTel 平台化。
+- 面试可讲点：真 BM25 与 `ts_rank` 的区别；混合召回/RRF/重排降级；向量代际与影子重建回滚；R2 单写者与任务租约；内容寻址与 GC。
+- DoD：见 5.1；产出 `docs/test-reports/YYYY-MM-DD-add-multiformat-rag.md`。
 
 ### I8：长任务与部署（change：`add-long-task-deploy`）
 
-- 核心交付：Go SQLite 任务状态机与 worker、进度 SSE（重连/seq/Last-Event-ID）、任务幂等提交、重试/取消、崩溃恢复、幂等重放不重复副作用；全栈 compose（mock profile/Python/Go gateway/toolservice/Postgres-pgvector）、healthcheck、数据卷、依赖启动顺序、migration 前置步骤；发布/版本治理（`/v1` 兼容、版本号、镜像 tag、expand-contract 回滚顺序）；容量/背压；生产安全闸门；完整备份恢复与故障演练。
-- 工程化：`make up/down/check/test-rag/e2e/docs-check` 全集；运行手册/事故流程/演练矩阵收尾；文档 I8 落点；ADR 0004 等。
+- 核心交付：Go PostgreSQL 17 任务状态机与 worker、进度 SSE（重连/seq/Last-Event-ID）、任务幂等提交、重试/取消、崩溃恢复、幂等重放不重复副作用；全栈 compose（mock profile/Python/Go gateway/toolservice/ragservice/PostgreSQL 17 自定义镜像/Infinity models profile/ingestion worker）、healthcheck、数据卷、依赖启动顺序、migration 前置步骤；发布/版本治理（`/v1` 兼容、版本号、镜像 tag、expand-contract 回滚顺序）；容量/背压；生产安全闸门；完整备份恢复与故障演练。
+- 工程化：`make up/down/check/test-rag/e2e/docs-check` 全集；运行手册/事故流程/演练矩阵收尾；文档 I8 落点；ADR。
 - 扩展（后置）：分布式队列、多 worker、K8s/Helm、Secret Manager、WAF、云 CI、自适应限流/熔断。
 - 面试可讲点：任务幂等与恢复；重连不重复；发布/回滚与数据库迁移；生产闸门与演练证据。
 - DoD：见 5.1；产出 `docs/test-reports/YYYY-MM-DD-add-long-task-deploy.md` 与全链路回归/数据演练汇总报告。
@@ -152,11 +161,12 @@
 
 - 配置强类型加载与启动校验（fail-fast）、`APP_ENV` 分层、`.env.example` 与变量表同步、密钥不入镜像/日志/仓库。
 - 结构化日志（dev 可读 / prod JSON），统一字段 `ts/level/service/req_id/session_id/event/upstream/status/duration_ms/error_code/attempt`，事件名 `request_start/upstream_start/upstream_end/tool_start/tool_end/stream_end/error`。
-- `/health`（存活）与 `/ready`（依赖就绪，检查 Python/SQLite/toolservice/Postgres 等），返回版本信息，不泄露内部细节。
+- `/health`（存活）与 `/ready`（依赖就绪，检查 Python/PostgreSQL/schema 版本/必需扩展（`vector`、`pg_textsearch`、中文 `text_config`）/toolservice/ragservice/模型配置等），返回版本信息，不泄露内部细节、连接串或密钥。
 - SIGTERM 优雅退出：停止接收新请求 → 等待/取消在途 → 关闭 DB/客户端连接池。
 - 对外错误安全、统一错误体；请求体大小/超时/并发/客户端超时上限。
-- migration 版本表、可重复执行、expand-contract 回滚策略、迁移前备份与迁移后校验；只参数化 SQL；seed/reset 仅非 prod。
-- Dockerfile 多阶段、非 root、`.dockerignore` 排除 `.env/.git/.venv`；compose healthcheck/数据卷/启动顺序；非 prod 才允许 mock。
+- 技术栈基线以 [ADR 0000](adr/0000-tech-stack.md) 为准：Go 使用 PostgreSQL 17 + GORM v2（常规 CRUD）/pgx v5（向量、复杂 SQL、锁）+ golang-migrate；Viper 显式实例配置；Python 使用 pydantic-settings；生产禁用 AutoMigrate；每服务独立数据库与迁移目录，禁止跨服务 SQL。
+- 数据库版本、不可变文档/向量版本、索引矩阵、任务租约、观测、回退与备份恢复基线以 [database.md](database.md) 为准：migration 向前追加、expand-contract、迁移前备份与迁移后校验；只参数化 SQL；seed/reset 仅非 prod。
+- Dockerfile 多阶段、非 root、`.dockerignore` 排除 `.env/.git/.venv`；compose healthcheck/数据卷/启动顺序；PostgreSQL 17 自定义镜像与 Infinity/models profile 固定 tag/digest；非 prod 才允许 mock。
 - 最小指标/trace、审计（工具调用/审批/会话变更）、`make check`、运行手册与故障演练。
 
 ### 6.1 环境矩阵（权威变量表在 I5 建立的 `docs/environment.md`）
@@ -166,7 +176,7 @@
 | 用途 | 本地开发/调试 | 自动化测试/CI | 类生产验证（本地可省略，规范适用） | 生产/演示发布 |
 | `APP_ENV` | `dev` | `test` | `staging` | `prod` |
 | LLM/Embedding | 默认 mock，可显式切真实 | 必须 mock/确定性 | 按真实/沙箱 | 禁止 mock；必须真实配置 |
-| 数据 | 本地临时/合成数据 | 临时 DB/fixtures | 独立合成数据 | 合成数据/受控数据卷；迁移前备份 |
+| 数据 | 本地 PostgreSQL 17 容器/合成数据 | 临时 PostgreSQL 17 测试库/fixtures（testcontainers 或 `TEST_DATABASE_URL`） | 独立合成数据 | 合成数据/受控数据卷；迁移前备份与恢复点 |
 | 日志 | 可读文本/彩色 | 可读或 JSON | JSON | JSON，禁 debug，不泄密钥/堆栈 |
 | 鉴权 | 可选/本地 token | 测试 token | 开启 | 必须开启 + 内部服务不暴露 |
 | CORS | 本地允许列表 | 测试允许列表 | 显式允许列表 | 显式白名单 |
@@ -229,8 +239,8 @@ mock/             # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test，�
 ### 7.4 配置、上下文、中间件、migration、测试分层
 
 - 请求上下文显式传递 `req_id/session_id/deadline/principal/trace`（Go `context.Context`；Python `RequestContext`，日志可用 contextvar 辅助）；配置在 composition root 一次性加载为强类型对象并注入。
-- 中间件顺序固定并写入 design：recovery → request id/deadline → 访问日志/指标 → body size limit → 鉴权/principal → 路由/service；SSE 路由逐事件 flush 并在断开时取消上游。
-- migration 位于 `go/migrations/<service>/`，由所属服务执行，service 决定事务边界、repository 提供事务句柄；命名规则见 [naming-conventions.md](standards/naming-conventions.md) §5。
+- 中间件顺序固定并写入 design：recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler；JSON 解码拒绝未知字段；SSE 路由逐事件 flush 并在断开时取消上游。
+- migration 位于 `go/migrations/<service>/`，使用 golang-migrate 版本化 SQL + embed，由所属服务执行；迁移与运行时数据库角色分离；service 决定事务边界、repository 提供事务句柄；命名规则见 [naming-conventions.md](standards/naming-conventions.md) §5，设计基线见 [database.md](database.md)。
 - 配置/中间件/SQL/日志的实现细则见 [go-engineering.md](standards/go-engineering.md)、[python-engineering.md](standards/python-engineering.md)；测试分层、替身、数据与门禁见 [testing-standards.md](standards/testing-standards.md) §1–§3、§7–§8。
 
 ## 8. 文档体系与测试文档标准（规划）
@@ -244,13 +254,13 @@ docs/
   contracts.md       # 接口/SSE/请求头/错误码/兼容规则（事实来源）
   development.md     # 开发指南、make 目标、调试、分层落点、新增功能 checklist（I5）
   environment.md     # 环境矩阵、变量表、密钥规则、端口/卷、prod 安全闸门（I5）
-  database.md        # 所有权、表结构、migration、事务/幂等、备份恢复、演练（I5）
+  database.md        # 数据所有权、表/迁移/版本、索引矩阵、任务租约、可观测性、备份恢复与回退（已建立初版基线）
   operations.md      # 部署/启停/health/日志/指标/发布回滚/容量/故障目录/演练矩阵（I5）
   security.md        # 信任边界、鉴权、工具安全、注入、PII、容器、发布检查（I5）
   testing.md         # 测试指南与命令索引，规范本身引用 standards/testing-standards.md（I5）
-  adr/               # 模板+索引；0001 分工与单写者、0002 SQLite+pgvector、0003 分层与错误、0004 OpenSpec 与核心优先
+  adr/               # 0000 技术栈基线（已建立）；0001 分工与单写者、0002 向量检索与 pgvector、0003 分层与错误、0004 OpenSpec 与核心优先（随阶段补充）
   runbooks/          # service-unavailable、upstream-timeout-sse-disconnect、migration-failed、
-                     # sqlite-backup-restore、pgvector-backup-restore、rag-index-rebuild、
+                     # postgres-backup-restore、rag-index-rebuild、embedding-version-switch-rollback、
                      # task-recovery-idempotent-replay、graceful-shutdown-and-crash-recovery、prod-safety-gate
   standards/naming-conventions.md  # 命名规范（目录/文件/服务/环境变量/迁移/文档）
   standards/language-conventions.md  # 语言规范（代码注释/标注/commit 英文；文档 zh-CN）
@@ -263,8 +273,8 @@ docs/
   roadmap.md         # 路线图（I1–I4 旧实现与历史文档见 git tag i4-gateway）
 ```
 
-- 单一来源（权威表同步维护在 [docs/README.md](README.md)）：接口→`contracts.md`；环境变量→`environment.md`；表/migration→`database.md`；操作/故障→`operations.md`/`runbooks/`；测试规范→`standards/testing-standards.md`（`testing.md` 只做 I5 指南与命令索引）；架构/分层/目录→`architecture.md` + `standards/naming-conventions.md`；语言/Go/Python/AI 编码闭环→`standards/` 下对应文件；AI 操作红线→根目录 `CLAUDE.md`。冲突时以权威文档为准并在同一变更修正。
-- 阶段落点：I5 建立门户/architecture/development/environment/database 基础/operations 基础/security/testing/报告模板与索引/ADR 0001·0003/4 个基础 runbook/扩展 `make docs-check`；I6 扩展 database/operations/environment/security/testing/runbook；I7 扩展 pgvector 相关 + architecture 时序 + ADR 0002；I8 全栈部署/发布回滚/闸门/演练矩阵/事故流程/文档收尾。
+- 单一来源（权威表同步维护在 [docs/README.md](README.md)）：技术栈→[adr/0000-tech-stack.md](adr/0000-tech-stack.md)；接口→`contracts.md`；环境变量→`environment.md`；表/migration/索引/版本/备份恢复→`database.md`；操作/故障→`operations.md`/`runbooks/`；测试规范→`standards/testing-standards.md`（`testing.md` 只做 I5 指南与命令索引）；架构/分层/目录→`architecture.md` + `standards/naming-conventions.md`；语言/Go/Python/AI 编码闭环→`standards/` 下对应文件；AI 操作红线→根目录 `CLAUDE.md`。冲突时以权威文档为准并在同一变更修正。
+- 阶段落点：I5 建立门户/architecture/development/environment/operations 基础/security/testing/报告模板与索引/ADR、runbooks、扩展 `make docs-check`（`database.md` 与 `adr/0000-tech-stack.md` 已先建立基线，I5 起扩展）；I6 扩展 database/operations/environment/security/testing/runbook；I7 扩展 pgvector/版本代际相关 + architecture 时序 + ADR 0002；I7.5 扩展多格式/混合检索/R2/任务租约/索引观测与回退 runbook；I8 全栈部署/发布回滚/闸门/演练矩阵/事故流程/文档收尾。
 - 文档即代码：与代码同一 change 更新；命令可跑；不写密钥/真实 PII/公司数据；示例用合成数据；OpenSpec 每个 change 的 `design.md`/`tasks.md` 必须列同步更新的文档。
 
 ### 8.1 测试文档与测试报告标准
@@ -294,27 +304,28 @@ docs/
 
 | 演练 | 阶段 | 命令/步骤（概要） | 预期结果 | 扩展边界 |
 |---|---|---|---|---|
-| migration 空库/增量/重复执行/失败恢复 | I5 起 | 新库执行 migration；重复执行；模拟失败后重试 | 版本表正确、幂等、无半迁移状态、可回滚/修复 | 在线 DDL/自动回滚后置 |
-| SQLite 备份/恢复 | I5/I6 | 停止写入/一致性备份→删除/替换库→启动校验；对比业务数据 | 恢复后会话/审批/任务/工具索引一致；`/ready` 通过 | 自动定时备份/PITR 后置 |
+| migration 空库/增量/重复执行/失败恢复 | I5 起 | 空库执行 golang-migrate；从上一版本升级；重复执行；模拟失败后重试 | `schema_migrations` 正确、幂等、无半迁移状态、extensions/中文 text_config 存在、可回滚/前滚 | 在线 DDL/自动回滚后置 |
+| PostgreSQL 备份/恢复 | I5/I6/I8 | `pg_dump`（版本匹配）→`pg_restore`→启动校验；对比业务数据 | 恢复后会话/审批/任务/工具索引一致；`/ready` 通过 | 自动定时备份/PITR/跨地域后置 |
 | 重启/崩溃恢复 | I6/I8 | 流式/任务中 kill 进程→重启；检查状态机与恢复 | 未完成消息标记 interrupted/cancelled，可恢复重试；无重复副作用 | 多实例高可用后置 |
 | 幂等重放 | I5–I8 | 相同 `Idempotency-Key` 重放（并发/串行） | 返回同一结果，无重复写入/工具副作用 | 分布式幂等存储后置 |
 | 依赖不可用/损坏降级 | I6/I7 | 停 toolservice/DB、损坏索引/维度不匹配 | 结构化错误/降级，不崩；`/ready` 反映状态 | 熔断/自动切换后置 |
 | 事务一致性 | I6 | 事务中途失败注入 | 消息/审计/审批无部分写入 | 分布式事务后置 |
-| RAG 索引重建/维度不匹配 | I7 | 删除索引/改维度→重建；查询 | 从原始文档重建成功；维度不匹配结构化报错/降级 | 增量索引/在线重建后置 |
-| pg_dump 备份/恢复 | I7 | 备份→恢复→查询/引用 | 文档/chunk/向量可检索，引用正确 | PITR/跨地域后置 |
+| RAG 索引重建/维度不匹配 | I7/I7.5 | 删除索引/改维度→影子重建；查询 | 从原始文档重建成功；维度不匹配结构化报错/降级 | 多格式增量重建已纳入 I7.5 |
+| pg_dump 备份/恢复 | I7/I7.5 | 备份→恢复→查询/引用 | 文档/版本/chunk/向量/资产引用一致可检索，引用正确 | PITR/跨地域后置 |
+| embedding 代际切换/回退与旧代 GC | I7.5 | 影子重建→门禁校验→切活动指针；回退；保留 1 个旧代际后 GC | 覆盖率 100% 才可切换；回退后检索一致；旧索引延迟清理且不污染 HNSW | 按租户活动指针/多代际后置 |
 | 合成数据 seed/reset/清理 | I6 起 | 非 prod 执行 seed/reset/cleanup；prod 尝试执行 | 非 prod 成功；prod 被拒绝且审计 | 脱敏生产数据管道后置 |
 | 全栈容器故障 | I8 | 杀容器/断网/超时/优雅停机→重启 | 数据卷保留、服务按依赖恢复、任务恢复/重试、日志可追踪 | K8s 自愈后置 |
 
 ## 10. 细节扩展机制与后置扩展
 
-- 核心实现时在边界留端口/接口：`LLMClient`、`ToolExecutor`/`ToolClient`、`ContextManager`、`SessionRepository`、`ApprovalStore`、`Retriever`、`TaskStore`、`Clock`、`IDGenerator`，避免扩展时重写循环。
-- 每项扩展单独创建 OpenSpec change（如 `add-rag-rerank`、`add-otel-tracing`），使用 `## MODIFIED`/`## ADDED Requirements`，完成并验证后用 `openspec archive` 合并进 `openspec/specs/`；核心验收测试必须继续通过。
-- 扩展示例：I5 工具熔断/限流/插件；I6 LLM 摘要压缩/Redis session/多级审批/策略引擎/LLM-as-judge/OTel；I7 混合检索/rerank/增量索引/HNSW 调优/Qdrant；I8 分布式队列/多 worker/分布式 trace/K8s/多租户。
-- 后置清单（明确不在核心阶段做）：Redis、Qdrant/Milvus 等外部向量库、分布式队列、多租户/RBAC 平台、多 Agent、MCP、插件市场、LLM-as-judge 平台、OTel/Langfuse、Prometheus/Grafana、Loki/ELK、K8s/Helm、Secret Manager/KMS、自动定时备份/PITR/跨地域灾备/备份加密、WAF/漏洞扫描、云 CI、自适应限流/熔断、灰度发布平台。
-- 核心 I5–I8 完成并跑通面试演示后，按目标岗位选 2 个方向深挖。
+- 核心实现时在边界留端口/接口：`LLMClient`、`ToolExecutor`/`ToolClient`、`ContextManager`、`SessionRepository`、`ApprovalStore`、`Retriever`、`TaskStore`、`Clock`、`IDGenerator`；I7/I7.5 增加 `EmbeddingClient`、`Reranker`、`VisionClient`、parser adapter、generation resolver 与存储定位字段，扩展时不重写循环。
+- 每项扩展单独创建 OpenSpec change（如 `add-otel-tracing`、`add-multitenant-rag`），使用 `## MODIFIED`/`## ADDED Requirements`，完成并验证后用 `openspec archive` 合并进 `openspec/specs/`；核心验收测试必须继续通过。
+- 扩展示例：I5 工具熔断/限流/插件；I6 LLM 摘要压缩/Redis session/多级审批/策略引擎/LLM-as-judge/OTel；I7.5 已纳入多格式/混合检索/rerank/版本代际/异步任务/R2；后续 PPTX/XLSX、ColPali/多模态向量、外部向量库 Qdrant、按租户活动指针/多代际、Langfuse 平台化；I8 分布式队列/多 worker/K8s。
+- 后置清单（明确不在核心阶段做）：Redis、Celery/消息队列、Qdrant/Milvus 等外部向量库、SaaS 云解析默认化、ColPali/多模态向量、分布式队列、多租户/RBAC 平台、多 Agent、MCP、插件市场、LLM-as-judge 平台、OTel/Langfuse、Prometheus/Grafana、Loki/ELK、K8s/Helm、Secret Manager/KMS、自动定时备份/PITR/跨地域灾备、WAF/漏洞扫描、云 CI、pre-commit/CI、自适应限流/熔断、灰度发布平台。
+- 技术栈与后置清单以 [ADR 0000](adr/0000-tech-stack.md) 为准；核心 I5–I8 完成并跑通面试演示后，按目标岗位选 2 个方向深挖。
 
 ## 11. 代码量级与验收
 
-- I5 350–500 行源码、I6 400–600 行、I7 350–550 行、I8 300–450 行；测试约 1200–1600 行。I1–I4 旧实现已删除，I5 起按分层结构从零实现（I4 契约作为兼容基线）。
-- I5/I6 引入 Go SQLite 驱动；I7 引入 pgx/pgvector 依赖与 Postgres 容器。
-- 本轮（全局文档与 OpenSpec 规格）验证：`openspec validate --strict` 全部通过；`openspec list`/`show` 可查看；全局总表每个核心环节都有归属阶段与 spec；每阶段 design/tasks 含分层映射、四类测试、文档与报告任务；`git diff --check` 无格式问题。
+- I5 350–500 行源码、I6 400–600 行、I7 350–550 行、I7.5 约 600–900 行、I8 300–450 行；测试随功能增长。I1–I4 旧实现已删除，I5 起按分层结构从零实现（I4 契约作为兼容基线）。
+- I5 起引入 Go PostgreSQL 17 驱动/GORM/pgx/golang-migrate；I7 引入 pgvector，I7.5 引入 `pg_textsearch`、R2 SDK（`aws-sdk-go-v2`）、Infinity 模型服务与 Docling/OCR 依赖。
+- 本轮（全局文档与 OpenSpec 规格）验证：`openspec validate --strict` 全部通过（5 个 change）；`openspec list`/`show` 可查看；全局总表每个核心环节都有归属阶段与 spec；每阶段 design/tasks 含分层映射、四类测试、文档与报告任务；`make docs-check`、`uv lock --check`、`git diff --check` 无问题。

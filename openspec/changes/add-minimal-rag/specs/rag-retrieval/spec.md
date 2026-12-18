@@ -1,38 +1,38 @@
 ## Purpose
 
-提供基于 pgvector 的可信检索与引用能力：Go ragservice 以参数化 SQL 执行余弦相似度 KNN 并按 tenant/活动状态过滤，Python 按相似度阈值过滤、在 context 预算内组装带来源元数据的引用上下文、在证据不足时明确拒答，并把检索结果作为不可信数据接入对话与引用输出，防止跨租户泄露与文档指令注入。
+提供基于 PostgreSQL 17 + pgvector 的可信检索与引用能力：Go ragservice 通过 generation resolver 解析当前活动向量代际表，以参数化 SQL 执行余弦相似度 KNN 并按 tenant/活动状态/代际过滤，Python 按相似度阈值过滤、在 context 预算内组装带来源元数据的引用上下文、在证据不足时明确拒答，并把检索结果作为不可信数据接入对话与引用输出，防止跨租户泄露、混合版本向量与文档指令注入。本 change 仅实现向量召回；BM25/混合检索/rerank 由 `add-multiformat-rag` 扩展。
 
 ## ADDED Requirements
 
 ### Requirement: 向量检索与结果过滤
-系统 SHALL 提供检索接口：将查询文本经 embedding 适配器向量化后，由 Go ragservice 执行余弦距离 KNN（top_k 受限、仅活动文档、强制 tenant 过滤、参数化 SQL），返回相似度与来源元数据；Python SHALL 应用可配置相似度阈值、去重/排序、限制结果数量。查询文本与 top_k/threshold 越界 MUST 被校验拒绝。
+系统 SHALL 提供检索接口：将查询文本经 embedding 适配器以当前活动代际记录的相同模型 revision、归一化、查询前缀与维度向量化后，由 Go ragservice 解析活动代际表并执行余弦距离 KNN（top_k 受限、仅活动文档/活动文档版本、强制 tenant 过滤、参数化 SQL，HNSW 参数与 `hnsw.ef_search` 按代际元数据配置），返回相似度、来源元数据与代际信息；Python SHALL 应用可配置相似度阈值、去重/排序、限制结果数量。查询文本、top_k/threshold 越界或请求模型元数据与活动代际不匹配 MUST 被校验拒绝（不匹配 fail-closed）。
 
 #### Scenario: 命中相关知识（正面）
-- **WHEN** 已索引相关文档，客户端以相关查询请求检索且 embedding/DB 可用
-- **THEN** 返回按相似度降序的命中，包含文档 ID、标题、来源、chunk 序号、内容与相似度，且均超过阈值
+- **WHEN** 已索引相关文档，客户端以相关查询请求检索且 embedding/数据库可用
+- **THEN** 返回按相似度降序的命中，包含文档 ID、文档版本、标题、来源、chunk 序号、内容、相似度与 embedding 版本，且均超过阈值
 
 #### Scenario: 无相关知识拒答（反面）
 - **WHEN** 所有候选相似度均低于配置阈值或索引为空
-- **THEN** 接口返回空命中并明确标记拒答/无证据原因，不返回低相关片段冒充答案
+- **THEN** 接口返回空命中并明确标记拒答/无证据原因（`no_documents`/`below_threshold`），不返回低相关片段冒充答案
 
 #### Scenario: 跨租户检索（对抗）
 - **WHEN** tenant A 发起检索而最相似文档属于 tenant B
 - **THEN** 结果中不出现 tenant B 的任何内容/元数据/相似度信息
 
 #### Scenario: SQL 注入式查询/参数（对抗）
-- **WHEN** 查询文本包含 SQL 片段或 top_k/过滤参数为畸形值/负数/超大值
-- **THEN** 参数全部绑定且非法值被拒绝（`INVALID_REQUEST`），不执行注入 SQL 或越界查询
+- **WHEN** 查询文本包含 SQL 片段、代际表名篡改或 top_k/过滤参数为畸形值/负数/超大值
+- **THEN** 参数全部绑定、代际表名仅来自注册表白名单且非法值被拒绝（`INVALID_REQUEST`），不执行注入 SQL 或越界查询
 
 #### Scenario: 阈值与 top_k 边界（补充）
 - **WHEN** 相似度恰好等于阈值或 top_k 等于上下界
-- **THEN** 行为按契约确定且可复现，返回数量不超过 top_k
+- **THEN** 行为按契约确定且可复现，返回数量不超过 top_k，结果仅来自单一 active 代际
 
 ### Requirement: 引用组装与上下文预算
-系统 SHALL 在检索结果进入模型上下文前按可配置 context token 预算截断/选择片段，并生成稳定引用（文档 ID/标题/来源/chunk 序号与内容）；带引用的回答 SHALL 可映射回命中片段；无可引用证据时 MUST 拒答（固定安全提示）而非编造来源。
+系统 SHALL 在检索结果进入模型上下文前按可配置 context token 预算截断/选择片段，并生成稳定引用（文档 ID/版本号/标题/来源/chunk 序号与内容）；带引用的回答 SHALL 可映射回命中片段；无可引用证据时 MUST 拒答（固定安全提示）而非编造来源。
 
 #### Scenario: 带引用回答（正面）
 - **WHEN** 对话使用 RAG 且检索到命中片段
-- **THEN** 模型上下文包含预算内的不可信标记片段与引用标识，最终回答包含对应引用信息，引用可回溯到文档与 chunk
+- **THEN** 模型上下文包含预算内的不可信标记片段与引用标识，最终回答包含对应引用信息，引用可回溯到文档、版本与 chunk
 
 #### Scenario: 上下文超出预算（反面）
 - **WHEN** 命中片段总长度超过 context 预算
@@ -43,7 +43,7 @@
 - **THEN** 系统返回固定拒答文案且不附带虚假引用，不把模型常识伪装为文档结论
 
 #### Scenario: 引用伪造/越界引用（对抗）
-- **WHEN** 模型输出引用不存在的 chunk 或未提供的文档 ID
+- **WHEN** 模型输出引用不存在的 chunk、错误版本或未提供的文档 ID
 - **THEN** 输出校验移除/拒绝非法引用，不把伪造引用返回给客户端
 
 ### Requirement: 文档注入防护
@@ -62,7 +62,7 @@
 - **THEN** 片段标记不破坏回答内容与引用格式，用户可读
 
 ### Requirement: 对话集成与引用输出
-系统 SHALL 支持在对话中启用 RAG（请求开关或受控检索工具 `search_knowledge`，在 design 固定最小形态）；启用时检索在既有循环/轮次/工具上限内执行，命中作为不可信工具/上下文数据进入模型，无命中或拒答 MUST 向用户给出明确无依据答复，检索失败按 `rag-resilience` 处理，不静默忽略。
+系统 SHALL 支持在对话中启用 RAG（请求开关 `use_rag` 或受控检索工具 `search_knowledge`）；启用时检索在既有循环/轮次/工具上限内执行，命中作为不可信工具/上下文数据进入模型，无命中或拒答 MUST 向用户给出明确无依据答复，检索失败（依赖错误、代际/模型不匹配）按 `rag-resilience` 处理，不静默忽略。
 
 #### Scenario: 启用 RAG 完成回答（正面）
 - **WHEN** 客户端以 `use_rag=true`（或模型调用 `search_knowledge` 工具）提问且命中
@@ -73,7 +73,7 @@
 - **THEN** 不调用检索/embedding，行为与 I6 会话对话一致
 
 #### Scenario: 检索失败不静默降级（对抗/反面）
-- **WHEN** 启用 RAG 后检索依赖失败（按 rag-resilience 分类）
+- **WHEN** 启用 RAG 后检索依赖失败或模型元数据与活动代际不匹配（按 rag-resilience 分类）
 - **THEN** 回合返回对应结构化错误或明确拒答，不假装“文档中未提及”也不编造引用
 
 #### Scenario: 检索计入工具/轮次上限（补充）

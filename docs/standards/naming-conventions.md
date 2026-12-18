@@ -22,7 +22,7 @@
 | 当前任务 | 固定为 `docs/current-task.md`，只记录当前阶段/下一步/最近完成，不复述规格 | 当前迭代与任务快照 |
 | 模板 | 放 `docs/templates/`，kebab-case，不带 `template` 冗余后缀 | `docs/templates/test-report.md` |
 | ADR | `docs/adr/NNNN-kebab-title.md`，编号递增不复用 | `0001-python-agent-go-shell-single-writer.md` |
-| Runbook | `docs/runbooks/kebab-symptom.md`，按故障症状命名 | `sqlite-backup-restore.md`、`rag-index-rebuild.md` |
+| Runbook | `docs/runbooks/kebab-symptom.md`，按故障症状命名 | `postgres-backup-restore.md`、`rag-index-rebuild.md`、`embedding-version-switch-rollback.md` |
 | 测试报告 | `docs/test-reports/YYYY-MM-DD-<change-id>.md` | `2026-12-20-add-tool-core.md` |
 | 契约说明 | 固定 `docs/contracts.md` | 接口、请求头、错误码、SSE、兼容规则 |
 | 机器可读契约 fixture | `contracts/` 下 kebab-case `.json` | `contracts/error-codes.json`、`contracts/sse-events.json` |
@@ -72,10 +72,11 @@
 | Repository | `<resource>_repository.go`；事务辅助 `transaction.go`；行映射 `mappers.go` | `session_repository.go`、`task_event_repository.go` |
 | Client | `<upstream>_client.go`，上游用规范名或明确 provider | `agent_client.go`、`http_get_client.go` |
 | Middleware | `<concern>.go` | `recovery.go`、`request_context.go`、`access_log.go`、`body_limit.go`、`authentication.go` |
-| 平台包 | `<concern>.go` | `config/config.go`、`logging/logging.go`、`apperror/error.go`、`database/sqlite.go`、`database/postgres.go`、`identifier/identifier.go` |
+| 平台包 | `<concern>.go` | `config/config.go`、`logging/logging.go`、`apperror/error.go`、`database/postgres.go`、`database/migrate.go`、`identifier/identifier.go` |
+| Migration | `go/migrations/<service>/NNNN_<verb>_<object>.sql`（+ `.down.sql` 对应项） | `go/migrations/ragservice/0001_create_rag_schema.sql` |
 | 测试 | 同包 `<source>_test.go`；集成/契约测试放 `go/test/<layer>/`，命名为 `<feature>_test.go` | `go/test/integration/rag_index_test.go`、`go/test/contract/error_envelope_test.go` |
 
-- 禁止的文件名：`dto.go`、`guard.go`、`tx.go`、`row_mapper.go`、`sqlite_repo.go`、`postgres_repo.go`、`python_client.go`；禁止缩写包名 `apperr`、`idgen`、`testutil`，统一用全称 `apperror`、`identifier`、`testsupport`、`redaction`。
+- 禁止的文件名：`dto.go`、`guard.go`、`tx.go`、`row_mapper.go`、`postgres_repo.go`、`python_client.go`；禁止缩写包名 `apperr`、`idgen`、`testutil`，统一用全称 `apperror`、`identifier`、`testsupport`、`redaction`。
 - 从零实现时先写契约/行为测试，再按层落地文件（见各 change 的测试计划与目录映射）。
 
 ### 3.3 符号命名
@@ -105,35 +106,40 @@
 | 测试 | `tests/{unit,integration,contract,e2e}/test_<module>.py`；替身 `tests/fakes/fake_<port>.py` | `test_chunking.py`、`fake_llm_client.py` |
 
 - 禁止：`api/error_handlers.py`（改用 `api/exception_handlers.py`）、`domain/models.py`（拆为具体领域文件）、`tool_orchestrator.py`（改为 `tool_execution_service.py`）、`go_tool_client.py`（改为 `tool_service_client.py`）、`rag_store_client.py`（改为 `rag_service_client.py`）、`registry.py`（改为 `tool_registry.py`）。
-- 类名 PascalCase；Protocol 以能力命名（`LLMClient`、`ToolExecutor`、`Embedder`、`RagServiceClient`）；常量 UPPER_SNAKE_CASE。
+- 类名 PascalCase；Protocol/端口以能力命名（`LLMClient`、`ToolExecutor`、`EmbeddingClient`、`Reranker`、`VisionClient`、`RagServiceClient`）；常量 UPPER_SNAKE_CASE。
 - 日志字段与 Go 完全一致（snake_case：`req_id/session_id/error_code/duration_ms/...`）。
 
 ## 5. 数据库与 migration
 
-- 目录按**拥有该数据的服务**划分，不按数据库引擎划分：
-  - `go/migrations/toolservice/`（SQLite）
-  - `go/migrations/gateway/`（SQLite）
-  - `go/migrations/ragservice/`（PostgreSQL + pgvector）
-- 文件：`NNNN_<verb>_<object>.sql`，序号在服务目录内递增、不复用；禁止 `0001_init.sql`、`0002_sessions.sql` 这类不带动作或按版本含糊命名。
+- 目录按**拥有该数据的服务**划分，不按数据库引擎划分（I5 起全部 PostgreSQL 17，每服务独立数据库）：
+  - `go/migrations/toolservice/`（`cairn_toolservice`）
+  - `go/migrations/gateway/`（`cairn_gateway`）
+  - `go/migrations/ragservice/`（`cairn_ragservice`，含 pgvector/`pg_textsearch`/中文分词配置）
+- 文件：`NNNN_<verb>_<object>.sql`（golang-migrate，成对 `.up.sql`/`.down.sql` 或团队约定格式），序号在服务目录内递增、不复用；合并后不可修改；禁止 `0001_init.sql`、`0002_sessions.sql` 这类不带动作或按版本含糊命名。
+- 设计基线、索引矩阵与迁移测试矩阵见 [database.md](../database.md)。
 
 | 阶段 | 文件 | 内容 |
 |---|---|---|
-| I5 | `go/migrations/toolservice/0001_create_tool_tables.sql` | documents/file_index、idempotency_keys、audit_events、schema_migrations |
-| I6 | `go/migrations/gateway/0001_create_state_tables.sql` | sessions、messages、message_events、approvals、handoffs、idempotency_keys、audit_events、schema_migrations |
-| I7 | `go/migrations/ragservice/0001_create_rag_schema.sql` | rag_documents、rag_chunks、rag_index_meta、HNSW/btree 索引（`{{DIMENSION}}` 占位） |
-| I8 | `go/migrations/gateway/0002_create_task_tables.sql` | tasks、task_events 及索引 |
+| I5 | `go/migrations/toolservice/0001_create_tool_tables.sql` | documents/file_index、idempotency_keys、audit_events、索引；schema_migrations 由 golang-migrate 维护 |
+| I6 | `go/migrations/gateway/0001_create_state_tables.sql` | sessions、messages、message_events、approvals、handoffs、idempotency_keys、audit_events、索引 |
+| I7 | `go/migrations/ragservice/0001_create_rag_schema.sql` | rag_documents、rag_document_versions、rag_chunks、rag_index_meta、rag_embedding_versions、预建向量代际表/归档表与 HNSW 索引（默认 1024 维）、btree/partial unique 索引 |
+| I7 | `go/migrations/ragservice/0002_create_bm25_index.sql` | `CREATE INDEX CONCURRENTLY idx_chunks_content_bm25 ... USING bm25(content) WITH (text_config='cairn_zh', k1=1.2, b=0.75)` 与任务表/租约索引（按独立并发索引流程） |
+| I7.5 | `go/migrations/ragservice/0003_create_asset_and_job_tables.sql` | assets/refs、job 租约/队列索引、审计、R2 对象键约束 |
+| I8 | `go/migrations/gateway/0002_create_task_tables.sql` | tasks、task_events 及租约/队列/审计索引 |
 
-- 表/列 snake_case；表名复数；主键 `<entity>_id`（单表主键可 `id`）；时间戳 `<verb>_at`（UTC）；JSON 列 `<name>_json`；布尔列 `is_<state>` 或 `has_<thing>`。
-- 索引：`idx_<table>_<columns>`；唯一：`uq_<table>_<columns>`；外键：`fk_<table>_<ref_table>`；检查约束：`ck_<table>_<rule>`。
-- migration 由所属服务在启动或独立命令执行；seed 不进 migration，放 `scripts/` 且校验 `APP_ENV != prod`。
+- 表/列 snake_case；表名复数；主键 `<entity>_id`（单表主键可 `id`）；时间戳 `TIMESTAMPTZ` `<verb>_at`（UTC）；JSONB 列 `<name>_json`（明确 schema）；布尔列 `is_<state>` 或 `has_<thing>`；向量代际表 `rag_embeddings_g<id>`，归档表 `rag_embeddings_archive_g<id>`。
+- 索引：`idx_<table>_<purpose>`（如 `idx_chunks_content_bm25`）；唯一：`uq_<table>_<purpose>`；外键：`fk_<table>_<ref_table>`；检查约束：`ck_<table>_<rule>`；partial index 使用 `WHERE` 限定并写明用途。
+- migration 由所属服务用 golang-migrate 在启动前或独立命令执行（迁移角色与运行时角色分离）；seed 不进 migration，放 `scripts/` 且校验 `APP_ENV != prod`。
 
 ## 6. 环境变量、契约与日志
 
 - 环境变量 UPPER_SNAKE_CASE，按服务/能力前缀：
   - 通用：`APP_ENV`、`SERVICE_NAME`、`VERSION`、`LOG_LEVEL`、`INTERNAL_TOKEN`（共享内部令牌；服务专属覆盖用 `<SERVICE>_INTERNAL_TOKEN`）。
   - 服务运行配置：`GATEWAY_*`、`TOOL_SERVICE_*`、`RAG_SERVICE_*`、`AGENT_*`。
-  - 能力配置：`TOOL_*`（工具循环/执行策略，Python 侧）、`RAG_*`（检索/切分策略）、`EMBEDDING_*`、`LLM_*`、`HANDOFF_OPERATOR_PRINCIPALS`。
-  - 禁止 `TOOLSV_*`、`RAGSV_*`、`PYTHON_*` 作为服务前缀。Python 服务地址统一 `AGENT_BASE_URL`，工具服务地址 `TOOL_SERVICE_BASE_URL`，RAG 服务地址 `RAG_SERVICE_BASE_URL`，RAG 数据库连接 `RAG_SERVICE_DATABASE_URL`（旧名对照见第 8 节，仅作历史记录）。
+  - 能力配置：`TOOL_*`（工具循环/执行策略，Python 侧）、`RAG_*`（检索/切分策略）、`EMBEDDING_*`（默认维度 1024/BGE-M3）、`RERANK_*`、`VISION_MODE`、`LLM_*`、`HANDOFF_OPERATOR_PRINCIPALS`。
+  - 存储/模型：`R2_*`（endpoint/bucket/access key，仅 Go ragservice 持有）、`MODELS_*`/`INFINITY_*`（模型服务端点与 revision）、`TEST_DATABASE_URL`（测试库覆盖）。
+  - 禁止 `TOOLSV_*`、`RAGSV_*`、`PYTHON_*` 作为服务前缀。Python 服务地址统一 `AGENT_BASE_URL`，工具服务地址 `TOOL_SERVICE_BASE_URL`，RAG 服务地址 `RAG_SERVICE_BASE_URL`，各服务数据库连接 `<SERVICE>_DATABASE_URL`（如 `GATEWAY_DATABASE_URL`、`TOOL_SERVICE_DATABASE_URL`、`RAG_SERVICE_DATABASE_URL`；旧名对照见第 8 节，仅作历史记录）。
+- 配置优先级（Go Viper）：默认值 < 非密钥可选文件 < 本地开发 `.env` < 进程环境；生产密钥只从环境变量读取；每个键显式 `BindEnv`；`.env.example` 与环境变量表注明键名、默认值、是否必填、是否密钥。
 - 契约常量：错误码 UPPER_SNAKE_CASE（`INVALID_REQUEST`），SSE 事件 snake_case（`tool_call`、`approval_required`、`handoff_required`），请求头 `X-<Name>`（`X-Request-Id`），JSON 字段 snake_case。
 - 日志字段与事件名：字段 snake_case（`ts/level/service/req_id/session_id/task_id/event/upstream/status/duration_ms/error_code/attempt`）；事件名 `snake_case`（`request_start`、`tool_end`、`stream_end`）；指标名 `snake_case` + 单位后缀（`http_requests_total`、`http_request_duration_ms`）。
 
@@ -165,6 +171,7 @@
 | `api/error_handlers.py` | `api/exception_handlers.py` |
 | `routers/*.py`、`schemas/*.py`（无角色后缀） | `<resource>_router.py`、`<resource>_schema.py` |
 | `domain/models.py` | 按聚合拆分的领域文件（`message.py`、`tool.py`、`session.py` 等） |
-| `repository/sqlite_repo.go`、`postgres_repo.go`、`tx.go`、`row_mapper.go` | 按聚合拆分的 `<resource>_repository.go`、`transaction.go`、`mappers.go` |
-| `migrations/{sqlite,postgres}/000N_*.sql` | `migrations/<service>/NNNN_<verb>_<object>.sql` |
+| `repository/db_repo.go`、`postgres_repo.go`、`tx.go`、`row_mapper.go` | 按聚合拆分的 `<resource>_repository.go`、`transaction.go`、`mappers.go` |
+| `migrations/{legacy,postgres}/000N_*.sql` | `migrations/<service>/NNNN_<verb>_<object>.sql` |
+| `docs/runbooks/db-backup-restore.md` | `docs/runbooks/postgres-backup-restore.md` |
 | `deploy/docker/python.Dockerfile` | `deploy/docker/agent.Dockerfile` |

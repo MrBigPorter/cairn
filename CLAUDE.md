@@ -24,7 +24,7 @@
 ## 测试
 
 - 表驱动 + 子测试；helper `newXxx(t)` 负责 `t.Helper()`、缺环境显式失败/跳过、准备/迁移、`t.Cleanup`。
-- domain 纯单测；service 用 fake 端口；真实约束用临时 SQLite/测试库验证；handler 走 `httptest` 完整链路；契约测试读取 `contracts/*.json`。
+- domain 纯单测；service 用 fake 端口；真实约束用临时 PostgreSQL 17 测试库（testcontainers 与 compose 同源镜像或 `TEST_DATABASE_URL`）验证；handler 走 `httptest` 完整链路；契约测试读取 `contracts/*.json`。
 - 断言结构与 `errors.Is`，不比字符串；同时断言「不该出现的东西」（无密钥/堆栈/完整 prompt/内部细节）。
 - 并发测试必须通过 `go test -race -count=1` 并用同步原语而非 sleep；goroutine 泄漏用 `goleak`；缺失必需测试环境时 `make check`/`make test` 必须失败。
 - 详见 [testing-standards.md](docs/standards/testing-standards.md)（含对抗性反查清单、测试矩阵、测试数据与门禁）。
@@ -32,7 +32,7 @@
 ## Python / Go 硬约束
 
 - **Python**：`api → services → domain ← infrastructure`；domain 不依赖框架/IO/环境变量；`create_app()` 显式注入；异步调用带超时且受剩余 deadline 约束；`asyncio.CancelledError` 原样重抛；错误经 `AppError` 在 adapter 翻译、`api/exception_handlers.py` 统一映射，禁止裸 `except` 吞错；`ruff` 统一格式与 lint。详见 [python-engineering.md](docs/standards/python-engineering.md)。
-- **Go**：`cmd/<service>/main.go` 只管信号与退出码；`http.Server` 必须设置四类超时并写清优雅关闭顺序；中间件顺序固定；统一响应单一写入口；配置在 composition root fail-fast 校验；SQL 只在 repository 参数化且接收 `ctx`；`.golangci.yml` 使用 standard 集。详见 [go-engineering.md](docs/standards/go-engineering.md)。
+- **Go**：`cmd/<service>/main.go` 只管信号与退出码；`http.Server` 必须设置四类超时并写清优雅关闭顺序；中间件顺序固定（recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler）；统一响应单一写入口；配置用 Viper 局部实例 fail-fast 校验；PostgreSQL 17 + GORM（常规 CRUD）/pgx（向量/复杂 SQL/锁）+ golang-migrate，生产禁用 AutoMigrate；每服务独立数据库，SQL 只在 repository 参数化且接收 `ctx`；`.golangci.yml` 使用 standard 集；测试库用与 compose 同源的 PostgreSQL 17 容器或 `TEST_DATABASE_URL`。详见 [go-engineering.md](docs/standards/go-engineering.md)、[database.md](docs/database.md) 与 [ADR 0000](docs/adr/0000-tech-stack.md)。
 
 ## 门禁与提交
 

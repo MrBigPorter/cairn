@@ -28,8 +28,6 @@ coverage.out
 coverage.html
 
 # Local databases and runtime data
-*.sqlite
-*.sqlite3
 *.db
 *.log
 

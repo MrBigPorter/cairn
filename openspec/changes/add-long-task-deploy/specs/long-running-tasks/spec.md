@@ -1,11 +1,11 @@
 ## Purpose
 
-为耗时较长的 Agent 工作提供可持久化、可观察、可恢复的异步任务能力：任务与事件存入 Go 网关拥有的 SQLite，客户端可幂等提交并订阅进度/结果，worker 以租约与重试可靠执行，取消可传播，进程重启或崩溃后可恢复且不重复副作用，使长任务不再依赖单一长连接。
+为耗时较长的 Agent 工作提供可持久化、可观察、可恢复的异步任务能力：任务与事件存入 Go 网关独占的 PostgreSQL 17 数据库 `cairn_gateway`（任务表含 state、lease_until、attempt、heartbeat_at、next_run_at、dedupe_key、error_code、payload；`FOR UPDATE SKIP LOCKED` 租约领取），客户端可幂等提交并订阅进度/结果，worker 以租约与重试可靠执行，取消可传播，进程重启或崩溃后可恢复且不重复副作用，使长任务不再依赖单一长连接。
 
 ## ADDED Requirements
 
 ### Requirement: 任务持久化与状态机
-系统 SHALL 持久化任务记录（类型、归属 principal/tenant、输入摘要/数据、状态、尝试次数、进度、结果、错误码、时间戳）与有序任务事件；任务状态限于 `pending`、`running`、`succeeded`、`failed`、`cancelled`，状态迁移 MUST 遵循单向合法路径（终态不可再变）；输入与结果 SHALL 有大小上限且不存密钥/明文敏感字段。系统 SHALL 提供提交、查询与列表接口，仅任务所属 principal 可访问（越权返回 `403`/`404`）。
+系统 SHALL 在 Go gateway 独占的 PostgreSQL 17 数据库 `cairn_gateway` 持久化任务记录（类型、归属 principal/tenant、payload、state、attempt、max_retries、next_run_at、lease_until、heartbeat_at、worker_id、dedupe_key、progress、result、error_code、时间戳）与有序任务事件（golang-migrate 版本化迁移；GORM v2 常规 CRUD + pgx v5 锁/CAS/批量 SQL）；对外任务状态限于 `pending`、`running`、`succeeded`、`failed`、`cancelled`（`queued`/`retry` 映射为 `pending`），状态迁移 MUST 遵循合法路径（终态不可再变）；输入与结果 SHALL 有大小上限且不存密钥/明文敏感字段。系统 SHALL 提供提交、查询与列表接口，仅任务所属 principal 可访问（越权返回 `403`/`404`）。
 
 #### Scenario: 提交并成功完成（正面）
 - **WHEN** 客户端提交合法的 `agent_chat` 任务且执行成功
@@ -43,7 +43,7 @@
 - **THEN** 系统不暂停等待也不执行，返回结构化拒绝/失败结果，任务按策略结束并记录
 
 ### Requirement: Worker 领取、租约、重试与恢复
-系统 SHALL 由可配置并发度的 worker 领取 `pending` 任务，使用租约/心跳标识运行中任务，避免同一任务被并发执行；瞬时错误（上游超时/不可用、限流、服务不可用）SHALL 在最大重试次数内按指数退避重试，非瞬时错误（校验、禁止、取消、内部逻辑）MUST NOT 重试；服务启动/重启时 SHALL 将租约已过期的 `running` 任务恢复为可重试（或达上限则 `failed`）并保留尝试记录；取消请求 SHALL 在状态机允许时（`pending`→`cancelled`，`running` 标记取消并传播 context）生效，终态任务取消幂等返回当前状态。
+系统 SHALL 由可配置并发度的 worker 通过 PostgreSQL `FOR UPDATE SKIP LOCKED` 租约领取可执行任务（写 `lease_until`、`heartbeat_at`、`worker_id` 并递增 `attempt`），续租与终态写入使用租约 CAS，避免同一任务被并发执行或失租 worker 覆盖结果；瞬时错误（上游超时/不可用、限流、服务不可用）SHALL 在最大重试次数内按有界指数退避重试，非瞬时错误（校验、禁止、取消、内部逻辑）MUST NOT 重试；达最大执行次数后进入 `failed`（死信，保留 error_code），授权运维可人工重试并写审计；服务启动/重启时 SHALL 将租约已过期的 `running` 任务恢复为可重试（或达上限则 `failed`）并保留尝试记录；取消请求 SHALL 在状态机允许时（pending→cancelled，running 标记取消并传播 context）生效，终态任务取消幂等返回当前状态。
 
 #### Scenario: 瞬时失败后重试成功（正面）
 - **WHEN** 任务首次尝试遇到上游超时，第二次成功
@@ -53,16 +53,16 @@
 - **WHEN** 任务持续遇到可重试错误并超过最大重试次数
 - **THEN** 任务变为 `failed`，保存最后错误码与安全 message，不再被领取
 
-#### Scenario: 进程崩溃后恢复（补充/对抗）
-- **WHEN** worker 在执行任务时崩溃/被杀，lease 过期后服务重启
-- **THEN** 该任务被重新领取并最多按重试上限完成或失败，不会被永久卡在 `running`，也未被两个 worker 同时执行
+#### Scenario: 进程崩溃后租约过期恢复（补充/对抗）
+- **WHEN** worker 在执行任务时崩溃/被杀，`lease_until` 过期后服务重启
+- **THEN** 该任务被重新领取并最多按重试上限完成或失败，不会被永久卡在 `running`，也未被两个 worker 同时执行；失去租约的迟到结果被 CAS 拒绝
 
 #### Scenario: 取消运行中/待执行任务（正面）
 - **WHEN** 所属客户端取消 `pending` 或 `running` 任务
 - **THEN** `pending` 立即 `cancelled`；`running` 传播取消到下游后以 `cancelled` 结束，不产出成功结果；再次取消幂等
 
 ### Requirement: 进度事件、SSE 订阅与重放
-任务执行 SHOULD 持续上报进度事件 `progress`（任务内单调 `seq`、状态、步骤、可选百分比/安全消息）；系统 SHALL 提供任务事件 SSE 订阅：先重放已持久化事件（支持 `after_seq` 或 `Last-Event-ID`），再实时推送新事件，发送 `heartbeat` 并在任务终态发送唯一 `done`/`error` 终态后关闭；订阅 MUST NOT 因客户端断开影响任务继续执行，重连可按已收 `seq` 续订不丢失/不重复业务事件。
+任务执行 SHOULD 持续上报进度事件 `progress`（任务内单调 `seq`、状态、步骤、可选百分比/安全消息），事件持久化在 PostgreSQL `task_events` 并在任务行锁下递增序号；系统 SHALL 提供任务事件 SSE 订阅：先重放已持久化事件（支持 `after_seq` 或 `Last-Event-ID`），再实时推送新事件，发送 `heartbeat`（不占业务 seq）并在任务终态发送唯一 `done`/`error` 终态后关闭；订阅 MUST NOT 因客户端断开影响任务继续执行，重连可按已收 `seq` 续订不丢失/不重复业务事件。
 
 #### Scenario: 实时订阅与终态（正面）
 - **WHEN** 客户端订阅一个运行中任务的事件流

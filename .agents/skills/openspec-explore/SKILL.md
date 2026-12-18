@@ -58,9 +58,9 @@ Stop asking when the user has enough clarity. Let them pause, pivot, or defer a 
 For example, after inspecting the relevant code:
 
 ```text
-The CLI already uses SQLite and has no remote service. Is sharing state
+The CLI already uses a local embedded store and has no remote service. Is sharing state
 across devices in scope? That determines whether local storage is enough.
-If this stays a single-device tool, I recommend keeping SQLite to avoid
+If this stays a single-device tool, I recommend keeping the local store to avoid
 adding a service to operate; shared state would need a separate sync design.
 ```
 
@@ -172,7 +172,7 @@ If the user mentions a change or you detect one is relevant:
    - Read existing files from `artifactPaths.<artifact>.existingOutputPaths`.
 
 2. **Reference them naturally in conversation**
-   - "Your design mentions using Redis, but we just realized SQLite fits better..."
+   - "Your design mentions using Redis, but we just realized a local embedded store fits better..."
    - "The proposal scopes this to premium users, but we're now thinking everyone..."
 
 3. **Offer to capture when decisions are made**
@@ -285,7 +285,7 @@ You: [reads change artifacts]
 
 **User wants to compare options:**
 ```
-User: Should we use Postgres or SQLite?
+User: Should we use Postgres or a local embedded store?
 
 You: Generic answer is boring. What's the context?
 
@@ -302,12 +302,12 @@ You: That changes everything.
      - Must work offline
      - Single user
 
-                  SQLite          Postgres
+                  Embedded        Postgres
      Deployment   embedded        needs server
      Offline      yes             no
      Single file  yes             no
 
-     SQLite. Not even close.
+     Embedded. Not even close.
 
      Unless... is there a sync component?
 ```

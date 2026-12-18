@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义 Go 工具执行服务（toolservice）的对外契约、工具白名单与参数校验、SQLite 数据访问、幂等与过载控制、安全边界和审计行为，使工具执行从 Python 本地逻辑变成可控的独立服务。
+定义 Go 工具执行服务（toolservice）的对外契约、工具白名单与参数校验、PostgreSQL 17 数据访问与迁移、幂等与过载控制、安全边界和审计行为，使工具执行从 Python 本地逻辑变成可控的独立服务。
 
 ## ADDED Requirements
 
@@ -48,7 +48,7 @@ toolservice SHALL 支持 `X-Idempotency-Key`：同一 key 重放 MUST 返回首�
 
 ### Requirement: 受限工具后端与数据访问安全
 
-toolservice SHALL 通过 repository 执行 SQLite 查询与文件索引访问，仅使用参数化 SQL；文件读取 MUST 限制在配置根目录内并拒绝路径穿越；`http_get` 类工具 MUST 执行 SSRF 防护（仅允许配置协议/主机，拒绝内网、回环、链路本地与云元数据地址）；工具级权限 MUST 基于可信网关透传的 principal 校验。
+toolservice SHALL 通过 repository 执行 PostgreSQL 17 查询与文件索引访问（GORM v2 常规 CRUD、pgx v5 复杂/锁 SQL；运行于独立数据库 `cairn_toolservice`，禁止跨服务 SQL），仅使用参数化 SQL；文件读取 MUST 限制在配置根目录内并拒绝路径穿越；`http_get` 类工具 MUST 执行 SSRF 防护（仅允许配置协议/主机，拒绝内网、回环、链路本地与云元数据地址）；工具级权限 MUST 基于可信网关透传的 principal 校验。
 
 #### Scenario: 合成业务数据查询（正面）
 - **WHEN** 模型调用 `search_docs` 查询预置合成文档索引
@@ -63,8 +63,8 @@ toolservice SHALL 通过 repository 执行 SQLite 查询与文件索引访问，
 - **THEN** 返回 `403 FORBIDDEN` 或结构化工具错误，不执行工具逻辑，审计记录拒绝原因但不记录敏感参数
 
 #### Scenario: 数据库错误翻译（反面）
-- **WHEN** SQLite 打开失败、查询约束错误或 migration 未执行
-- **THEN** repository 将错误翻译为领域/状态错误，`/ready` 返回未就绪，对外响应不包含驱动原文与 SQL
+- **WHEN** PostgreSQL 连接失败、唯一冲突（`23505`）、序列化失败/死锁（`40001`/`40P01`）或 migration 未执行
+- **THEN** repository 将错误翻译为领域/状态错误（`CONFLICT`/有界重试/`SERVICE_UNAVAILABLE`），`/ready` 返回未就绪，对外响应不包含驱动原文、SQL 或 SQL 参数
 
 ### Requirement: 工具审计与安全日志
 
@@ -80,15 +80,19 @@ toolservice SHALL 为每次工具调用写入审计记录与结构化日志：�
 
 ### Requirement: 数据存储 migration 与可恢复基线
 
-toolservice SHALL 通过版本化 SQL migration 管理 SQLite schema，启动时迁移过程 MUST 可重复执行且不留半迁移状态；备份恢复后工具索引与幂等记录 MUST 保持一致；seed/reset 命令 MUST 仅允许非 `prod` 环境执行。
+toolservice SHALL 通过 golang-migrate 版本化 SQL + embed 管理 PostgreSQL 17 schema（迁移文件合并后不可修改、向前追加、expand-contract 兼容 N-1 应用；迁移角色与运行时角色分离，运行时无 DDL 权限），启动前 MUST 校验 schema 版本与必需扩展，迁移 MUST 可重复执行且不留半迁移状态（失败 fail-fast/dirty 处理）；备份恢复使用版本匹配的 `pg_dump`/`pg_restore`，恢复后工具索引与幂等记录 MUST 保持一致；seed/reset 命令 MUST 仅允许非 `prod` 环境执行。
 
 #### Scenario: 空库与重复迁移（补充）
-- **WHEN** 空 SQLite 数据库启动服务，或同一数据库重复执行 migration
-- **THEN** 版本表记录完整，重复执行无错误、不重复建表/清空数据，`/ready` 通过
+- **WHEN** 空 PostgreSQL 17 数据库启动服务，或同一数据库重复执行 migration
+- **THEN** `schema_migrations` 记录完整，重复执行无错误、不重复建表/清空数据，必需扩展可校验，`/ready` 通过
 
 #### Scenario: 备份恢复后工具可用（补充）
-- **WHEN** 按 runbook 备份 SQLite、替换/恢复数据库并重启 toolservice
+- **WHEN** 按 runbook 用 `pg_dump`/`pg_restore` 备份并恢复 PostgreSQL 数据库后重启 toolservice
 - **THEN** 工具可查询恢复后的数据，幂等键仍生效，`/ready` 通过，演练结果记录到测试报告
+
+#### Scenario: schema 版本不兼容或迁移失败（反面）
+- **WHEN** 服务启动时数据库 schema 版本低于/高于要求，或迁移中途失败进入 dirty 状态
+- **THEN** 服务 fail-fast 不进入监听（或 `/ready` 返回 503 安全状态），日志记录迁移版本与失败原因但不输出 DSN/密钥，不留下半套 schema
 
 #### Scenario: prod 禁止 seed/reset（对抗）
 - **WHEN** 在 `APP_ENV=prod` 下执行 seed 或 reset 命令

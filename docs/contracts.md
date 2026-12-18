@@ -22,7 +22,7 @@
 | 模型调用（chat / embedding / rerank）、prompt、工具循环、Agent 决策 | Python | 模型 API key 只在 Python 侧 |
 | 工具 schema 定义与「要不要调工具」 | Python | 发给模型的 `tools` 由 Python 生成 |
 | 工具真实执行 + 后端资源访问（通用工具数据、文件索引、幂等/审计；业务系统数据由独立业务服务或 dev/test mock 业务服务提供） | Go toolservice（I5 起） | Python 不直接连 Go 拥有的库，通过 HTTP 工具契约调用；中台核心不拥有业务数据 |
-| 数据写入 | **单写者原则**：每个库/存储只有一个服务写 | toolservice SQLite、gateway 会话/消息/审批/任务 SQLite、Postgres+pgvector 均归 Go；Python 只通过 Go API/契约读写，不共享连接 |
+| 数据写入 | **单写者原则**：每个库/存储只有一个服务写 | toolservice/gateway/ragservice 各自独立 PostgreSQL 17 数据库与迁移目录，均由 Go 拥有写入；ragservice 同时唯一持有 Cloudflare R2 凭证；Python 只通过 Go API/契约读写，不共享连接、不直连 DB/R2 |
 | 模型侧计算（切分策略、embedding 编排、引用组装） | Python | 算完的向量/候选通过契约交给数据拥有者；Python 不直连数据库 |
 | 密钥与凭据 | 按用途隔离 | 模型 API key 只放 Python；数据库凭据/内部 token 只放 Go |
 | 长任务、进度 SSE、重连、部署运维 | Go（I8） | Python 提供同步/流式模型步骤，Go 管任务生命周期 |
@@ -41,10 +41,11 @@
 | 迭代 | Go | Python | 契约 |
 |---|---|---|---|
 | I4（契约已冻结；旧实现已删除） | SSE 网关：转发、可选鉴权、超时、取消、request id、`/health` | FastAPI 服务：工具循环、流式模型调用 | `POST /v1/chat`（SSE）、`GET /health` |
-| I5 `add-tool-core` | toolservice 最小执行服务、SQLite 工具索引、幂等/并发/限流、统一错误与日志、平台化结构 | 工具并发/超时/部分失败/重试、循环保护、统一错误与日志、分层重构 | `POST /v1/tools/{name}`、`/health`、`/ready`、统一错误体 |
-| I6 `add-core-loop-closure` | SQLite 会话/消息/审批/审计、消息状态/seq/幂等/回合锁、审批暂停恢复、trace/指标、migration 与备份恢复 | 上下文裁剪/摘要、prompt/输出校验、预算与记账、PII 脱敏、流式 heartbeat/空闲超时、评测 | 会话/消息/审批 API、SSE 扩展事件、`make eval` |
-| I7 `add-minimal-rag` | Postgres+pgvector schema/写入、pgx 向量 KNN 查询、文档生命周期 API、`/ready` DB 检查 | markdown 切分、embedding 编排、阈值/context 预算、引用组装、文档注入防护 | 文档/检索 API、Go 向量查询契约、降级规则 |
-| I8 `add-long-task-deploy` | SQLite 任务状态机/worker/恢复、进度 SSE 重连、全栈 compose、发布/备份/回滚 | 模型步骤幂等配合、trace 字段、日志 | 任务 API、进度 SSE 事件、部署与就绪契约 |
+| I5 `add-tool-core` | toolservice 最小执行服务、PostgreSQL 17 工具索引、幂等/并发/限流、统一错误与日志、平台化结构 | 工具并发/超时/部分失败/重试、循环保护、统一错误与日志、分层重构 | `POST /v1/tools/{name}`、`/health`、`/ready`、统一错误体 |
+| I6 `add-core-loop-closure` | PostgreSQL 17 会话/消息/审批/审计、消息状态/seq/幂等/回合锁、审批暂停恢复、trace/指标、migration 与备份恢复 | 上下文裁剪/摘要、prompt/输出校验、预算与记账、PII 脱敏、流式 heartbeat/空闲超时、评测 | 会话/消息/审批 API、SSE 扩展事件、`make eval` |
+| I7 `add-minimal-rag` | PostgreSQL 17 + pgvector schema/写入、pgx 向量 KNN 查询、文档/版本/向量代际基线、文档生命周期 API、`/ready` DB/schema/扩展检查 | markdown 切分、embedding 编排（默认 1024 维）、阈值/context 预算、引用组装、文档注入防护 | 文档/检索 API、Go 向量查询契约、降级规则 |
+| I7.5 `add-multiformat-rag` | 多格式解析/ingestion worker、`pg_textsearch` BM25 + pgvector 混合检索/RRF/rerank、R2 资产上传代理、PostgreSQL 任务表租约、embedding 代际影子重建/切换/回退 | 文件/MIME 限制、VLM 描述、评测映射、观测与告警 | 上传 `202+job_id`/进度/图片引用、检索降级与版本状态契约 |
+| I8 `add-long-task-deploy` | PostgreSQL 17 任务状态机/worker/恢复、进度 SSE 重连、全栈 compose、发布/备份/回滚 | 模型步骤幂等配合、trace 字段、日志 | 任务 API、进度 SSE 事件、部署与就绪契约 |
 
 ## 跨服务可控交互约定（I5 起强制）
 
@@ -169,7 +170,7 @@ I6 起增量事件（见 `contracts/sse-events.json`）：`heartbeat`（保活�
 ## `GET /health` 与 `GET /ready`
 
 - `GET /health`：存活探针，进程可响应即 `200 {"status":"ok","service":"<name>","version":"<version>"}`；不做重依赖检查。
-- `GET /ready`（I5 起）：就绪探针，检查该服务关键依赖（gateway 检查 Python/toolservice/SQLite，Python 检查 LLM 配置/状态客户端，toolservice 检查 SQLite，I7 RAG 检查 Postgres）；就绪 `200`，未就绪 `503` + 统一错误体/状态摘要，不泄露连接串、密钥和堆栈。
+- `GET /ready`（I5 起）：就绪探针，检查该服务关键依赖（gateway 检查 Python/toolservice/PostgreSQL 17 及 schema 版本，Python 检查 LLM 配置/状态客户端，toolservice 检查 PostgreSQL 17 及 schema 版本，ragservice 检查 PostgreSQL 17/schema 版本/必需扩展（`vector`、`pg_textsearch`、中文 `text_config`）/活动 embedding 模型配置一致性）；就绪 `200`，未就绪 `503` + 统一错误体/状态摘要，不泄露连接串、密钥和堆栈。
 - 慢依赖检查须有超时；`/health`、`/ready` 不要求鉴权，但不得泄露内部配置细节。
 
 ## `POST /v1/tools/{name}`（I5）
@@ -212,5 +213,6 @@ Authorization: <内部 token，按部署配置；不对外暴露 toolservice>
 
 - I6：会话/消息 API（session 创建/查询、消息列表/按 `seq`、取消）、审批 API（列出/批准/拒绝/过期）、转人工 API（暂停/操作员回复/取消）、trace/审计查询、`GET /metrics`。
 - I7：文档 API（上传/更新/删除/重建索引/列表元数据）、检索 API（Go pgvector 查询 + Python 检索编排/引用）。
+- I7.5：多格式上传返回 `202 + job_id`（Go 鉴权流式代理写 R2，异步解析/索引）、任务进度查询、引用可附图片资产引用/`page_no`/`bbox`、检索响应保留降级原因与命中分支元数据（BM25/向量/RRF/rerank），具体字段在 change specs 定义后补入。
 - I8：任务 API（提交/状态/取消/重试）、进度 SSE（`progress` 事件、`Last-Event-ID` 重连）。
 - 任何新增/修改接口都必须同步：本文件、`contracts/*.json`、OpenSpec specs、契约测试与文档。

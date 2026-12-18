@@ -7,6 +7,8 @@
 | 主题 | 唯一权威文档 | 只链接/摘要的文档 |
 |---|---|---|
 | 架构决策、服务边界、数据所有权、阶段路线、目标目录 | [architecture.md](architecture.md) | README.md、各 change 的 `design.md` |
+| 技术栈选型、版本锁定、许可注意与后置清单 | [adr/0000-tech-stack.md](adr/0000-tech-stack.md) | architecture.md §6、各 change 的 `design.md` |
+| 数据库设计：表/迁移/版本、索引矩阵、任务租约、可观测性、备份恢复与回退 | [database.md](database.md) | architecture.md §4、各 change 的 `design.md` |
 | 接口、请求头、错误码、SSE 事件、兼容规则 | [contracts.md](contracts.md) + [contracts/error-codes.json](../contracts/error-codes.json)、[contracts/sse-events.json](../contracts/sse-events.json) | architecture.md §4.3、各 change 的 `specs/` |
 | 命名、目录、文件、模块、迁移、环境变量、文档路径 | [standards/naming-conventions.md](standards/naming-conventions.md) | architecture.md §7.2、各 change 的目录映射 |
 | 代码注释、测试名、commit message 语言；文档语言 | [standards/language-conventions.md](standards/language-conventions.md) | CLAUDE.md、openspec/config.yaml |
@@ -27,11 +29,9 @@
 
 - `development.md`：开发指南、make 目标、调试与新增功能 checklist。
 - `environment.md`：环境矩阵、环境变量权威表、密钥规则、端口/卷与生产安全闸门。
-- `database.md`：数据所有权、表结构、migration、事务/幂等、备份恢复与演练。
 - `operations.md`：部署/启停/health/日志/指标/发布回滚/容量/故障目录/演练矩阵。
 - `security.md`：信任边界、鉴权、工具安全、注入、PII、容器与发布检查。
 - `testing.md`：测试指南与命令索引、缺陷等级、报告入口；规范性规则引用 [testing-standards.md](standards/testing-standards.md)。
-- `adr/`：架构决策记录（模板 + 编号索引）。
 - `runbooks/`：按故障症状命名的操作手册。
 - `templates/test-report.md` 与 `test-reports/`：测试报告模板、索引与各阶段报告。
 

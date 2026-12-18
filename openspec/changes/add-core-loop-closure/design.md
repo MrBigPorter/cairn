@@ -3,8 +3,8 @@
 ## Context
 
 - I4 提供 `POST /v1/chat` 无状态流式对话；I5 提供分层基线、统一错误、并发工具与 Go toolservice。本 change 在其上补齐会话状态、上下文/输出护栏、审批暂停恢复、流式可靠性与最小观测/评测。
-- 规范来源：[proposal.md](proposal.md)、`specs/*/spec.md`、[docs/architecture.md](../../../docs/architecture.md)、[docs/contracts.md](../../../docs/contracts.md)。
-- 约束：Go 为状态唯一写者，Python 不直连数据库；保持 I4/I5 契约兼容；核心最小版；合成数据与 mock 可确定性测试。
+- 规范来源：[proposal.md](proposal.md)、`specs/*/spec.md`、[docs/architecture.md](../../../docs/architecture.md)、[docs/contracts.md](../../../docs/contracts.md)、[docs/database.md](../../../docs/database.md)、[ADR 0000](../../../docs/adr/0000-tech-stack.md)。
+- 约束：Go 为状态唯一写者，Python 不直连数据库；gateway 独占 `cairn_gateway` 数据库与迁移目录，禁止跨服务 SQL；保持 I4/I5 契约兼容；核心最小版；合成数据与 mock 可确定性测试。
 
 ## Goals / Non-Goals
 
@@ -31,7 +31,7 @@
 **Go（gateway 成为状态宿主与编排者）**
 
 ```text
-go/cmd/gateway/main.go                     # composition root：config→logger→database→migrations→repositories→agent client→services→handlers
+go/cmd/gateway/main.go                     # composition root：Viper 配置→logger→PostgreSQL 17 连接池→schema/扩展校验→repositories(GORM/pgx)→agent client→services→handlers
 go/internal/gateway/
   handler/
     session_handler.go chat_handler.go approval_handler.go handoff_handler.go metrics_handler.go health_handler.go
@@ -51,11 +51,12 @@ go/internal/gateway/
   repository/
     session_repository.go message_repository.go message_event_repository.go
     approval_repository.go handoff_repository.go audit_repository.go idempotency_repository.go
-    transaction.go mappers.go  # WithTx、row↔domain、SQLite 驱动错误→领域错误
+    transaction.go mappers.go  # WithTx（pgx.Tx/GORM 事务）、row↔domain、PostgreSQL SQLSTATE/GORM ErrRecordNotFound→领域错误
   client/agent_client.go    # 调 agent /v1/chat（流式）、携带内部令牌/principal/deadline/idempotency，翻译错误
   middleware/                # 或复用 platform/middleware：auth(API key→principal)、internal guard、metrics/trace 注入
 go/migrations/gateway/
-  0001_create_state_tables.sql  # sessions/messages/message_events/approvals/handoffs/idempotency_keys/audit_events/schema_migrations
+  0001_create_state_tables.sql  # gateway 专属迁移：sessions/messages/message_events/approvals/handoffs/idempotency_keys/audit_events（UUIDv7/TIMESTAMPTZ/JSONB/索引/约束）
+  0002_create_task_tables.sql   # 由 add-long-task-deploy 追加，不修改 0001
 go/internal/platform/
   metrics/                   # 轻量计数器/直方图（atomic/mutex，避免新依赖或最小依赖），供 service/handler 记录与 /metrics 暴露
   redaction/                 # 统一脱敏 helper（错误/日志/响应）
@@ -88,17 +89,19 @@ python/tests/{unit,integration,contract,e2e,fakes}/
 
 **层规则不变**：handler → service → domain ← repository/infra；Python domain 不 import fastapi/httpx；repository SQL 仅在 repository；composition root 注入。`import-linter` 契约新增检查 `services` 不 import `api`，`domain` 不 import `infrastructure/services/api`。
 
-### D2 数据模型（gateway SQLite，`0001_create_state_tables.sql`）
+### D2 数据模型（gateway PostgreSQL 17，`0001_create_state_tables.sql`）
 
-- `sessions(id TEXT PK, principal_id TEXT NOT NULL, tenant_id TEXT, title TEXT, summary TEXT, summary_until_seq INTEGER, total_input_tokens INTEGER NOT NULL DEFAULT 0, total_output_tokens INTEGER NOT NULL DEFAULT 0, total_cost_micros INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','paused')))`；索引 `(principal_id, updated_at)`。
-- `messages(id TEXT PK, session_id TEXT NOT NULL REFERENCES sessions(id), seq INTEGER NOT NULL, role TEXT NOT NULL CHECK(role IN ('user','assistant','tool','system','operator')), content TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('streaming','done','cancelled','error')), finish_reason TEXT, error_code TEXT, usage_json TEXT, metadata_json TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`；`UNIQUE(session_id, seq)`；索引 `(session_id, seq)`。用户消息 `status='done'`；助手消息开始时 `streaming`；操作员人工回复 role=`operator`、`status='done'`。同一会话回合锁通过 `sessions` 上事务/独立 `session_locks(session_id PK, holder_req_id, acquired_at)` 或内存 mutex + 活跃回合表；单写者单进程下用进程内 per-session mutex + DB 活跃消息约束（存在 `streaming` 消息即忙），重启时将 `streaming` 标记为 `cancelled`。
-- `handoffs(id TEXT PK, session_id TEXT NOT NULL REFERENCES sessions(id), principal_id TEXT NOT NULL, reason TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','resolved','cancelled')), created_message_id TEXT, reply_message_id TEXT, resolved_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, resolved_at TEXT)`；索引 `(session_id, status)`。`sessions.status='paused'` 当且仅当存在 pending handoff（部分唯一索引 `UNIQUE(session_id) WHERE status='pending'` 防并发重复创建）。
-- `message_events(id INTEGER PK AUTOINCREMENT, message_id TEXT NOT NULL REFERENCES messages(id), session_id TEXT NOT NULL, seq INTEGER NOT NULL, event_type TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL)`；`UNIQUE(session_id, seq)`；`seq` 为会话级单调序号（在事务/锁内分配）。客户端事件 `seq` 使用同一序号。
-- `approvals(id TEXT PK, session_id TEXT NOT NULL, message_id TEXT NOT NULL, principal_id TEXT NOT NULL, tool_call_json TEXT NOT NULL, args_digest TEXT NOT NULL, tool_name TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','expired','failed','completed')), token_hash TEXT NOT NULL, expires_at TEXT NOT NULL, decision TEXT, decided_by TEXT, decided_at TEXT, result_json TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`；索引 `(session_id, status)`、`(expires_at)`。审批令牌为随机高熵值只返回客户端一次，DB 存 hash；或最小版绑定 principal+approval_id 不依赖令牌但 spec 要求令牌校验——保留 token_hash 校验。
-- `idempotency_keys(key TEXT NOT NULL, scope TEXT NOT NULL, request_hash TEXT NOT NULL, response_json TEXT NOT NULL, status_code INTEGER NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, PRIMARY KEY(key, scope))`（复用/共享 I5 表结构时独立 gateway 库；gateway 使用 server 端同一 SQLite 文件但独立 migration 由 gateway 拥有）。
-- `audit_events(id INTEGER PK AUTOINCREMENT, req_id TEXT, session_id TEXT, principal_id TEXT, event_type TEXT NOT NULL, payload_digest TEXT, detail_json TEXT, created_at TEXT NOT NULL)`；索引 `(session_id, created_at)`、`(req_id)`。
-- 时间统一 UTC ISO-8601（`clock` 注入）；JSON 字段使用稳定序列化；参数/内容入库前按内容策略脱敏（审计只存摘要/脱敏字段，消息内容为业务数据不脱敏但日志/trace 不输出全文）。
-- Migration：`go/migrations/gateway/0001_create_state_tables.sql`；`schema_migrations` 复用 I5 runner，migration 幂等可重复执行（`CREATE TABLE IF NOT EXISTS` / runner 版本检查），启动前自动备份（见 runbook），失败不启动。
+- gateway 独占数据库 `cairn_gateway`（cairn-gateway 迁移目录 `go/migrations/gateway/` 与专属迁移/运行时角色；运行时角色无 DDL 权限）；常规 CRUD 使用 GORM v2，涉及 `SELECT ... FOR UPDATE`、自增序号分配、CAS 与批量查询走 pgx v5 参数化 SQL；生产禁止 `AutoMigrate`，DDL 只存在于 golang-migrate 版本化迁移文件中。
+- 标识与类型约定：应用生成 UUIDv7 主键（`id UUID PRIMARY KEY`）；时间一律 `TIMESTAMPTZ` 存 UTC，JSON 字段使用 `JSONB` 并约束明确 schema；字符串长度/状态枚举用 `CHECK` 约束；所有唯一约束与查询索引以 `tenant_id`/`principal_id`/`session_id` 为前缀。所有 SQL 接收 `ctx` 并受请求 deadline/statement_timeout 约束。
+- `sessions(id UUID PK, tenant_id TEXT NOT NULL DEFAULT 'default', principal_id TEXT NOT NULL, title TEXT, summary TEXT, summary_until_seq BIGINT, total_input_tokens BIGINT NOT NULL DEFAULT 0, total_output_tokens BIGINT NOT NULL DEFAULT 0, total_cost_micros BIGINT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL, status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','paused')))`；索引 `idx_sessions_principal_updated (principal_id, updated_at DESC)`。`sessions` 行兼作回合互斥锁对象：回合开始时短事务 `SELECT ... FOR UPDATE` 更新状态/分配序号，不在 DB 事务内持有长流。
+- `messages(id UUID PK, tenant_id TEXT NOT NULL DEFAULT 'default', session_id UUID NOT NULL REFERENCES sessions(id), seq BIGINT NOT NULL, role TEXT NOT NULL CHECK(role IN ('user','assistant','tool','system','operator')), content TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('streaming','done','cancelled','error')), finish_reason TEXT, error_code TEXT, usage_json JSONB, metadata_json JSONB, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL)`；`CONSTRAINT uq_messages_session_seq UNIQUE(session_id, seq)`；索引 `idx_messages_session_seq (session_id, seq)`；部分唯一索引 `uq_messages_session_streaming ON messages(session_id) WHERE status='streaming'` 保证同一会话最多一条进行中助手消息（跨实例/重启兜底，进程内仍有 per-session mutex）。用户消息 `status='done'`；助手消息开始时 `streaming`；操作员人工回复 role=`operator`、`status='done'`。
+- `handoffs(id UUID PK, tenant_id TEXT NOT NULL DEFAULT 'default', session_id UUID NOT NULL REFERENCES sessions(id), principal_id TEXT NOT NULL, reason TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','resolved','cancelled')), created_message_id UUID, reply_message_id UUID, resolved_by TEXT, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL, resolved_at TIMESTAMPTZ)`；索引 `idx_handoffs_session_status (session_id, status)`；部分唯一索引 `uq_handoffs_session_pending ON handoffs(session_id) WHERE status='pending'`。`sessions.status='paused'` 当且仅当存在 pending handoff。
+- `message_events(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'default', message_id UUID NOT NULL REFERENCES messages(id), session_id UUID NOT NULL, seq BIGINT NOT NULL, event_type TEXT NOT NULL, payload_json JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL)`；`CONSTRAINT uq_message_events_session_seq UNIQUE(session_id, seq)`；索引 `idx_message_events_message_seq (message_id, seq)`。`seq` 为会话级单调序号：在锁定 `sessions` 行的短事务中读取/更新 `next_seq`（或 `SELECT max(seq)+1` 经同一锁串行化）后分配，SSE 客户端事件使用同一序号；序号分配与事件落库原子提交。
+- `approvals(id UUID PK, tenant_id TEXT NOT NULL DEFAULT 'default', session_id UUID NOT NULL REFERENCES sessions(id), message_id UUID NOT NULL, principal_id TEXT NOT NULL, tool_call_json JSONB NOT NULL, args_digest TEXT NOT NULL, tool_name TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','expired','failed','completed')), token_hash TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, decision TEXT, decided_by TEXT, decided_at TIMESTAMPTZ, result_json JSONB, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL)`；索引 `idx_approvals_session_status (session_id, status)`、`idx_approvals_expires (expires_at) WHERE status='pending'`。审批决策用条件更新 CAS（`UPDATE ... WHERE id=$1 AND status='pending' AND expires_at > now() RETURNING ...`），并发双决策只有一个成功。审批令牌为随机高熵值只返回客户端一次，DB 存 hash。
+- `idempotency_keys(key TEXT NOT NULL, scope TEXT NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'default', request_hash TEXT NOT NULL, response_json JSONB, status_code INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL, expires_at TIMESTAMPTZ NOT NULL, PRIMARY KEY(key, scope, tenant_id))`；索引 `idx_idempotency_expires (expires_at)` 供过期清理；占位状态 `status_code=0` 支持同 key 并发请求冲突/接管，响应完成后回填（与 toolservice 语义一致）。
+- `audit_events(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'default', req_id TEXT, session_id UUID, principal_id TEXT, event_type TEXT NOT NULL, payload_digest TEXT, detail_json JSONB, created_at TIMESTAMPTZ NOT NULL)`；索引 `idx_audit_events_session_created (session_id, created_at DESC)`、`idx_audit_events_req (req_id)`；仅追加写入（应用角色无 UPDATE/DELETE 授权或由约束/审计测试保证）。
+- 时间统一 UTC ISO-8601（`clock` 注入）；JSONB 字段使用稳定序列化；参数/内容入库前按内容策略脱敏（审计只存摘要/脱敏字段，消息内容为业务数据不脱敏但日志/trace 不输出全文）。
+- 迁移：`go/migrations/gateway/0001_create_state_tables.sql` 由 golang-migrate + embed 执行，版本记录在 `schema_migrations`；迁移文件合并后不可修改、向前追加、expand-contract 兼容 N-1；大表索引按需 `CREATE INDEX CONCURRENTLY`（独立无事务迁移步骤）。服务启动前校验 schema 版本与必需扩展（`vector`、`pg_textsearch`），不兼容或 dirty 状态 fail-fast；`/ready` 返回安全状态且不暴露 DSN/密钥；备份恢复使用匹配主版本的 `pg_dump`/`pg_restore`（见 runbook）。
 
 ### D3 接口与流契约（增量，最终写入 `docs/contracts.md`）
 
@@ -157,23 +160,23 @@ python/tests/{unit,integration,contract,e2e,fakes}/
 | 空闲/deadline/上游超时 | UpstreamTimeout | 504（流前）/SSE `error`（流中） | `error` |
 | 客户端断开/取消 | Cancelled | 499 语义；流中不写错误事件 | `stream_end`（status cancelled，非 error 级） |
 | Python 上游不可用/截断 | UpstreamUnavailable | 502/SSE `error` | `upstream_end`/`error` |
-| SQLite 失败/约束冲突 | ServiceUnavailable/Conflict/NotFound | 503/409/404 | `error` 含 cause |
+| PostgreSQL 连接/超时/死锁或约束冲突 | ServiceUnavailable/Conflict/NotFound | 503/409/404 | `error` 含 cause/SQLSTATE（不含 SQL 与参数） |
 | 未知异常/panic | Internal | 500（流前）/SSE `error`（流中） | `error` 含堆栈仅内部日志 |
 
 - 取消不记 error 级；对外 message 统一安全文案；内部日志携带 cause 与 `req_id`/`session_id`/`approval_id`；不记录 prompt/回答全文与密钥。req_id 沿用/透传；每个跨服务调用带 `X-Request-Id`。
 
 ### D7 环境与生产安全闸门（I6）
 
-- 新增 env（最终写入 `docs/environment.md`）：`STATE_DB_PATH`、`GATEWAY_API_KEYS`(secret)、`INTERNAL_TOKEN`(secret，Go/Python/toolservice 共享)、`SESSION_LOCK_TIMEOUT`、`HEARTBEAT_INTERVAL`、`STREAM_IDLE_TIMEOUT`、`CONTEXT_TOKEN_BUDGET`、`MAX_OUTPUT_TOKENS_PER_TURN`、`MAX_COST_MICROS_PER_TURN`、`LLM_PRICE_INPUT_PER_1K_MICROS`、`LLM_PRICE_OUTPUT_PER_1K_MICROS`、`TOOL_APPROVAL_REQUIRED`、`APPROVAL_TTL`、`APPROVAL_CLEANUP_INTERVAL`、`HANDOFF_OPERATOR_PRINCIPALS`、`RESPONSE_SCHEMA_PATH`、`SYSTEM_PROMPT_PATH`、`GATEWAY_METRICS_ENABLED`、`EVAL_CASES_DIR`；继承 I5 `APP_ENV` 等。
-- `APP_ENV=prod`：必须配置 `GATEWAY_API_KEYS`、`INTERNAL_TOKEN`（非默认弱值）、`LLM_MODE=openai`；`GATEWAY_METRICS_ENABLED` 默认关闭或仅内网；`/metrics` 不暴露敏感标签；`/v1/sessions` 等只允许认证通过；日志 JSON；错误响应无堆栈；SQLite 数据卷持久化；容器非 root；`/ready` 检查 SQLite 可写/可读及上游可达（超时返回 503）。dev/test 允许固定开发 key、mock、明确打印“dev only”。
-- Compose：gateway 挂载 `gateway-data` 卷设置 `STATE_DB_PATH=/data/state.db`；healthcheck；agent/toolservice 仅内部网络暴露。
-- 数据演练：migration 重复执行、重启恢复（streaming→cancelled）、pending 审批跨重启保留、SQLite 备份恢复后会话/消息可查、幂等重放、合成数据 seed/reset（非 prod 拒绝）、prod 闸门拒绝 dev 配置。
-- 文档落点：扩展 `database.md`（session/message/approval/audit 表、顺序/幂等/事务、备份恢复）、`operations.md`（trace/审计/指标查询、故障目录）、`environment.md`、`security.md`（PII、principal、审批安全）、`testing.md`（评测命令与场景）、`architecture.md`（审批暂停恢复、会话回合时序）、新 runbook `graceful-shutdown-and-crash-recovery.md`、`task-recovery-idempotent-replay.md`（基础版，I8 扩展），更新 contracts/fixtures、roadmap、README；产出 `docs/test-reports/YYYY-MM-DD-add-core-loop-closure.md`。
+- 新增 env（最终写入根 `.env.example` 与 `docs/environment.md`，键名/默认值/必填/密钥标记齐全；Go 通过 Viper `viper.New()` + 显式 `BindEnv` 加载）：`GATEWAY_DATABASE_URL`(secret，PostgreSQL 17 DSN，指向 `cairn_gateway` 或 gateway 角色)、`GATEWAY_API_KEYS`(secret)、`INTERNAL_TOKEN`(secret，Go/Python/toolservice 共享)、`SESSION_LOCK_TIMEOUT`、`HEARTBEAT_INTERVAL`、`STREAM_IDLE_TIMEOUT`、`CONTEXT_TOKEN_BUDGET`、`MAX_OUTPUT_TOKENS_PER_TURN`、`MAX_COST_MICROS_PER_TURN`、`LLM_PRICE_INPUT_PER_1K_MICROS`、`LLM_PRICE_OUTPUT_PER_1K_MICROS`、`TOOL_APPROVAL_REQUIRED`、`APPROVAL_TTL`、`APPROVAL_CLEANUP_INTERVAL`、`HANDOFF_OPERATOR_PRINCIPALS`、`RESPONSE_SCHEMA_PATH`、`SYSTEM_PROMPT_PATH`、`GATEWAY_METRICS_ENABLED`、`EVAL_CASES_DIR`；继承 I5 `APP_ENV`/连接池/超时等。
+- `APP_ENV=prod`：必须配置 `GATEWAY_API_KEYS`、`INTERNAL_TOKEN`（非默认弱值）、`LLM_MODE=openai`；`GATEWAY_METRICS_ENABLED` 默认关闭或仅内网；`/metrics` 不暴露敏感标签；`/v1/sessions` 等只允许认证通过；日志 JSON；错误响应无堆栈；PostgreSQL 17 持久化（连接池/超时/迁移角色隔离）；容器非 root；`/ready` 检查 PostgreSQL 连接、schema 版本、必需扩展、写权限探测及上游可达（超时返回 503 且不泄露 DSN）。dev/test 允许固定开发 key、mock、明确打印“dev only”。
+- Compose：gateway 通过 `GATEWAY_DATABASE_URL` 连接自定义 PostgreSQL 17 服务（`pgdata` 卷持久化），初始化时创建 `cairn_gateway` 库并执行 golang-migrate；healthcheck；agent/toolservice 仅内部网络暴露，不暴露数据库端口。
+- 数据演练：PostgreSQL migration 空库/重复/失败阻断与 dirty 恢复、重启恢复（streaming→cancelled）、pending 审批跨重启保留、`pg_dump`/`pg_restore` 备份恢复后会话/消息/事件/审批可查、幂等重放、合成数据 seed/reset（非 prod 拒绝）、prod 闸门拒绝 dev 配置。
+- 文档落点：扩展 `database.md`（session/message/event/approval/handoff/audit/idempotency 表结构、类型/约束/索引、顺序分配与事务、可观测指标、备份恢复与回退）、`operations.md`（trace/审计/指标查询、故障目录）、`environment.md`、`security.md`（PII、principal、审批安全）、`testing.md`（评测命令与场景）、`architecture.md`（审批暂停恢复、会话回合时序）、新 runbook `graceful-shutdown-and-crash-recovery.md`、`task-recovery-idempotent-replay.md`（基础版，I8 扩展）、`postgres-backup-restore.md`（与 I5 共用并扩展 gateway 库），更新 contracts/fixtures、roadmap、README；产出 `docs/test-reports/YYYY-MM-DD-add-core-loop-closure.md`。
 
 ## Risks / Trade-offs
 
 - [网关编排变重] → 保持 handler 极薄、service 只编排、规则在 domain；Python 保持无状态纯计算，避免循环依赖。
-- [SQLite 并发写与长流锁] → 不把长流放在 DB 事务里；单 writer 进程 + 进程内锁；持久化按事件批量/短事务；明确仅单实例部署为最小版，多实例需共享存储（后置扩展）。
+- [PostgreSQL 并发写与长流锁] → 不把长流放在 DB 事务里；回合互斥通过进程内 per-session mutex + `sessions` 行 `FOR UPDATE`/部分唯一索引兜底；事件按短事务批量持久化并受 deadline/`statement_timeout` 约束；唯一冲突 `23505` 映射 `409 CONFLICT`，死锁/序列化失败 `40P01`/`40001` 回滚后有界重试；单实例部署为最小版，多实例共享 PostgreSQL 时仍依赖锁/CAS 与唯一约束（后置扩展验收）。
 - [心跳与上游事件并发乱序] → 所有 SSE 写入经单一事件循环/带锁 writer，序号在写入点分配；测试模拟慢流与边界时间。
 - [审批恢复状态机复杂] → 状态仅 `pending/approved/rejected/expired/completed/failed`，CAS 迁移；测试覆盖并发双决策、过期、篡改参数、重启。
 - [上下文估算非精确] → 文档注明估算器与替换接口，保留安全余量（预算的 80% 或减固定余量）；超限宁可 `BUDGET_EXCEEDED` 不超发。
@@ -183,30 +186,30 @@ python/tests/{unit,integration,contract,e2e,fakes}/
 
 ## Migration Plan
 
-1. 保持 I4/I5 回归全绿后新增 migration `go/migrations/gateway/0001_create_state_tables.sql`，启动前备份与失败回滚见 runbook。
+1. 保持 I4/I5 回归全绿后新增 golang-migrate migration `go/migrations/gateway/0001_create_state_tables.sql`（独立 `cairn_gateway` 库/迁移角色）；启动前校验 schema 版本与必需扩展，高风险迁移前按 runbook 做 `pg_dump`/已校验备份点，失败则停服/`/ready` 503 并按 runbook 恢复。
 2. 先实现 gateway repository/domain 与 session API（无流），再接入流式回合持久化与 seq，再接审批与续跑，最后指标/评测/脱敏。
 3. 旧 `POST /v1/chat` 无状态路径继续工作（不写入会话或使用匿名临时会话，按实现选择：保持完全不持久化以兼容 I4）。
-4. 回滚：新表增量、旧接口兼容；镜像回退到 I5 tag 时忽略新增表，不破坏旧数据；数据卷保留。旧表无破坏性变更。
+4. 回滚：新表增量、旧接口兼容；遵循 expand-contract，镜像回退到 I5 tag 时忽略新增表，不破坏旧数据；破坏性清理留到后续版本；必要时用备份点/前滚修复，不盲目执行 down migration。旧表无破坏性变更。
 
 ## Test Plan（正面 / 反面 / 对抗 / 补充）
 
-**替身**：Python fake `LLMClient`（脚本化：慢流/畸形 JSON/多工具/审批/超时/取消/负用量）、fake `ToolExecutor`、fake clock/token estimator、内存/临时 SQLite；Go `httptest` fake Python SSE server（慢流、截断、乱序、重复、心跳缺失、超大事件）、临时 SQLite、可控 clock、fake AgentClient；compose+mock 用于 e2e；评测只用 mock。
+**替身**：Python fake `LLMClient`（脚本化：慢流/畸形 JSON/多工具/审批/超时/取消/负用量）、fake `ToolExecutor`、fake clock/token estimator；Go `httptest` fake Python SSE server（慢流、截断、乱序、重复、心跳缺失、超大事件）、testcontainers-go 自定义 PostgreSQL 17 临时测试库（或 `TEST_DATABASE_URL`；缺环境显式失败）、可控 clock、fake AgentClient；compose+mock 用于 e2e；评测只用 mock。
 
 | 类型 | 场景示例 | 层级与落点 |
 |---|---|---|
 | 正面 | 会话创建/消息持久化/查询；多轮流式顺序 seq；批准续跑、拒绝继续；请求转人工→暂停→操作员回复恢复/取消；查询人工上下文后续对话；合法认证透传；上下文裁剪；用量统计；heartbeat；`make eval` 通过；指标计数 | domain 单测、Go httptest 集成、Python service 单测、契约测试、mock e2e |
-| 反面 | 同会话并发 409；暂停期间发消息 409；断开取消落库；上游截断/超时；审批过期/重复决策；畸形输出；超预算；非法 token/401/403/404；`/ready` 503；跨会话归属拒绝 | 单元/httptest/requests 集成/e2e |
+| 反面 | 同会话并发 409；暂停期间发消息 409；断开取消落库；上游截断/超时；审批过期/重复决策；畸形输出；超预算；非法 token/401/403/404；PostgreSQL 不可用/约束冲突/迁移版本不兼容时 `/ready` 或启动失败；跨会话归属拒绝 | 单元/httptest/testcontainers 集成/e2e |
 | 对抗 | 伪造 principal/内部头、直连 Python、篡改审批参数、并发双决策/幂等冲突、伪装操作员回复/越权取消 handoff、提示词注入、日志/审计脱敏扫描、指标泄露、超大/畸形 SSE、心跳/序号边界、重启不自动执行审批 | 安全测试、race、契约扫描、e2e 故障注入 |
-| 补充 | `go test -race ./...`；重启恢复 streaming→cancelled；SQLite 备份恢复；migration 重复执行；seed/reset prod 拒绝；req_id 全链路串联；评测确定性；架构 import 检查；docs-check | integration、drill 脚本、架构测试、测试报告 |
+| 补充 | `go test -race ./...`；重启恢复 streaming→cancelled；PostgreSQL 17 `pg_dump`/`pg_restore` 备份恢复演练；migration 空库/上一版本升级/重复执行/失败 dirty 阻断；约束/索引（EXPLAIN）验证；seed/reset prod 拒绝；req_id 全链路串联；评测确定性；架构 import 检查；docs-check | integration、drill 脚本、架构测试、测试报告 |
 
-**入口/退出**：入口=编译/lint/迁移就绪/mock 可运行；退出=`make check`（含 eval、race、e2e、docs-check）全绿、Requirement/Scenario 追踪 100%、无 blocker/critical、报告与 runbook 完成。
+**入口/退出**：入口=编译/lint/PostgreSQL 17 迁移就绪/mock 可运行；退出=`make check`（含 eval、race、e2e、docs-check）全绿、Requirement/Scenario 追踪 100%、无 blocker/critical、报告与 runbook 完成。
 
 **不测项**：真实模型质量/稳定性（可选 smoke）；多实例共享状态/分布式锁；外部监控栈；K8s；多租户完整隔离；真实 PII（仅合成标记）。
 
 ## Documentation Updates（I6）
 
-- 扩展：`docs/architecture.md`（会话回合/审批恢复时序）、`docs/contracts.md` + `contracts/*.json`（sessions/approvals/SSE 新事件/`/metrics`）、`docs/database.md`、`docs/environment.md`、`docs/operations.md`、`docs/security.md`、`docs/testing.md`、`docs/development.md`（`make eval`）、`docs/architecture.md`（状态更新/扩展边界）、`docs/roadmap.md`、`README.md`。
-- 新增：`docs/runbooks/graceful-shutdown-and-crash-recovery.md`、`docs/runbooks/task-recovery-idempotent-replay.md`（基础版，I8 扩展）、`prompts/system.md` 或配置示例、`docs/test-reports/YYYY-MM-DD-add-core-loop-closure.md`。
+- 扩展：`docs/architecture.md`（会话回合/审批恢复时序）、`docs/contracts.md` + `contracts/*.json`（sessions/approvals/SSE 新事件/`/metrics`）、`docs/database.md`（gateway 库表/索引/约束/迁移/观测/备份恢复/回退）、`docs/environment.md`、`docs/operations.md`、`docs/security.md`、`docs/testing.md`、`docs/development.md`（`make eval`）、`docs/architecture.md`（状态更新/扩展边界）、`docs/roadmap.md`、`README.md`。
+- 新增：`docs/runbooks/graceful-shutdown-and-crash-recovery.md`、`docs/runbooks/task-recovery-idempotent-replay.md`（基础版，I8 扩展）、`prompts/system.md` 或配置示例、`docs/test-reports/YYYY-MM-DD-add-core-loop-closure.md`；扩展 `docs/runbooks/postgres-backup-restore.md` 覆盖 gateway 库。
 - `make docs-check` 扩展检查新章节/追踪矩阵/脱敏；runbook 演练日期回填。
 
 ## Open Questions

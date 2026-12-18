@@ -8,10 +8,10 @@
 |---|---|---|---|
 | 单元 | Go 标准库 `testing`；Python `pytest` | 纯领域规则、service 用例（fake 端口） | Go 同包 `*_test.go`；Python `tests/unit/` |
 | 组合根 | 标准库 `testing` + `net.Listen`/`httptest` | 启动顺序、装配、结构检查、优雅关闭 | Go 同包单测；Python `tests/integration/` |
-| 集成 | `httptest` / 临时 SQLite / Docker pgvector | 路由、中间件、状态码、repository SQL、迁移 | Go `go/test/integration/` 或同包；Python `tests/integration/` |
+| 集成 | `httptest` / testcontainers PostgreSQL 17（pgvector + `pg_textsearch` + 中文分词）或 `TEST_DATABASE_URL` | 路由、中间件、状态码、repository SQL、迁移、索引/租约/向量代际 | Go `go/test/integration/` 或同包；Python `tests/integration/` |
 | 契约 | fixture JSON + 双方测试 | `docs/contracts.md` 的 code/HTTP/retryable/字段/SSE 事件名 | Go `go/test/contract/`；Python `tests/contract/` |
 | 并发 | `go test -race -count=1`；多 goroutine/task | 竞态、幂等、限流、取消、关闭 | 对应包内 |
-| 外部依赖 | fake + compose 集成 | LLM/mock、工具服务、pgvector | 单测一律 fake；真实服务只在集成/e2e |
+| 外部依赖 | fake + compose 集成 | LLM/embedding/rerank/vision mock、工具服务、PostgreSQL、R2 内存 fake/S3 兼容 endpoint | 单测一律 fake；真实服务只在集成/e2e |
 | 迁移 | migration runner + schema 断言 | up/down/重复执行/回填/索引 | `go/migrations/<service>/` 对应测试 |
 | 基准 | `go test -bench` / pytest benchmark | 性能敏感路径 | 按需，产物不入 CI |
 | 冒烟/e2e | mock e2e 脚本/`make e2e` | 端到端业务流 | `tests/e2e/` 或 `scripts/` |
@@ -35,8 +35,9 @@
 ## 3. 分层要点
 
 - **domain**：纯规则单测，不启动服务、不连 DB、不读文件系统。
-- **service**：用 fake 端口测试业务编排、错误映射、取消/超时、预算与幂等；被依赖的真实约束（唯一索引、事务回滚）用临时 SQLite 或测试库验证，不 mock 掉要测的东西。
-- **repository/infrastructure**：SQL 只在 repository；用临时 SQLite 或 Docker pgvector；覆盖成功、无记录、约束冲突、context 取消、连接池关闭错误原样上抛。
+- **service**：用 fake 端口测试业务编排、错误映射、取消/超时、预算与幂等；被依赖的真实约束（唯一索引、事务回滚、租约）用临时 PostgreSQL 17 测试库验证，不 mock 掉要测的东西。
+- **repository/infrastructure**：SQL 只在 repository；用 testcontainers PostgreSQL 17（与 compose 同源自定义镜像）或 `TEST_DATABASE_URL`，覆盖成功、无记录、约束冲突（`23505`）、序列化失败/死锁（`40001`/`40P01`）、context 取消、连接池关闭错误原样上抛；GORM 常规 CRUD 与 pgx 向量/锁 SQL 都走正式迁移。
+- **R2/任务/模型**：R2 测试默认内存 fake（同一 `aws-sdk-go-v2` 客户端可指向兼容 endpoint）；任务租约用真实 PostgreSQL 并发测试；模型测试默认确定性 mock，`APP_ENV=prod` 拒绝 mock。
 - **handler / HTTP**：`httptest` 走完整路由与中间件链路（Go 用 `package xxx_test` 避免循环依赖）；断言两层：HTTP 状态码 + 响应 JSON 的 `code`/`retryable`/`request_id` 字段。
 - **契约**：Python 与 Go 分别读取 `contracts/*.json`，校验错误码、HTTP 状态、retryable、错误体字段、SSE 事件名逐项一致；I4 兼容契约作为回归基线。
 - **Python 异步/SSE**：用 fake clock/事件与脚本化 mock，不用真实 sleep 猜时序；`asyncio.CancelledError` 必须原样重抛并有测试。
@@ -108,7 +109,7 @@
 **怎么测**
 
 - 杀进程/容器（SIGTERM 与 SIGKILL 各一次）→ 重启 → 断言数据状态、恢复动作、无重复副作用。
-- migration `Up → Down 1 → Up`、重复执行、失败注入后重试。
+- migration `Up → Down 1 → Up`、重复执行、失败注入后重试；dirty 状态与扩展/中文 `text_config` 校验；并发索引步骤按独立流程验证。
 - `goleak` 断言关闭后无残留 goroutine；有超时的优雅关闭测试。
 - 启动恢复扫描与租约过期的确定性用例（利用可注入 clock，不靠 sleep）。
 
@@ -171,6 +172,8 @@
 - 日志、错误响应、指标、审计、SSE 事件、测试报告是否出现密钥/PII/完整 prompt/密码哈希/连接串？
 - 日志字段与事件名是否遵循统一 snake_case 字段表？`req_id` 是否贯穿 Go/Python/toolservice？
 - 是否记录可排查所需的 `error_code` 与 cause（只在内部日志）？
+- 数据库日志/指标/span 是否泄露 SQL 文本、参数、文档正文、向量或高基数 `tenant_id`/文档 ID 标签？
+- 上传/解析是否执行 MIME 嗅探、ZIP bomb/页数/像素限制、解析子进程隔离与不可信内容标记？
 - 脱敏是否覆盖新增字段/新增外部调用？
 
 **怎么测**
@@ -277,9 +280,10 @@
 ## 7. 测试数据与环境
 
 - 只用合成 fixtures，固定、可重复、自清理；真实模型 smoke 默认跳过。
-- 需要外部服务（DB、pgvector）的测试：单跑 `go test`/`pytest` 在缺环境时显式 skip；`make test`/`make check` 缺失必需环境变量时**直接失败**并提示，不得假全绿。
+- 需要外部服务（PostgreSQL 17 自定义镜像、Docker、测试库）的测试：单跑 `go test`/`pytest` 在缺环境时显式 skip；`make test`/`make check` 缺失必需环境或 `TEST_DATABASE_URL` 不可用时**直接失败**并提示，不得假全绿。数据库仓储/迁移用 testcontainers-go 启动与 compose 同源镜像，`TEST_DATABASE_URL` 可覆盖外部测试库。
 - 测试使用独立库/临时文件/独立 schema，禁止连开发库；并行测试互不清理对方数据。
-- migration 测试以正式迁移为准（`Up → Down 1 → Up`），不用 AutoMigrate 替代；验证版本表、约束、索引与幂等。
+- migration 测试以正式 `golang-migrate` 迁移为准（`Up → Down 1 → Up`），不用 AutoMigrate 替代；验证 `schema_migrations`、约束、索引、扩展与中文 `text_config`、重复执行/幂等、失败注入不留下半套 schema、dirty 恢复。
+- 数据库专项：`EXPLAIN (ANALYZE, BUFFERS)` 验证 BM25/HNSW/过滤查询命中；租户/状态过滤饥饿；`FOR UPDATE SKIP LOCKED` 并发租约与过期回收；混合 embedding 版本拒绝、维度变更 migration、影子重建续跑、切换门禁与回退、旧代际保留/GC。
 
 ## 8. 覆盖率、报告与门禁
 

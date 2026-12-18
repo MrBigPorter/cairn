@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-CHANGES := add-tool-core add-core-loop-closure add-minimal-rag add-long-task-deploy
+CHANGES := add-tool-core add-core-loop-closure add-minimal-rag add-multiformat-rag add-long-task-deploy
 
 .PHONY: help sync fmt docs-check validate-spec
 
