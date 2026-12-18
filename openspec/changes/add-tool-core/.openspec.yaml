@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-19
+goal: 交付工具并发/超时/部分失败/重试、循环保护、统一分层与 Go toolservice 最小执行服务

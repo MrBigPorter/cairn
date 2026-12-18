@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "envelope": {
+    "required": ["code", "message", "request_id", "retryable"],
+    "optional": ["details"],
+    "legacy_alias": "error"
+  },
+  "codes": [
+    {
+      "code": "INVALID_REQUEST",
+      "http_status": 400,
+      "retryable": false,
+      "message": "请求参数不合法"
+    },
+    {
+      "code": "UNAUTHORIZED",
+      "http_status": 401,
+      "retryable": false,
+      "message": "未通过身份验证"
+    },
+    {
+      "code": "FORBIDDEN",
+      "http_status": 403,
+      "retryable": false,
+      "message": "无权执行该操作"
+    },
+    {
+      "code": "NOT_FOUND",
+      "http_status": 404,
+      "retryable": false,
+      "message": "资源不存在"
+    },
+    {
+      "code": "METHOD_NOT_ALLOWED",
+      "http_status": 405,
+      "retryable": false,
+      "message": "请求方法不支持"
+    },
+    {
+      "code": "CONFLICT",
+      "http_status": 409,
+      "retryable": false,
+      "message": "资源状态冲突"
+    },
+    {
+      "code": "PAYLOAD_TOO_LARGE",
+      "http_status": 413,
+      "retryable": false,
+      "message": "请求体过大"
+    },
+    {
+      "code": "BUDGET_EXCEEDED",
+      "http_status": 422,
+      "retryable": false,
+      "message": "超出预算或步数限制"
+    },
+    {
+      "code": "TOOL_FAILED",
+      "http_status": 422,
+      "retryable": false,
+      "message": "工具执行失败"
+    },
+    {
+      "code": "RATE_LIMITED",
+      "http_status": 429,
+      "retryable": true,
+      "message": "请求过于频繁，请稍后重试"
+    },
+    {
+      "code": "CANCELLED",
+      "http_status": 499,
+      "retryable": false,
+      "message": "请求已取消"
+    },
+    {
+      "code": "INTERNAL_ERROR",
+      "http_status": 500,
+      "retryable": false,
+      "message": "服务内部错误"
+    },
+    {
+      "code": "UPSTREAM_UNAVAILABLE",
+      "http_status": 502,
+      "retryable": true,
+      "message": "上游服务暂时不可用"
+    },
+    {
+      "code": "SERVICE_UNAVAILABLE",
+      "http_status": 503,
+      "retryable": true,
+      "message": "服务暂不可用"
+    },
+    {
+      "code": "UPSTREAM_TIMEOUT",
+      "http_status": 504,
+      "retryable": true,
+      "message": "上游服务响应超时"
+    }
+  ]
+}

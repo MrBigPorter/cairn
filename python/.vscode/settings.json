@@ -8,7 +8,7 @@
   // 补全时自动带 import
   "python.analysis.autoImportCompletions": true,
 
-  // 行内显示返回值/变量类型提示（学习期很有用）
+  // 行内显示返回值/变量类型提示
   "python.analysis.inlayHints.functionReturnTypes": true,
   "python.analysis.inlayHints.variableTypes": true,
   "python.analysis.inlayHints.callArgumentNames": "partial",

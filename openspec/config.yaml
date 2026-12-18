@@ -1,0 +1,47 @@
+schema: spec-driven
+
+context: |
+  Language: zh-CN
+  All artifacts must be written in zh-CN.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  项目：Cairn（仓库/包名/Go 模块名统一为 cairn；电商 Agent 中台：Python Agent 大脑 + Go 外壳）。
+  定位：共享平台能力（Gateway、Agent 运行时、工具服务、RAG、会话/审批/任务、
+  可观测/评测、部署运维）核心先行；参考应用薄接入，不做完整业务后台或低代码配置台。
+  业务边界：中台核心不拥有订单/物流/退款/工单/商品等业务数据；dev/test 演示使用
+  独立 mock 业务服务，通过 ToolService 适配器调用。业务数据不进入中台核心库。
+  扩展节奏：I5–I8 只跑通通用平台核心，不因参考应用扩大需求/表结构/测试范围；
+  多 Agent 中台能力（Agent Profile、agent_id 作用域、RAG collection_id、
+  按 Agent 工具权限/配额、跨 Agent 隔离测试）在 I8 后以独立 OpenSpec change 推进。
+  参考应用与接入方式：docs/reference-apps.md；
+  全局总纲：docs/architecture.md；接口/错误契约：docs/contracts.md；
+  文档体系：docs/README.md；测试标准与报告：docs/testing.md；
+  命名规范（强制）：docs/standards/naming-conventions.md（服务/目录/文件/层后缀/迁移/环境变量/契约/文档）。
+
+  硬约束：
+  - 核心链路必须完整，不可裁剪；每个环节先交付核心最小版，细节扩展另开 OpenSpec change。
+  - Python 负责模型调用、prompt、工具循环、RAG 计算；Go 负责网关、工具服务、状态存储、长任务。
+  - 单写者原则：Python 不直连 Go 拥有的数据库；跨服务访问走契约。
+  - 密钥按用途隔离，不入日志、不入镜像、不提交仓库。
+  - 分层强制：handler/API → service → domain ← repository/infrastructure；
+    platform 不放业务；composition root 显式构造注入；统一错误码与错误体。
+  - 每阶段同时交付工程化最小件（配置校验、结构化日志、health/ready、优雅退出、
+    migration、容器化、审计、安全基线、make check）。
+  - 每个 Requirement 的 Scenario 覆盖正面/反面/对抗/补充四类（适用时），
+    design.md 含目录分层映射与测试计划，tasks.md 含测试与报告任务。
+  - 文档随代码同步：development/environment/database/operations/security/testing、ADR、runbooks。
+  - 每阶段完成时产出 docs/test-reports/YYYY-MM-DD-<change-id>.md。
+  - I1–I4 旧实现与历史文档已删除（保存在 git tag i4-gateway）；不得宣称 I1–I4 已完成，代码按规格从零手写。
+
+# Per-artifact rules (optional)
+rules:
+  proposal:
+    - 明确标出破坏性变更与不做项（后置扩展）
+    - 列出涉及的能力 spec 与关联全局文档
+  design:
+    - 必须包含目录与分层映射（文件 → handler/service/domain/repository/infra/platform）
+    - 必须包含错误翻译点、日志脱敏点、环境行为与生产安全闸门
+    - 必须包含四类测试矩阵、测试替身与测试计划（含不测项与原因）
+  tasks:
+    - 包含按分层从零实现并保持 I4 契约兼容、统一错误映射、架构检查任务
+    - 包含单元/集成/契约/e2e/并发/安全/恢复演练任务与测试报告产出任务

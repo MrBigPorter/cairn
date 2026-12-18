@@ -1,0 +1,59 @@
+# Tasks
+
+> 本 change 尚未实施；任务完成并验证后勾选。前置：`add-tool-core`、`add-core-loop-closure`、`add-minimal-rag` 已实施并通过验收。
+
+## 1. 契约、配置与版本基线
+
+- [ ] 1.1 更新 `docs/contracts.md` 与 `contracts/sse-events.json`（`/v1/tasks*`、progress/done/error 任务事件、取消语义、`/health` version 字段），编写契约测试
+- [ ] 1.2 扩展 `.env.example`/配置校验：任务相关变量（worker 并发、租约、心跳、轮询、超时、重试上限/退避、队列上限、输入/结果限制、保留）、`TASK_ALLOWED_TOOLS`、版本变量；单测覆盖默认/非法值/prod 校验
+- [ ] 1.3 实现 Go `platform/version`（ldflags 注入）与 Python 版本读取、各服务 `/health` version/commit/environment 字段与启动日志版本字段；测试断言字段完整且不泄露密钥/DSN
+
+## 2. 任务持久化与核心状态机
+
+- [ ] 2.1 新增 `go/migrations/gateway/0002_create_task_tables.sql`（tasks、task_events、唯一/查询/租约索引）与 migration 测试（空库/重复/失败回滚）；更新 `docs/database.md`
+- [ ] 2.2 实现 gateway task domain（Task/TaskStatus/TaskEvent、合法迁移、重试分类/退避计算、取消规则、归属/幂等规则、端口）与纯单测
+- [ ] 2.3 实现 repository（创建/幂等查询/claim/CAS 更新/lease 续期/恢复扫描/事件 seq 追加/列表分页/row mapper/驱动错误翻译、WithTx 事务）与临时 SQLite 集成测试（正/反/并发/约束冲突）
+- [ ] 2.4 实现 task handler/API：`POST /v1/tasks`（幂等 202/200/409/400/413/403）、`GET /v1/tasks`、`GET /v1/tasks/{id}`、`POST /v1/tasks/{id}/cancel`；httptest 覆盖 200/202/400/401/403/404/409/413
+
+## 3. Worker、执行器、取消与恢复
+
+- [ ] 3.1 实现 `task_executor.go`：`agent_chat`（调用 Python `/v1/chat`，映射工具/进度事件，结果截断与安全错误）、`rag_reindex`（管理员/内部校验，调 Python `/v1/rag/reindex`）；fake 上游/httptest 单测覆盖成功/超时/5xx/取消/畸形流
+- [ ] 3.2 Python 支持任务上下文（`X-Task-Id`/`X-Task-Mode: background` 校验仅内部、工具白名单 `TASK_ALLOWED_TOOLS`、拒绝审批/副作用工具、幂等键前缀）或确认零改动方案并测试；测试后台任务触发审批工具被结构性拒绝
+- [ ] 3.3 实现 `task_worker.go`：worker pool 领取、租约与心跳续期、执行、瞬时错误指数退避重试、最大执行次数、非瞬时失败、CAS 写终态；单测用 fake clock/repository 覆盖全部路径
+- [ ] 3.4 实现取消传播（pending 立即、running 取消下游 context、终态幂等、成功后取消优先）与 worker 关闭排空/释放策略；取消/关闭测试通过
+- [ ] 3.5 实现启动恢复与周期性恢复扫描（过期租约回 pending 或达上限 failed、失去租约的迟到结果被 CAS 拒绝、恢复记录事件/日志）；模拟崩溃/重启集成测试验证不双跑与最多执行次数
+- [ ] 3.6 配置队列上限/worker 并发/超时/保留策略，实现过载 `503` 与低基数指标；测试边界与计数
+
+## 4. 任务事件流与重放
+
+- [ ] 4.1 实现 `task_event_hub.go`（订阅/退订/广播，DB 重放与实时按 seq 去重衔接，慢消费者不阻塞任务，断开仅取消订阅）；并发/race 单测
+- [ ] 4.2 实现 `GET /v1/tasks/{id}/events` SSE：`after_seq`/`Last-Event-ID` 校验与续订、progress 事件、heartbeat（不占业务 seq）、终态 done/error（含 cancelled）、逐事件 flush、终态后关闭、越权 404；httptest 覆盖实时/重放/断连/非法参数/并发订阅
+- [ ] 4.3 验证订阅客户端断开不影响任务继续执行并持久化结果
+
+## 5. 部署、迁移与生产闸门
+
+- [ ] 5.1 编写生产多阶段 Dockerfile（Go gateway/toolservice/ragservice、Python agent，非 root、版本注入、最小运行镜像、`CGO`/SQLite 兼容验证）与根 `.dockerignore`；锁定基础镜像版本于 `environment.md`
+- [ ] 5.2 完成 `deploy/docker/compose.yaml`（dev/test 全栈 mock/agent/gateway/toolservice/ragservice/postgres、healthcheck、depends_on 健康、卷、内部网络）与 `compose.prod.yaml`（prod-like：无 mock、仅 gateway 端口、必填密钥、非 root/只读/cap_drop/资源限制）；验证启动顺序、隔离与重启数据保留
+- [ ] 5.3 实现 `make up/down/logs/e2e/prod-gate/backup/restore` 目标与 `scripts/ops/prod-gate.sh`（prod 配置校验、mock/弱密钥拒绝、镜像非 root/无 `.env` 扫描、日志/错误脱敏冒烟、清单输出）；正/负测试与演练
+- [ ] 5.4 实现备份/恢复/清理脚本：`backup.sh`（SQLite 在线备份 + `pg_dump` + manifest）、`restore.sh`（确认/停服/恢复/启动/校验）、`seed-dev-data.sh`、`cleanup-dev-data.sh`（`APP_ENV=prod` 拒绝）；脚本测试与失败路径验证
+- [ ] 5.5 编写并执行演练脚本 `drill-task-crash.sh`（杀 gateway 容器→重启→任务恢复/完成/上限失败/无重复副作用/数据卷保留）、`drill-full-backup-restore.sh`（全栈备份→恢复→会话/任务/文档向量检索一致）；首次执行通过并记录证据
+
+## 6. 测试与验证
+
+- [ ] 6.1 编写任务四类测试（domain/service/repository/handler/SSE/worker/executor/恢复/取消/幂等/越权/队列满/慢订阅者/race），全部以合成数据与 fake/临时 SQLite/httptest 为主
+- [ ] 6.2 扩展 `make e2e` 全栈 mock 冒烟：会话/工具/审批/RAG/长任务提交-进度-恢复/取消/错误脱敏/`/health` 版本检查；验证确定性
+- [ ] 6.3 扩展 `make check`（含 race、e2e、test-rag、eval、docs-check、prod-gate 或发布清单分离说明）；验证破坏性契约改动会被契约测试拦截
+- [ ] 6.4 执行 `make prod-gate` 正向与全部负向场景（mock/缺失密钥/默认弱令牌/日志泄露/root 容器/镜像含 .env），记录结果
+- [ ] 6.5 执行 `go test -race ./...`、并发任务 claim/取消/订阅/恢复压力测试与 flaky 检查
+
+## 7. 文档、报告与归档
+
+- [ ] 7.1 完成 `docs/operations.md`（拓扑/启停/发布/回滚/容量/事故/演练矩阵/上次演练日期/生产闸门）、`docs/environment.md` 最终核对、`docs/development.md` 全量命令与排障、`docs/database.md`（tasks/保留/备份恢复/expand-contract）、`docs/testing.md`、`docs/architecture.md`、`docs/security.md`、`docs/contracts.md`/fixtures、`docs/roadmap.md`、`README.md`；新增 ADR 0004；runbooks 索引与章节/日期补齐；`make docs-check` 通过
+- [ ] 7.2 产出 `docs/test-reports/YYYY-MM-DD-add-long-task-deploy.md`（11 章、Requirement 追踪、四类场景与演练、缺陷/结论，无 blocker/critical）
+- [ ] 7.3 产出 `docs/test-reports/YYYY-MM-DD-full-chain-regression-and-drills.md`（I5–I8 全链路回归、全部数据演练汇总、证据与日期），并链接到 README/testing/报告索引/本 change
+- [ ] 7.4 运行 `make check`、`make prod-gate`、capability 演练全套与 `openspec validate add-long-task-deploy --strict` 全部通过
+- [ ] 7.5 评审通过后归档本 change 及此前三个 change（按顺序 `openspec archive`），验证 `openspec/specs/` 能力清单完整；按 README 每阶段固定流程 commit/tag（需用户明确同意后执行）
+
+## Workflow follow-up
+
+- 归档后核对 `openspec list --specs` 包含全部核心能力；后续扩展按全局文档第 9 节单独创建 change，原有核心验收测试保持通过。

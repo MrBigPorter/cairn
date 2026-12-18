@@ -1,94 +1,100 @@
-# AI Agent Lab（Python × Go）
+# Cairn（Python × Go）
 
-一个从零手搓到可上线的 AI Agent 学习实验场。主线只有一句话：
+一个从零手搓到可上线的 AI Agent 工程实践项目，定位为**电商 Agent 中台（Cairn）：核心先行，业务 Agent 薄接入**。主线只有一句话：
 
 > **Python 管大脑，Go 管外壳。**
 
+中台提供统一的 Gateway、Agent 运行时、工具服务、RAG、会话/审批/任务、可观测/评测与部署运维；商品发布审核闭环、经营分析、客服售后等参考应用只做薄接入，不是独立业务后端，也不把订单/物流/退款/工单/商品等业务数据放进中台核心库。核心先按 I5–I8 现有 OpenSpec 跑通通用平台；多 Agent 作用域（`agent_id`）、Agent Profile、RAG 知识集合隔离等扩展放到 I8 之后另开 change。详见 [docs/architecture.md](docs/architecture.md) 与 [docs/reference-apps.md](docs/reference-apps.md)。
+
 | Python 负责 | Go 负责 |
 |---|---|
-| LLM 调用、流式解析、prompt | HTTP / SSE 网关、鉴权、限流 |
-| 工具 schema、控制循环 | 超时、取消传播、并发控制 |
-| RAG、记忆、评测 | 可靠任务队列、幂等、真实系统工具后端、部署 |
+| LLM 调用、流式解析、prompt、上下文裁剪/护栏 | HTTP / SSE 网关、鉴权、principal 透传 |
+| 工具编排/并发、切分/embedding 编排、引用组装 | 工具服务、状态存储（SQLite）、ragservice（Postgres + pgvector）、任务 worker |
+| 评测用例与运行器 | 超时/取消传播、幂等、限流、审计、部署与生产闸门 |
 
-前 3 轮纯 Python，把 Agent 心智建起来；第 4 轮起 Go 接管服务外壳，正好把已有的 Go 经验平移进来。
+前 3 轮纯 Python，把 Agent 心智建起来；第 4 轮起 Go 接管服务外壳，I5 起按企业级核心链路交付（分层架构、统一错误、环境/安全闸门、测试报告、数据演练）。**完整能力地图、约束与扩展边界见 [docs/architecture.md](docs/architecture.md)。**
+
+> **当前状态**：仓库只保留全局文档、契约 fixtures、OpenSpec 规格与项目脚手架；I1–I4 的旧实现、旧测试与历史文档已删除，代码按规格从零手写。旧实现仅保存在 git 历史与 tag `i4-gateway` 中供查阅，不再作为工作区基线。
 
 ## 快速开始
 
-环境：Go 1.27+、Python 3.12（uv 会自动装）、uv、Docker。
-
-### 有 API key（DeepSeek / OpenAI 兼容）
+环境：Go 1.27+、Python 3.12（uv 会自动装）、uv、Docker、make。
 
 ```bash
-make sync
-cp python/.env.example python/.env   # 填入 DEEPSEEK_API_KEY
-make i1 Q="用一句话介绍你自己"
+make sync                                    # 安装 Python 依赖
+openspec validate add-tool-core --strict     # 校验当前阶段规格
 ```
 
-### 没有 key，先用 mock 跑通链路
+代码实现入口：
 
-```bash
-make sync
-cp python/.env.example python/.env
-# 编辑 python/.env：注释掉真实配置，启用 AGENTLAB_API_KEY=mock 等三行
+1. 阅读 [docs/architecture.md](docs/architecture.md)（全局约束、分层与工程规范）和 [docs/contracts.md](docs/contracts.md)（接口与错误契约）。
+2. 从 [openspec/changes/add-tool-core/](openspec/changes/add-tool-core/) 开始，按 `design.md` 的目录/分层映射与 `tasks.md` 逐项实现。
+3. 后续阶段依次为 `add-core-loop-closure`（I6）、`add-minimal-rag`（I7）、`add-long-task-deploy`（I8）。
+4. 每个阶段按 OpenSpec 规格写代码、测试、测试报告与同步文档；命令以各阶段 `tasks.md` 和落地后的 `docs/development.md` 为准。
 
-make mock            # 终端 A，监听 127.0.0.1:8787
-make i1 Q="你好"      # 终端 B
-```
+服务/文件命名以 [docs/standards/naming-conventions.md](docs/standards/naming-conventions.md) 为唯一标准（规范服务名：`agent`、`gateway`、`toolservice`、`ragservice`、`mock`、`postgres`）。
 
-预期输出：`[mock] 收到 1 条消息，最后一条是：你好`
+## 核心文档与工作流
 
-### I4 本地服务（mock 模式）
+| 文档 | 作用 |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | **架构总纲**：核心能力表、中台定位与边界、硬约束、服务边界/拓扑、分层/错误治理、环境矩阵、文档与测试报告标准、数据演练、扩展清单 |
+| [docs/reference-apps.md](docs/reference-apps.md) | **参考应用与接入指南**：商品发布审核闭环、经营分析、客服售后薄接入方式；仅用合成数据，验证中台能力，不改变 I5–I8 核心规格 |
+| [docs/contracts.md](docs/contracts.md) | 接口/请求头/错误码/跨服务交互事实来源（配 `contracts/*.json` fixtures） |
+| [docs/roadmap.md](docs/roadmap.md) | 8 个迭代路线，每轮核心能力、验收、面试可讲点、扩展边界 |
+| [docs/current-task.md](docs/current-task.md) | **当前任务**：现在做到哪、下一步做什么、最近完成（详细清单在 OpenSpec `tasks.md`） |
+| [docs/standards/naming-conventions.md](docs/standards/naming-conventions.md) | **命名规范**：服务/目录/文件/层后缀/迁移/环境变量/契约/文档的强制标准 |
+| `docs/README.md` 等 | 目标文档体系：architecture/development/environment/database/operations/security/testing、ADR、runbooks、test-reports（I5 起随 change 落地） |
+| [openspec/config.yaml](openspec/config.yaml) | OpenSpec 项目约束（上下文与 writing rules） |
 
-```bash
-make mock       # 终端 A：OpenAI 兼容 mock（127.0.0.1:8787）
-make serve-py   # 终端 B：Python FastAPI 服务（127.0.0.1:8000）
-make serve-go   # 终端 C：Go SSE 网关（127.0.0.1:8080，对外唯一入口）
-make i4 Q="计算 2+3*4"
-```
+**OpenSpec 工作流**（I5 起）：
 
-或直接 `curl -N -H 'X-Request-Id: demo-1' -d '{"question":"计算 2+3*4"}' http://127.0.0.1:8080/v1/chat`。
-契约见 `docs/contracts.md`；Go 超时用 `GATEWAY_TIMEOUT=2s make serve-go` 调整。
-
-### 测试
-
-```bash
-make test       # Python pytest + Go 测试
-make lint       # ruff + go vet
-```
+- 每个核心阶段一个 change：`openspec/changes/<change-id>/`（`proposal.md`、`specs/<capability>/spec.md`、`design.md`、`tasks.md`）。
+- 当前已规划：`add-tool-core`（I5）、`add-core-loop-closure`（I6）、`add-minimal-rag`（I7）、`add-long-task-deploy`（I8）。
+- 校验：`openspec validate <change-id> --strict`；列表：`openspec list`；查看：`openspec show <change-id>`。
+- 实施完成并评审后：`openspec archive <change-id>` 合并进 `openspec/specs/`；后续细节扩展另建 change（使用 delta spec），不裁剪既有核心。
+- 常规校验命令：`openspec list` / `openspec validate --strict`（本机 `openspec` 位于 `~/.volta/bin`）。
 
 ## 目录
 
 ```
-docs/curriculum.md    # 7 个迭代的详细课表
-docs/contracts.md     # 第 4 轮起：Python↔Go 契约
-docs/learning-log.md  # 每轮固定记录：新 Python 点 / 踩坑 / Go 对照
-python/src/agentlab/  # config + llm（I1）、tools/agent（I3）、server（I4）
-python/scripts/       # 每轮一个可运行入口
-python/tests/         # pytest，验收脚本化
-mock/server.py        # OpenAI 兼容 mock
-go/gateway/           # I4：SSE 网关（go.mod 在仓库根）
-go/toolsvc/           # 第 5 轮：工具服务
+docs/architecture.md     # 架构总纲（核心能力/中台边界/服务拓扑/工程规范/测试/文档/演练/扩展）
+docs/reference-apps.md   # 参考应用与薄接入指南（商品审核/经营分析/客服售后）
+docs/contracts.md        # 跨服务与对外契约
+docs/roadmap.md          # 8 个迭代路线
+docs/current-task.md     # 当前阶段/下一步/最近完成（任务快照）
+docs/standards/          # 命名规范等企业级标准
+contracts/               # 机器可读契约 fixtures（error-codes.json、sse-events.json）
+openspec/                # 规格驱动：config、changes、archive 后的 specs
+python/src/cairn/        # 目标分层：api/ services/ domain/ infrastructure/（实施时从零创建）
+python/tests/            # 目标分层：unit/ integration/ contract/ e2e/ fakes/（实施时创建）
+mock/                    # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test）
+go/cmd/                  # 目标组合根：gateway、toolservice、ragservice（实施时创建）
+go/internal/             # 目标分层：platform/ gateway/ toolservice/ ragservice/（实施时创建）
+go/migrations/           # 按数据拥有服务划分：gateway/、toolservice/、ragservice/（单写者）
+deploy/docker/           # {agent,gateway,toolservice,ragservice}.Dockerfile、compose（I5 起）
+scripts/ops/             # 运维、备份恢复与演练脚本（I8）
 ```
 
 ## 迭代地图
 
-每个迭代都小，但都以"能跑起来的完整东西"收尾。
+每个迭代都以“能跑起来的完整东西”收尾；I5 起来自 `openspec/changes/` 的规格。
 
-| 迭代 | 交付物 | 语言分工 | 状态 |
+| 迭代 | OpenSpec change | 交付物 | 状态 |
 |---|---|---|---|
-| I1 | 单轮对话 CLI | 纯 Python | ✅ |
-| I2 | 多轮 + 流式 REPL | 纯 Python | ✅ |
-| I3 | 手写工具循环（3 个工具） | 纯 Python | ✅ |
-| I4 | Agent 服务 + Go SSE 网关 | Python + Go | ✅ |
-| I5 | 工具并发 + Go 工具服务 | Python + Go | ⬜ |
-| I6 | 记忆 + 最小 RAG（带引用） | Python + Go | ⬜ |
-| I7 | 长任务 + trace + compose 上线 | Python + Go | ⬜ |
+| I1 | — | 单轮对话 CLI | ⏳ 待手写（旧实现见 tag `i4-gateway`） |
+| I2 | — | 多轮 + 流式 REPL | ⏳ 待手写（旧实现见 tag `i4-gateway`） |
+| I3 | — | 手写工具循环（3 个工具） | ⏳ 待手写（旧实现见 tag `i4-gateway`） |
+| I4 | — | Agent 服务 + Go SSE 网关 | ⏳ 待手写（旧实现见 tag `i4-gateway`） |
+| I5 | `add-tool-core` | 工具并发 + Go 工具服务 + 企业分层/错误/环境基线 + 文档/测试报告基线 | ⬜ |
+| I6 | `add-core-loop-closure` | 会话状态/消息生命周期 + 护栏预算 + 审批 + 流式可靠性 + 观测/评测 | ⬜ |
+| I7 | `add-minimal-rag` | 最小 RAG（Postgres + pgvector 唯一写者）+ 引用/拒答/文档注入防护 | ⬜ |
+| I8 | `add-long-task-deploy` | 长任务恢复 + 全栈 compose + 发布/闸门/备份恢复演练 | ⬜ |
 
-## 每轮固定仪式
+## 每阶段固定流程
 
-1. 5 分钟回顾上一轮验收
-2. 用一句话写下本轮目标
-3. 编码
-4. 跑验收命令
-5. 在 `docs/learning-log.md` 记 3 行：新 Python 点 / 踩坑 / Go 对照
-6. 一次 commit + tag（`i1-hello`、`i2-chat` …）
+1. 回顾上一阶段验收
+2. 用一句话写下本阶段目标
+3. 编码（按 OpenSpec change 的 `design.md` 分层与 `tasks.md` 执行）
+4. 跑验收命令（`make check`、对应演练；I5 起产出测试报告）
+5. 一次 commit + tag（`i5-tool-core`、`i6-core-loop`、`i7-rag`、`i8-deploy`）

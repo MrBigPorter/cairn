@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "content_type": "text/event-stream",
+  "events": {
+    "delta": {
+      "required": ["text"],
+      "description": "模型文本增量，可多次"
+    },
+    "tool_call": {
+      "required": ["id", "name", "arguments", "result"],
+      "description": "一次工具调用及结果；失败时 result 为结构化错误或错误文本"
+    },
+    "done": {
+      "required": ["text", "rounds"],
+      "description": "流正常结束"
+    },
+    "error": {
+      "required": ["message"],
+      "optional": ["code", "request_id", "retryable", "details"],
+      "description": "流中错误；I5 起兼容增加统一错误字段，保留 message"
+    },
+    "heartbeat": {
+      "required": ["ts"],
+      "description": "I6 起保活事件，客户端忽略即可"
+    },
+    "approval_required": {
+      "required": ["approval_id", "tool_call", "expires_at"],
+      "optional": ["code", "request_id"],
+      "description": "I6 起审批暂停事件"
+    },
+    "progress": {
+      "required": ["task_id", "seq", "status"],
+      "optional": ["step", "percent", "progress", "message"],
+      "description": "I8 起长任务进度事件"
+    },
+    "handoff_required": {
+      "required": ["handoff_id", "reason"],
+      "optional": ["session_id", "seq", "request_id"],
+      "description": "I6 起转人工暂停事件；随后以 done(finish_reason=awaiting_human) 结束本轮"
+    }
+  },
+  "terminal_events": ["done", "error"]
+}

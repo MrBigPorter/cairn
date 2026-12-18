@@ -1,11 +1,16 @@
 # Python ↔ Go 契约
 
+> 本文件是接口、请求头、错误码与跨服务交互的事实来源。
+> 机器可读 fixture：`contracts/error-codes.json`、`contracts/sse-events.json`（Python/Go 契约测试共读）。
+> 全局背景与分阶段规格见 [architecture.md](architecture.md)。
+
 原则：
 
 - 传输：HTTP + JSON；流式统一用 SSE。
-- 每次请求带 `X-Request-Id`，两端日志都带同一个 id。
-- 工具 schema 就是契约：Go 侧按 schema 校验入参，Python 侧按 schema 生成给模型的定义。
-- Go 负责连接生命周期（鉴权、超时、取消）；Python 负责模型调用与控制循环。
+- 每次请求带 `X-Request-Id`，跨服务日志都带同一个 id；响应头/错误体回写。
+- 工具 schema 就是契约：Go toolservice 按 schema 校验入参，Python 侧按 schema 生成给模型的定义。
+- Go 负责连接生命周期（鉴权、超时、取消、deadline、限流）；Python 负责模型调用、控制循环与 RAG 计算。
+- 对外只有 Go 网关一个入口；内部服务不直接暴露给客户端。
 
 ## 职责分工（I4 起生效，后续迭代在表里追加）
 
@@ -13,35 +18,106 @@
 
 | 关注点 | 归谁 | 说明 |
 |---|---|---|
-| 对外连接、鉴权、限流、超时、取消传播、request id、SSE 透传 | Go | 所有外部请求只进 Go；这些是连接生命周期，不是业务 |
+| 对外连接、鉴权、限流、超时、取消传播、deadline、request id、SSE 透传 | Go 网关 | 所有外部请求只进 Go；这些是连接生命周期，不是业务 |
 | 模型调用（chat / embedding / rerank）、prompt、工具循环、Agent 决策 | Python | 模型 API key 只在 Python 侧 |
 | 工具 schema 定义与「要不要调工具」 | Python | 发给模型的 `tools` 由 Python 生成 |
-| 工具的真实执行 + 后端资源访问（DB、文件索引、数据库查询） | Go 工具服务（I5 起） | Python 不直接连 Go 拥有的库，通过 HTTP 工具契约调用 |
-| 数据写入 | **单写者原则**：每个库/存储只有一个服务写 | 业务数据、文档元数据、任务状态、SQLite（含 I6 向量列）归 Go；Python 只通过 Go 的 API 读写 |
-| 模型侧计算（切分策略、embedding 编排、余弦相似度、rerank、引用组装） | Python | 算完的向量/候选通过契约交给数据拥有者；Python 不直连数据库 |
-| 密钥与凭据 | 按用途隔离 | 模型 API key 只放 Python；数据库凭据/网关 token 只放 Go |
-| 长任务、队列、断线重连、可观测性、部署 | Go（I7） | Python 提供同步/流式模型步骤，Go 管任务生命周期 |
+| 工具真实执行 + 后端资源访问（通用工具数据、文件索引、幂等/审计；业务系统数据由独立业务服务或 dev/test mock 业务服务提供） | Go toolservice（I5 起） | Python 不直接连 Go 拥有的库，通过 HTTP 工具契约调用；中台核心不拥有业务数据 |
+| 数据写入 | **单写者原则**：每个库/存储只有一个服务写 | toolservice SQLite、gateway 会话/消息/审批/任务 SQLite、Postgres+pgvector 均归 Go；Python 只通过 Go API/契约读写，不共享连接 |
+| 模型侧计算（切分策略、embedding 编排、引用组装） | Python | 算完的向量/候选通过契约交给数据拥有者；Python 不直连数据库 |
+| 密钥与凭据 | 按用途隔离 | 模型 API key 只放 Python；数据库凭据/内部 token 只放 Go |
+| 长任务、进度 SSE、重连、部署运维 | Go（I8） | Python 提供同步/流式模型步骤，Go 管任务生命周期 |
 
 **派生规则：**
 
-1. 对外只有一个入口：Go 网关。Python 服务不直接暴露给客户端。
-2. 任何跨服务调用都带 `X-Request-Id`；取消/超时沿 HTTP 连接传播。
+1. 对外只有一个入口：Go 网关。Python 服务与 toolservice 不直接暴露给客户端。
+2. 任何跨服务调用都带 `X-Request-Id`；有会话/任务时带 `X-Session-Id`；取消/超时沿 HTTP 连接与 deadline 传播。
 3. 一个存储只有一个写入者；跨服务写数据走对方暴露的契约，不共享数据库连接。
-4. 工具报错在工具边界（Python 的 `execute_tool` 或 Go 工具服务）转成结构化错误，不打断 Agent 循环。
-5. 后续迭代（I5 工具服务、I6 embedding/入库、I7 长任务）开工前，先在本表确认归属和契约，再写代码。
+4. 工具报错在工具边界（Python 编排层或 Go toolservice）转成结构化错误，不打断 Agent 循环。
+5. 后续迭代开工前，先在本表与对应 OpenSpec change 确认归属和契约，再写代码。
+6. 契约变更必须同步更新 `contracts/*.json`、契约测试与 `docs/test-reports/` 对应记录。
 
 ### 各迭代落点
 
 | 迭代 | Go | Python | 契约 |
 |---|---|---|---|
-| I4 | SSE 网关：转发、鉴权（可选）、超时、取消、request id | FastAPI 服务：工具循环、流式模型调用 | `POST /v1/chat`（SSE） |
-| I5 | `go/toolsvc`：执行工具、SQLite/文件索引、限流、幂等键 | 并发调用工具（`asyncio.gather`）、部分失败、重试 | `POST /v1/tools/{name}` |
-| I6 | 文档上传/入库 API、SQLite 存储（含向量列）、读取候选 | 文本切分、调 embedding API、余弦相似度、引用 | 文档 API + embed/检索契约 |
-| I7 | 长任务队列、进度 SSE、重连、trace、compose | 结构化日志、退避重试、预算守卫 | 任务 API |
+| I4（契约已冻结；旧实现已删除） | SSE 网关：转发、可选鉴权、超时、取消、request id、`/health` | FastAPI 服务：工具循环、流式模型调用 | `POST /v1/chat`（SSE）、`GET /health` |
+| I5 `add-tool-core` | toolservice 最小执行服务、SQLite 工具索引、幂等/并发/限流、统一错误与日志、平台化结构 | 工具并发/超时/部分失败/重试、循环保护、统一错误与日志、分层重构 | `POST /v1/tools/{name}`、`/health`、`/ready`、统一错误体 |
+| I6 `add-core-loop-closure` | SQLite 会话/消息/审批/审计、消息状态/seq/幂等/回合锁、审批暂停恢复、trace/指标、migration 与备份恢复 | 上下文裁剪/摘要、prompt/输出校验、预算与记账、PII 脱敏、流式 heartbeat/空闲超时、评测 | 会话/消息/审批 API、SSE 扩展事件、`make eval` |
+| I7 `add-minimal-rag` | Postgres+pgvector schema/写入、pgx 向量 KNN 查询、文档生命周期 API、`/ready` DB 检查 | markdown 切分、embedding 编排、阈值/context 预算、引用组装、文档注入防护 | 文档/检索 API、Go 向量查询契约、降级规则 |
+| I8 `add-long-task-deploy` | SQLite 任务状态机/worker/恢复、进度 SSE 重连、全栈 compose、发布/备份/回滚 | 模型步骤幂等配合、trace 字段、日志 | 任务 API、进度 SSE 事件、部署与就绪契约 |
 
-## `POST /v1/chat`（I4）
+## 跨服务可控交互约定（I5 起强制）
 
-外部只访问 Go 网关（默认 `127.0.0.1:8080`），Go 原样转发到 Python 服务（默认 `127.0.0.1:8000`）的同一路径。
+### 请求上下文头
+
+| 头 | 方向 | 规则 |
+|---|---|---|
+| `X-Request-Id` | 外部 → Go → Python/toolservice | 可选；缺省由 Go 生成 8 字节随机数的 16 位 hex；响应头与错误体回写；全链路日志沿用同一值 |
+| `X-Session-Id` | Gateway → Python/内部 | 有会话时携带；由服务端校验归属，客户端不能借此越权 |
+| `X-Deadline` | Go → 下游 | 可选，Unix 毫秒时间戳（UTC）；下游计算剩余预算，剩 0 或过期时不再发起新工作并返回 `UPSTREAM_TIMEOUT`/`CANCELLED`；格式非法返回 `INVALID_REQUEST` |
+| `X-Idempotency-Key` | 客户端/Go → toolservice、任务 API | 对工具执行/任务提交的重试必须沿用同一个 key；同一 key 重放返回同一结果且不重复产生副作用；与已有不同请求冲突返回 `CONFLICT` |
+| `X-Principal-Id` / `X-Tenant-Id` | 仅 Gateway → 内部服务 | 由可信网关鉴权后写入/覆盖；外部传入必须被剥离或拒绝；内部服务不得信任外部直传 |
+| `X-Request-Timeout-Ms` / 服务配置 | Gateway 入口 | 网关超时由配置与请求 deadline 共同决定，取更小者 |
+
+### 统一错误分类与错误体
+
+- 错误体 JSON：`{"code":"<CODE>","message":"<脱敏文案>","request_id":"<id>","retryable":true|false,"details":{...}?}`；`details` 可选，不得包含堆栈、驱动原文、SQL、密钥或内部地址。
+- 流开始前：HTTP 状态码 + JSON 错误体。
+- 流开始后：HTTP 状态码已是 `200`，用 SSE `event: error`，data 为上述错误体（保留 `message` 字段，I5 起增加 `code/request_id/retryable/details`，兼容 I4 客户端）。
+- 错误码单一来源：下表与 `contracts/error-codes.json` 一致，Python/Go 契约测试必须校验一致。
+
+| code | HTTP | retryable | 用户可见 message | 典型场景 |
+|---|---|---|---|---|
+| `INVALID_REQUEST` | 400 | false | 请求参数不合法 | JSON/字段校验失败、工具参数 schema 不符、deadline 格式非法 |
+| `UNAUTHORIZED` | 401 | false | 未通过身份验证 | 缺失/错误 Bearer token |
+| `FORBIDDEN` | 403 | false | 无权执行该操作 | 工具级权限不足、访问他人 session/文档 |
+| `NOT_FOUND` | 404 | false | 资源不存在 | 未知路径、未知工具名、不存在 session/approval/task/document |
+| `METHOD_NOT_ALLOWED` | 405 | false | 请求方法不支持 | 非 POST 访问 `/v1/chat`、`/v1/tools/{name}` |
+| `CONFLICT` | 409 | false | 资源状态冲突 | 幂等键冲突、session 回合锁冲突、重复审批/状态不允许 |
+| `PAYLOAD_TOO_LARGE` | 413 | false | 请求体过大 | 超过请求体上限 |
+| `BUDGET_EXCEEDED` | 422 | false | 超出预算或步数限制 | token/费用/工具轮数/最大轮数超限、审批过期后恢复失败等预算类终止 |
+| `TOOL_FAILED` | 422 | false | 工具执行失败 | 工具逻辑执行失败（如表达式非法、资源不存在），工具层返回 |
+| `RATE_LIMITED` | 429 | true | 请求过于频繁，请稍后重试 | 限流/工具并发过载 |
+| `CANCELLED` | 499 | false | 请求已取消 | 客户端断开、上游取消；通常仅日志/内部映射 |
+| `INTERNAL_ERROR` | 500 | false | 服务内部错误 | 未捕获异常/panic/未知错误兜底 |
+| `UPSTREAM_UNAVAILABLE` | 502 | true | 上游服务暂时不可用 | Python/toolservice/模型连接失败、上游 5xx |
+| `SERVICE_UNAVAILABLE` | 503 | true | 服务暂不可用 | 服务未就绪、依赖不可用、优雅退出期间拒绝新请求 |
+| `UPSTREAM_TIMEOUT` | 504 | true | 上游服务响应超时 | 网关超时、模型/toolservice/DB 超时、deadline 用尽 |
+
+> 兼容说明：I4 的 `POST /v1/chat` 非流式错误当前为 `{"error":"..."}`，SSE `error` 当前为 `{"message":"..."}`。I5 起新错误体统一为上述 envelope；`/v1/chat` 在 `/v1` 生命周期内保留 `error` 作为 `message` 的兼容别名，SSE `error` 保留 `message` 并增量增加字段；破坏性变更只能放到 `/v2`。
+
+### 超时、取消与预算
+
+- Go 网关使用 `context.WithTimeout(r.Context(), timeout)` 派生请求上下文；客户端断开时取消上游请求，并记录 `client disconnected` / `CANCELLED`。
+- Python 收到取消或断开时取消并发工具任务、关闭上游响应、释放资源，并重新抛出 `asyncio.CancelledError`，不得吞掉或转为 `INTERNAL_ERROR`。
+- Python 调 Go toolservice 使用剩余 deadline 与 `asyncio.wait_for`；Go toolservice 使用 `r.Context()` 中止 DB/HTTP 调用。
+- 流式输出一旦开始（已发送首个事件）不允许重试或更换上游。
+- 预算（轮数/token/费用/工具数/上下文长度）在 service 层先校验/记账；超限返回 `BUDGET_EXCEEDED` 或结构化工具错误，记录审计与 trace。
+
+### 重试与降级
+
+- 仅对瞬时错误（超时、连接失败、`429`、`5xx`）且未超过 deadline 时指数退避重试；`4xx` 不重试。
+- 工具重试必须复用同一 `X-Idempotency-Key`；流开始后不重试。
+- 单个工具失败以结构化错误结果回填给模型，不拖垮同轮其他工具或整轮对话。
+- 工具服务不可用：工具调用返回结构化错误（`UPSTREAM_UNAVAILABLE`/`UPSTREAM_TIMEOUT`），Agent 可据此降级或说明；RAG 不可用：按 I7 spec 返回结构化降级/拒答并记录日志；模型不可用：返回 `UPSTREAM_*` 错误，不返回堆栈。
+- 多模型 fallback、熔断、自动切换属于后置扩展。
+
+### 日志与审计字段
+
+- 统一结构化字段：`ts/level/service/req_id/session_id/event/upstream/status/duration_ms/error_code/attempt`（无值可省略，不写空串）。
+- 统一事件名：`request_start`、`upstream_start`、`upstream_end`、`tool_start`、`tool_end`、`stream_end`、`error`；I6 可扩展 `approval_*`、`turn_*` 等，但不得改名既有事件。
+- 禁止记录 API key、密码、token、完整 prompt、完整工具参数中的敏感内容、PII、真实业务数据；工具参数仅记摘要/脱敏字段；错误日志内部可带 cause/stack，响应体绝不可带。
+- 工具调用、审批决策、会话/任务状态变更写审计事件（谁、何时、对什么、结果、req_id/session_id/task_id），不记录敏感正文。
+- 测试必须断言同一个 `req_id` 贯穿 Go 网关、Python、toolservice 日志，且日志/响应中不存在测试密钥与 PII 标记。
+
+### 跨语言验证
+
+- Python/Go 各自契约测试读取 `contracts/error-codes.json`、`contracts/sse-events.json`，校验错误码、HTTP 状态、retryable、错误体字段、SSE 事件名/必需字段一致。
+- 故障注入覆盖：畸形 SSE、截断流、上游 5xx、超时、客户端断开、幂等重试、日志串联；每个阶段按正面/反面/对抗/补充四类编写 Scenario 与测试。
+
+## `POST /v1/chat`（I4，I5 起兼容扩展）
+
+外部只访问 Go 网关（默认 `127.0.0.1:8080`），Go 转发到 Python 服务（默认 `127.0.0.1:8000`）的同一路径。
 
 ### 请求
 
@@ -53,7 +129,7 @@ X-Request-Id: <可选；缺省由 Go 生成 8 字节随机数的 16 位 hex>
 {"question": "计算 2+3*4"}
 ```
 
-`question` 必填、非空字符串，否则返回 `400`。
+`question` 必填、非空字符串，否则返回 `400`。I6 起可增加可选字段（如 `session_id`、`client_msg_id`），旧客户端不传仍按无状态单轮工作。
 
 ### 响应（成功）
 
@@ -70,29 +146,71 @@ data: <JSON>
 | `delta` | `{"text": "..."}` | 模型文本增量，可多次 |
 | `tool_call` | `{"id": "call_1", "name": "calculator", "arguments": "{\"expression\": \"2+3\"}", "result": "5"}` | 一次工具调用及其执行结果（`result` 为工具返回字符串，报错时以 `错误：` 开头） |
 | `done` | `{"text": "<最终回答>", "rounds": 1}` | 流正常结束；`text` 是最后一轮完整文本，`rounds` 是模型调用轮数 |
-| `error` | `{"message": "..."}` | 生成中途出错；发出后关闭连接 |
+| `error` | `{"message": "...", "code": "...", "request_id": "...", "retryable": false}` | 生成中途出错；I4 仅保证 `message`，I5 起增加统一字段；发出后关闭连接 |
 
-事件顺序：若干 `tool_call` / `delta` 交替，最终以 `done` 或 `error` 结束。
+I6 起增量事件（见 `contracts/sse-events.json`）：`heartbeat`（保活，客户端可忽略）、`approval_required`（审批暂停）。事件顺序：若干 `delta` / `tool_call` / 心跳/审批事件交替，最终以 `done` 或 `error` 结束（终态事件恰好一次）。
 
 ### 请求头与错误
 
-- `X-Request-Id`：客户端可传，网关沿用；没传则网关生成。响应头回写，转发给 Python，两端日志都用 `[<request-id>]` 前缀。
-- 流开始前的错误使用普通 HTTP 状态码 + JSON `{"error": "..."}`：
+- `X-Request-Id`：客户端可传，网关沿用；没传则网关生成。响应头回写，转发给 Python，跨服务日志都用同一个 id。
+- 流开始前的错误使用普通 HTTP 状态码 + 错误体：I4 为 `{"error": "..."}`；I5 起为统一 envelope（`/v1` 兼容保留 `error` 别名）：
 
-| 状态码 | 场景 |
-|---|---|
-| `400` | 请求体不是合法 JSON 或 `question` 为空 |
-| `401` | 网关配置了 `GATEWAY_API_KEY` 且 `Authorization: Bearer <key>` 不匹配 |
-| `502` | Go 连不上 Python 服务 |
-| `504` | Go 超时且尚未开始向客户端发送流 |
+| 状态码 | 场景（I4 兼容） | I5 起 code |
+|---|---|---|
+| `400` | 请求体不是合法 JSON 或 `question` 为空 | `INVALID_REQUEST` |
+| `401` | 网关配置了 `GATEWAY_API_KEY` 且 `Authorization: Bearer <key>` 不匹配 | `UNAUTHORIZED` |
+| `405` | 方法不是 POST | `METHOD_NOT_ALLOWED` |
+| `502` | Go 连不上 Python 服务 | `UPSTREAM_UNAVAILABLE` |
+| `504` | Go 超时且尚未开始向客户端发送流 | `UPSTREAM_TIMEOUT` |
 
-- 已经开始 SSE 之后发生的错误（模型报错、网关超时）不再改 HTTP 状态码，而是发 `event: error`。
+- 已经开始 SSE 之后发生的错误（模型报错、网关超时）不再改 HTTP 状态码，而是发 `event: error`，字段渐进取上表。
 - 客户端断开：Go 取消上游请求，Python 停止生成并在日志记录 `client disconnected`。
 
-## `GET /health`
+## `GET /health` 与 `GET /ready`
 
-Python 服务与 Go 网关均提供，返回 `200 {"status": "ok"}`。
+- `GET /health`：存活探针，进程可响应即 `200 {"status":"ok","service":"<name>","version":"<version>"}`；不做重依赖检查。
+- `GET /ready`（I5 起）：就绪探针，检查该服务关键依赖（gateway 检查 Python/toolservice/SQLite，Python 检查 LLM 配置/状态客户端，toolservice 检查 SQLite，I7 RAG 检查 Postgres）；就绪 `200`，未就绪 `503` + 统一错误体/状态摘要，不泄露连接串、密钥和堆栈。
+- 慢依赖检查须有超时；`/health`、`/ready` 不要求鉴权，但不得泄露内部配置细节。
 
-## `POST /v1/tools/{name}`（I5，待定义）
+## `POST /v1/tools/{name}`（I5）
 
-工具服务请求/响应形状与幂等键，I5 再定。
+Go toolservice 提供；Python `ToolClient` 调用。只允许白名单工具名，未知工具/非法参数返回统一错误体。
+
+### 请求
+
+```http
+POST /v1/tools/{name}
+Content-Type: application/json
+X-Request-Id: <必填或由调用方生成；网关/toolservice 沿用>
+X-Idempotency-Key: <可选；有副作用/需重试的工具必须带>
+X-Deadline: <可选；Unix 毫秒>
+X-Session-Id: <可选；有会话时带>
+Authorization: <内部 token，按部署配置；不对外暴露 toolservice>
+
+{"arguments": {"expression": "2+3"}}
+```
+
+- `arguments` 必须是 JSON 对象，且满足工具 schema；类型不符/缺字段/多余不允许字段返回 `400 INVALID_REQUEST`。
+- 未知工具 `name` 返回 `404 NOT_FOUND`（契约测试固定此行为；工具名大小写敏感）。
+- 请求体超过上限返回 `413 PAYLOAD_TOO_LARGE`；超时由 deadline/toolservice 超时共同约束，返回 `504 UPSTREAM_TIMEOUT` 或按剩余预算中止。
+- 幂等：同一 `X-Idempotency-Key` 重复请求返回首次结果（响应头 `Idempotent-Replayed: true` 可辅助调试），不得重复执行副作用；同一 key 不同参数/tool 返回 `409 CONFLICT`。并发重复请求必须保证只有一个实际执行或返回冲突/同一结果（design 明确实现）。
+
+### 响应（成功）
+
+`200 OK`：
+
+```json
+{"tool": "calculator", "result": "5", "request_id": "<id>"}
+```
+
+- `result` 为字符串（与工具结果回填模型一致）；复杂工具可附加 `metadata`，但不得包含敏感内部信息。
+- 工具逻辑失败（如表达式错误、目标资源不存在）返回 `422 TOOL_FAILED` 或 `400 INVALID_REQUEST`（参数类），统一错误体；Python 把失败转为 `错误：<message>` 工具结果回填模型，不中断 Agent 循环。
+- 限流/并发过载返回 `429 RATE_LIMITED` 或 `503 SERVICE_UNAVAILABLE`（retryable=true）；客户端按重试规则退避并复用同一幂等键。
+- 取消：调用方断开或 deadline 到期时，toolservice 通过 `r.Context()` 中止 DB/HTTP 操作并记录审计。
+
+## 后续接口（随阶段在对应 OpenSpec 定义后补入本文件）
+
+- I6：会话/消息 API（session 创建/查询、消息列表/按 `seq`、取消）、审批 API（列出/批准/拒绝/过期）、转人工 API（暂停/操作员回复/取消）、trace/审计查询、`GET /metrics`。
+- I7：文档 API（上传/更新/删除/重建索引/列表元数据）、检索 API（Go pgvector 查询 + Python 检索编排/引用）。
+- I8：任务 API（提交/状态/取消/重试）、进度 SSE（`progress` 事件、`Last-Event-ID` 重连）。
+- 任何新增/修改接口都必须同步：本文件、`contracts/*.json`、OpenSpec specs、契约测试与文档。

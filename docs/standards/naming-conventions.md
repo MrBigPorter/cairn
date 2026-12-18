@@ -1,0 +1,167 @@
+# 命名规范（企业级基线）
+
+本文件是仓库内目录、文件、服务、包、环境变量、数据库对象、契约 fixture 与文档命名的唯一标准。所有新增文件必须遵守；I1–I4 旧实现与历史文档已删除（保留于 git 历史与 tag `i4-gateway`），工作区按本规范从零落文件。
+
+总原则：
+
+1. **可预测**：看路径就能判断属于哪个服务、哪一层、什么角色、是否测试。
+2. **不缩写**：禁止 `svc/toolsvc/ragsvc/repo/util/err/cfg/tmp/id` 等自造缩写；使用完整单词。
+3. **不堆泛名**：禁止 `utils/`、`common/`、`helpers/`、`misc/`、`models.py`、`dto.go`、`guard.go`、`tx.go`、`row_mapper.go` 这类无业务语义文件。
+4. **一文件一主职责**：文件名表达“哪个业务对象 + 什么角色”，角色由所在层和固定后缀共同表达。
+5. **同一概念跨语言同名**：服务、领域、配置前缀、日志字段在 Go/Python/文档/契约中使用同一个词，不各自起名。
+6. **外部契约不随内部重命名**：HTTP 路径、SSE 事件名、错误码、工具名是对外契约，改名只走契约版本演进，不因内部文件名调整而变化。
+
+## 1. 文档、契约与规格
+
+| 类别 | 规则 | 示例 |
+|---|---|---|
+| 文档与指南 | kebab-case，按“职责”命名，不用课程/代号隐喻 | `docs/architecture.md`、`docs/roadmap.md`、`docs/development.md`、`docs/environment.md`、`docs/database.md`、`docs/operations.md`、`docs/security.md`、`docs/testing.md` |
+| 专项标准 | 放在 `docs/standards/`，kebab-case | `docs/standards/naming-conventions.md` |
+| 全局总纲 | 固定为 `docs/architecture.md`（原 `docs/agent-core-map.md`） | 服务边界、分层与错误治理、能力表、扩展边界 |
+| 迭代路线 | 固定为 `docs/roadmap.md`（原 `docs/curriculum.md`） | 迭代目标、验收、面试点 |
+| 当前任务 | 固定为 `docs/current-task.md`，只记录当前阶段/下一步/最近完成，不复述规格 | 当前迭代与任务快照 |
+| 模板 | 放 `docs/templates/`，kebab-case，不带 `template` 冗余后缀 | `docs/templates/test-report.md` |
+| ADR | `docs/adr/NNNN-kebab-title.md`，编号递增不复用 | `0001-python-agent-go-shell-single-writer.md` |
+| Runbook | `docs/runbooks/kebab-symptom.md`，按故障症状命名 | `sqlite-backup-restore.md`、`rag-index-rebuild.md` |
+| 测试报告 | `docs/test-reports/YYYY-MM-DD-<change-id>.md` | `2026-12-20-add-tool-core.md` |
+| 契约说明 | 固定 `docs/contracts.md` | 接口、请求头、错误码、SSE、兼容规则 |
+| 机器可读契约 fixture | `contracts/` 下 kebab-case `.json` | `contracts/error-codes.json`、`contracts/sse-events.json` |
+| OpenSpec change | `openspec/changes/<verb-led-kebab-id>/` | `add-tool-core`、`add-minimal-rag` |
+| OpenSpec capability | `specs/<kebab-capability>/spec.md` | `specs/human-in-the-loop/spec.md` |
+| 历史资料 | 不入工作区；旧实现与 I1–I4 历史文档保存在 git tag `i4-gateway` | 需要时 `git show i4-gateway:<path>` |
+
+## 2. 服务名与目录名
+
+**规范服务名**（Go/Python/文档/容器/日志 `service` 字段统一）：
+
+| 服务 | 职责 | 代码目录 | 容器服务名 |
+|---|---|---|---|
+| `agent` | Python Agent 大脑（LLM、循环、工具编排、RAG 编排、评测） | `python/src/cairn/` | `agent` |
+| `gateway` | Go 对外唯一入口、SSE、会话/审批/转人工/任务状态宿主 | `go/cmd/gateway/`、`go/internal/gateway/` | `gateway` |
+| `toolservice` | Go 工具执行服务（原 `toolsvc`） | `go/cmd/toolservice/`、`go/internal/toolservice/` | `toolservice` |
+| `ragservice` | Go RAG 存储服务，Postgres + pgvector 唯一写者（原 `ragsvc`） | `go/cmd/ragservice/`、`go/internal/ragservice/` | `ragservice` |
+| `mock` | 仅 dev/test 的 OpenAI 兼容替身，禁止 prod | `mock/` | `mock` |
+| `postgres` | pgvector 数据库容器 | —（无 Go/Python 源码） | `postgres` |
+
+- Go 模块内包路径与服务名一致：`internal/platform/`、`internal/gateway/`、`internal/toolservice/`、`internal/ragservice/`。
+- Dockerfile：`deploy/docker/<service>.Dockerfile`（`agent.Dockerfile`、`gateway.Dockerfile`、`toolservice.Dockerfile`、`ragservice.Dockerfile`）。
+- compose 文件：`deploy/docker/compose.yaml`（dev/test）、`deploy/docker/compose.prod.yaml`（prod-like overlay）。
+- Make target：kebab-case，使用规范服务名（`serve-agent`、`serve-gateway`、`serve-toolservice`、`serve-ragservice`、`test-rag`）。
+- 不允许 `toolsvc/ragsvc/python` 作为目录名、容器名、服务名或日志字段值。
+
+## 3. Go 命名
+
+### 3.1 目录与包
+
+- 平台包一律单层全称目录，不用缩写：`internal/platform/{config,logging,apperror,middleware,database,identifier,clock,testsupport,metrics,redaction,version}/`。
+- 业务服务按层分目录：`handler/ service/ domain/ repository/ client/`；基础设施适配可以独立目录（如 `toolservice/executor/`），但不得出现 `utils/`、`common/`。
+- 包名与目录名一致，全小写单词，不用下划线。
+
+### 3.2 文件命名
+
+| 层/目录 | 规则 | 示例 |
+|---|---|---|
+| 命令入口 | `cmd/<service>/main.go` | `go/cmd/gateway/main.go` |
+| Handler | `<resource>_handler.go` | `chat_handler.go`、`handoff_handler.go`、`metrics_handler.go` |
+| DTO | `<resource>_dto.go` | `chat_dto.go`、`approval_dto.go` |
+| 响应/错误编码辅助 | `response.go`（仅 handler 包内协议编码） | `handler/response.go` |
+| Service | `<resource>_service.go` | `session_service.go`、`approval_service.go` |
+| Worker/Executor/Hub | `<resource>_worker.go`、`<resource>_executor.go`、`<resource>_hub.go` | `task_worker.go`、`task_executor.go`、`task_event_hub.go` |
+| Domain | 按聚合/概念命名：`<aggregate>.go`、`<concept>.go`；端口与错误分别 `ports.go`、`errors.go` | `session.go`、`handoff.go`、`task.go` |
+| Repository | `<resource>_repository.go`；事务辅助 `transaction.go`；行映射 `mappers.go` | `session_repository.go`、`task_event_repository.go` |
+| Client | `<upstream>_client.go`，上游用规范名或明确 provider | `agent_client.go`、`http_get_client.go` |
+| Middleware | `<concern>.go` | `recovery.go`、`request_context.go`、`access_log.go`、`body_limit.go`、`authentication.go` |
+| 平台包 | `<concern>.go` | `config/config.go`、`logging/logging.go`、`apperror/error.go`、`database/sqlite.go`、`database/postgres.go`、`identifier/identifier.go` |
+| 测试 | 同包 `<source>_test.go`；集成/契约测试放 `go/test/<layer>/`，命名为 `<feature>_test.go` | `go/test/integration/rag_index_test.go`、`go/test/contract/error_envelope_test.go` |
+
+- 禁止的文件名：`dto.go`、`guard.go`、`tx.go`、`row_mapper.go`、`sqlite_repo.go`、`postgres_repo.go`、`python_client.go`；禁止缩写包名 `apperr`、`idgen`、`testutil`，统一用全称 `apperror`、`identifier`、`testsupport`、`redaction`。
+- 从零实现时先写契约/行为测试，再按层落地文件（见各 change 的测试计划与目录映射）。
+
+### 3.3 符号命名
+
+- 导出类型/函数/常量 PascalCase，未导出 camelCase；接口名用能力名（`AgentClient`、`ToolExecutor`、`SessionRepository`），不强制 `I` 前缀。
+- 错误变量/构造器：`ErrNotFound`、`NewValidationError`；错误码常量与 `contracts/error-codes.json` 一致（`CodeInvalidRequest` 等）。
+- 测试函数：`Test<Type>_<Behavior>`，表驱动子测试用行为短语。
+
+## 4. Python 命名
+
+- 模块与文件 snake_case；包目录小写无下划线。
+- 分层：`api/`（协议）、`services/`（用例）、`domain/`（纯领域）、`infrastructure/`（适配器）、`eval/`（评测）。
+- 角色后缀：
+
+| 层/目录 | 规则 | 示例 |
+|---|---|---|
+| 路由 | `routers/<resource>_router.py` | `chat_router.py`、`rag_router.py`、`health_router.py` |
+| API Schema | `schemas/<resource>_schema.py` | `chat_schema.py`、`rag_schema.py` |
+| Service | `services/<domain>_service.py` | `chat_service.py`、`tool_execution_service.py`、`rag_service.py`；原 `tool_orchestrator.py` 统一改为 `tool_execution_service.py` |
+| Domain | `domain/<aggregate_or_concept>.py`；子域目录内按概念命名；错误与端口固定 `errors.py`、`ports.py` | `domain/message.py`、`domain/agent/loop.py`、`domain/rag/chunking.py` |
+| LLM/Embedding 适配 | `<provider>_client.py` / `<provider>_embedder.py` | `openai_client.py`、`mock_client.py`、`openai_embedder.py`、`mock_embedder.py` |
+| 工具适配 | `tools/<role>.py`，Go 服务客户端用规范服务名 | `local_tool_executor.py`、`tool_service_client.py`；原 `go_tool_client.py` 统一改名 |
+| RAG 存储客户端 | `rag/rag_service_client.py`（原 `rag_store_client.py`） | 类 `RagServiceClient`（原 `RagStoreClient`） |
+| 可观测 | `observability/{logging.py,redaction.py}` | — |
+| 配置 | `config/settings.py` | — |
+| 评测 | `eval/runner.py`、`eval/cases/<capability>_cases.json` | `core_loop_cases.json`、`rag_cases.json` |
+| 测试 | `tests/{unit,integration,contract,e2e}/test_<module>.py`；替身 `tests/fakes/fake_<port>.py` | `test_chunking.py`、`fake_llm_client.py` |
+
+- 禁止：`api/error_handlers.py`（改用 `api/exception_handlers.py`）、`domain/models.py`（拆为具体领域文件）、`tool_orchestrator.py`（改为 `tool_execution_service.py`）、`go_tool_client.py`（改为 `tool_service_client.py`）、`rag_store_client.py`（改为 `rag_service_client.py`）、`registry.py`（改为 `tool_registry.py`）。
+- 类名 PascalCase；Protocol 以能力命名（`LLMClient`、`ToolExecutor`、`Embedder`、`RagServiceClient`）；常量 UPPER_SNAKE_CASE。
+- 日志字段与 Go 完全一致（snake_case：`req_id/session_id/error_code/duration_ms/...`）。
+
+## 5. 数据库与 migration
+
+- 目录按**拥有该数据的服务**划分，不按数据库引擎划分：
+  - `go/migrations/toolservice/`（SQLite）
+  - `go/migrations/gateway/`（SQLite）
+  - `go/migrations/ragservice/`（PostgreSQL + pgvector）
+- 文件：`NNNN_<verb>_<object>.sql`，序号在服务目录内递增、不复用；禁止 `0001_init.sql`、`0002_sessions.sql` 这类不带动作或按版本含糊命名。
+
+| 阶段 | 文件 | 内容 |
+|---|---|---|
+| I5 | `go/migrations/toolservice/0001_create_tool_tables.sql` | documents/file_index、idempotency_keys、audit_events、schema_migrations |
+| I6 | `go/migrations/gateway/0001_create_state_tables.sql` | sessions、messages、message_events、approvals、handoffs、idempotency_keys、audit_events、schema_migrations |
+| I7 | `go/migrations/ragservice/0001_create_rag_schema.sql` | rag_documents、rag_chunks、rag_index_meta、HNSW/btree 索引（`{{DIMENSION}}` 占位） |
+| I8 | `go/migrations/gateway/0002_create_task_tables.sql` | tasks、task_events 及索引 |
+
+- 表/列 snake_case；表名复数；主键 `<entity>_id`（单表主键可 `id`）；时间戳 `<verb>_at`（UTC）；JSON 列 `<name>_json`；布尔列 `is_<state>` 或 `has_<thing>`。
+- 索引：`idx_<table>_<columns>`；唯一：`uq_<table>_<columns>`；外键：`fk_<table>_<ref_table>`；检查约束：`ck_<table>_<rule>`。
+- migration 由所属服务在启动或独立命令执行；seed 不进 migration，放 `scripts/` 且校验 `APP_ENV != prod`。
+
+## 6. 环境变量、契约与日志
+
+- 环境变量 UPPER_SNAKE_CASE，按服务/能力前缀：
+  - 通用：`APP_ENV`、`SERVICE_NAME`、`VERSION`、`LOG_LEVEL`、`INTERNAL_TOKEN`（共享内部令牌；服务专属覆盖用 `<SERVICE>_INTERNAL_TOKEN`）。
+  - 服务运行配置：`GATEWAY_*`、`TOOL_SERVICE_*`、`RAG_SERVICE_*`、`AGENT_*`。
+  - 能力配置：`TOOL_*`（工具循环/执行策略，Python 侧）、`RAG_*`（检索/切分策略）、`EMBEDDING_*`、`LLM_*`、`HANDOFF_OPERATOR_PRINCIPALS`。
+  - 禁止 `TOOLSV_*`、`RAGSV_*`、`PYTHON_*` 作为服务前缀。Python 服务地址统一 `AGENT_BASE_URL`，工具服务地址 `TOOL_SERVICE_BASE_URL`，RAG 服务地址 `RAG_SERVICE_BASE_URL`，RAG 数据库连接 `RAG_SERVICE_DATABASE_URL`（旧名对照见第 8 节，仅作历史记录）。
+- 契约常量：错误码 UPPER_SNAKE_CASE（`INVALID_REQUEST`），SSE 事件 snake_case（`tool_call`、`approval_required`、`handoff_required`），请求头 `X-<Name>`（`X-Request-Id`），JSON 字段 snake_case。
+- 日志字段与事件名：字段 snake_case（`ts/level/service/req_id/session_id/task_id/event/upstream/status/duration_ms/error_code/attempt`）；事件名 `snake_case`（`request_start`、`tool_end`、`stream_end`）；指标名 `snake_case` + 单位后缀（`http_requests_total`、`http_request_duration_ms`）。
+
+## 7. 脚本、配置与测试产物
+
+- Shell 脚本：`scripts/<domain>/<verb-object>.sh`，kebab-case，必须可执行、`set -euo pipefail`、非 prod 校验；如 `scripts/ops/prod-gate.sh`、`scripts/ops/drill-full-backup-restore.sh`。
+- OpenSpec change 的 `tasks.md`、`design.md` 中引用路径必须使用本规范的最终文件名，不保留旧名。
+- 测试用例编号 `TC-<stage>-<capability>-<NNN>`；测试报告必须记录实际 commit/tag、命令退出码与证据路径。
+- 新增文件若不属于本规范任何一类，先在 `docs/standards/naming-conventions.md` 增补规则，再落文件。
+
+## 8. 旧名 → 新名对照（本次统一）
+
+| 旧名 | 新名 |
+|---|---|
+| `docs/agent-core-map.md` | `docs/architecture.md` |
+| `docs/curriculum.md` | `docs/roadmap.md` |
+| `docs/templates/test-report-template.md` | `docs/templates/test-report.md` |
+| `contracts/error_codes.json` | `contracts/error-codes.json` |
+| `contracts/sse_events.json` | `contracts/sse-events.json` |
+| `toolsvc` / `ragsvc` | `toolservice` / `ragservice` |
+| `TOOLSV_*` / `PYTHON_BASE_URL` / `RAG_STORE_URL` / `RAG_DATABASE_URL` | `TOOL_SERVICE_*` / `AGENT_BASE_URL` / `RAG_SERVICE_BASE_URL` / `RAG_SERVICE_DATABASE_URL` |
+| `platform/{apperr,idgen,testutil,db,redact}` | `platform/{apperror,identifier,testsupport,database,redaction}` |
+| `client/python_client.go`、`PythonClient` | `client/agent_client.go`、`AgentClient` |
+| `go_tool_client.py`、`GoToolClient` | `tool_service_client.py`、`ToolServiceClient` |
+| `rag_store_client.py`、`RagStoreClient` | `rag_service_client.py`、`RagServiceClient` |
+| `tool_orchestrator.py`、`ToolOrchestrator` | `tool_execution_service.py`、`ToolExecutionService` |
+| `api/error_handlers.py` | `api/exception_handlers.py` |
+| `routers/*.py`、`schemas/*.py`（无角色后缀） | `<resource>_router.py`、`<resource>_schema.py` |
+| `domain/models.py` | 按聚合拆分的领域文件（`message.py`、`tool.py`、`session.py` 等） |
+| `repository/sqlite_repo.go`、`postgres_repo.go`、`tx.go`、`row_mapper.go` | 按聚合拆分的 `<resource>_repository.go`、`transaction.go`、`mappers.go` |
+| `migrations/{sqlite,postgres}/000N_*.sql` | `migrations/<service>/NNNN_<verb>_<object>.sql` |
+| `deploy/docker/python.Dockerfile` | `deploy/docker/agent.Dockerfile` |

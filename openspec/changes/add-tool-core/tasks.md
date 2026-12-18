@@ -1,0 +1,56 @@
+# Tasks
+
+> 本 change 尚未实施；任务完成并验证后勾选。
+
+## 1. 基线与分层骨架
+
+- [ ] 1.1 建立 I4 契约回归基线：按 `docs/contracts.md` 为 `/v1/chat`、SSE 事件与 `X-Request-Id` 写契约测试并记录基线清单（旧实现已删除，不依赖旧代码）
+- [ ] 1.2 创建 Go 目标目录（`go/cmd/{gateway,toolservice}`、`go/internal/platform/*`、`go/internal/gateway/*`、`go/internal/toolservice/*`、`go/migrations/toolservice`）与 Python 目标目录（`api/`、`services/`、`domain/`、`infrastructure/`、`tests/{unit,integration,contract,e2e,fakes}`），验证包可编译/可导入
+- [ ] 1.3 实现 Go `internal/platform`：config（APP_ENV/强类型/校验）、logging（slog/字段/redaction 脱敏）、apperror（Error/构造器/Wrap/HTTP+SSE 映射）、middleware（recovery/request id/deadline/access log/body limit/principal/auth）、identifier/clock/testsupport；单测覆盖成功/失败/panic/取消映射
+- [ ] 1.4 实现 Python `domain/{message,tool,errors,ports,agent/loop}` 与 `infrastructure/{config,observability,llm,tools}` 基础（从零实现）；`AppError` 层级与 adapter/HTTP/SSE 映射接入 `api/exception_handlers.py`；单测覆盖各错误映射与 `CancelledError` 重抛
+- [ ] 1.5 按分层从零实现 Go `cmd/gateway` + `internal/gateway/{handler,service,domain,client}` 与 Python `api/services/domain/infrastructure` 基础链路；每步运行 I4 契约回归测试确保兼容
+- [ ] 1.6 配置 Python `import-linter`（层契约）与 Go 架构/import 检查，接入 `make check`；验证故意越层导入时检查失败
+
+## 2. 契约、错误码与配置基线
+
+- [ ] 2.1 落库 `contracts/error-codes.json`、`contracts/sse-events.json` 与 `docs/contracts.md` 一致；实现 Python/Go 契约测试校验 code、HTTP 状态、retryable、错误体字段、SSE 事件名
+- [ ] 2.2 更新 `python/.env.example` 与 Go/toolservice 配置说明；实现 `APP_ENV` 分层与 prod 安全闸门（prod 禁 mock、缺配置 fail-fast、JSON 日志、debug 关闭）；单测覆盖 dev 成功/prod 拒绝/非法值
+- [ ] 2.3 统一结构化日志字段/事件名与脱敏 helper；实现 `req_id` 生成/沿用/透传/响应回写；测试断言同一 req_id 贯穿并扫描日志无测试密钥/PII
+- [ ] 2.4 实现 Go/Python `/health`、`/ready`（依赖检查+超时+版本，未就绪 503）与请求边界（body limit、deadline、超时、取消、流开始后不重试）；单测/httptest 覆盖 200/503/413/504/取消
+
+## 3. Go toolservice 核心
+
+- [ ] 3.1 定义 toolservice domain（工具注册/白名单/schema/错误/端口）与 `go/migrations/toolservice/0001_create_tool_tables.sql`（documents、idempotency_keys、audit_events、schema_migrations）及 migration runner；空库/重复迁移集成测试通过
+- [ ] 3.2 实现 repository（参数化 SQL、事务/WithTx、行↔domain 映射、驱动错误翻译）与合成文档 seed/reset（仅非 prod 校验）；repository 集成测试（临时 SQLite）覆盖成功/无记录/约束冲突/prod 拒绝
+- [ ] 3.3 实现工具：`calculator`、受限 `read_file`、SSRF 防护 `http_get`、`search_docs`；安全测试覆盖路径穿越、符号链接、内网/回环/元数据 IP、非白名单协议/主机、超大输入
+- [ ] 3.4 实现工具执行 service：参数校验、幂等键（重放/冲突/并发单次执行）、并发上限与限流（过载 429/503）、超时/deadline/取消中止、权限校验、审计写入；单测/集成测试覆盖正面/反面/对抗/补充
+- [ ] 3.5 实现 toolservice handler 与 `POST /v1/tools/{name}`、`/health`、`/ready`、鉴权/principal 中间件；httptest 覆盖 200/400/401/403/404/409/413/422/429/502/503/504 与统一错误体
+- [ ] 3.6 实现 `cmd/toolservice/main.go` 组合根、SIGTERM 优雅退出与日志；验证启动迁移、依赖探测、退出时在途请求与连接池关闭
+
+## 4. Python 工具编排与循环保护
+
+- [ ] 4.1 实现 `ToolExecutor`/`ToolClient` 端口、`LocalToolExecutor`（保持 I4 兼容契约）与 `ToolServiceClient`（httpx 连接池、deadline/idempotency/request/session 头、错误翻译）；fake/httptest 单测覆盖超时/5xx/4xx/取消
+- [ ] 4.2 实现 `ToolExecutionService`：`asyncio.gather` 并发 + semaphore、每轮/总调用上限、单工具超时+剩余 deadline、结果按 id 保序回填、部分失败隔离、结果截断与不可信标记；单测覆盖正面/部分失败/超限/截断/注入
+- [ ] 4.3 实现有限重试（瞬时错误指数退避、复用幂等键、4xx 不重试、剩余 deadline 限制、取消不重试）；注入 fake sleep/clock 单测验证 attempt 与耗时边界
+- [ ] 4.4 实现循环保护（MAX_ROUNDS、重复调用检测、总调用数）与 `BUDGET_EXCEEDED`/结构化终止；单测覆盖无限循环/重复调用/阈值边界
+- [ ] 4.5 实现 `ChatService`/Agent 循环并接入新编排与统一日志/错误/取消；`/v1/chat` I4 契约回归测试、SSE 事件顺序与错误事件契约测试通过
+
+## 5. 网关整合与运行时基线
+
+- [ ] 5.1 Go 网关接入上游错误翻译、deadline、取消、统一错误体与 SSE 错误事件演进字段、请求日志、body limit；httptest 覆盖上游超时/断开/5xx/panic 脱敏/I4 兼容
+- [ ] 5.2 实现 Go/Python 配置注入、启动校验、优雅退出、`make dev` 本地并发启动与 `make up/down` 最小 compose（mock/agent/toolservice/gateway）；验证 healthcheck、非 root、依赖启动顺序
+
+## 6. 测试、演练与文档（随各组同步补齐）
+
+- [ ] 6.1 编写 Python 分层测试：domain 纯单测、service fake 端口、contract fixtures、handler/SSE；Go 单元/httptest/临时 SQLite 集成/契约测试；`go test -race ./...` 覆盖并发路径
+- [ ] 6.2 编写 mock e2e 脚本：起 mock/agent/toolservice/gateway，验证并发工具调用、部分失败、限流、取消、`/ready` 503/200、prod mock 拒绝、日志 req_id 贯通；接入 `make e2e`
+- [ ] 6.3 实现 `make docs-check`（相对链接、必需章节、fixture JSON、报告章节/Requirement 覆盖、脱敏模式）并接入 `make check`
+- [ ] 6.4 完成 I5 文档落点：`docs/README.md`、更新 `architecture.md`（拓扑/时序/状态）、`development.md`、`environment.md`、`database.md`、`operations.md`、`security.md`、`testing.md`、`adr/README.md`+0001+0003、4 个 runbook、`docs/templates/test-report.md`、`docs/test-reports/README.md`；更新 `contracts.md`/`architecture.md`/`roadmap.md`/`README.md`，验证文档命令可执行、无敏感信息
+- [ ] 6.5 执行数据演练：migration 空库/重复/失败恢复、SQLite 备份恢复、seed/reset prod 拒绝、优雅退出/重启；按 runbook 记录前后状态与证据
+- [ ] 6.6 产出 `docs/test-reports/YYYY-MM-DD-add-tool-core.md`（11 章、追踪矩阵覆盖全部 Requirement、逐命令结果、缺陷/结论/签署），链接进 README/testing/报告索引；确认无 blocker/critical
+- [ ] 6.7 运行 `make check`（lint、架构检查、test、`go test -race ./...`、e2e、docs-check）与 `openspec validate add-tool-core --strict` 全部通过
+
+## Workflow follow-up
+
+- 评审通过后归档：`openspec archive add-tool-core`；验证合并后的 `openspec/specs/` 可用 `openspec list --specs` 查看。
+- 按 README 每阶段固定流程 commit/tag（需用户明确同意后执行）。
