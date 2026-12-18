@@ -32,7 +32,7 @@ openspec validate add-tool-core --strict     # 校验当前阶段规格
 3. 后续阶段依次为 `add-core-loop-closure`（I6）、`add-minimal-rag`（I7）、`add-long-task-deploy`（I8）。
 4. 每个阶段按 OpenSpec 规格写代码、测试、测试报告与同步文档；命令以各阶段 `tasks.md` 和落地后的 `docs/development.md` 为准。
 
-服务/文件命名以 [docs/standards/naming-conventions.md](docs/standards/naming-conventions.md) 为唯一标准（规范服务名：`agent`、`gateway`、`toolservice`、`ragservice`、`mock`、`postgres`）。
+服务/文件命名以 [docs/standards/naming-conventions.md](docs/standards/naming-conventions.md) 为唯一标准（规范服务名：`agent`、`gateway`、`toolservice`、`ragservice`、`mock`、`postgres`）。代码注释、标注与 commit message 全部使用英文，见 [docs/standards/language-conventions.md](docs/standards/language-conventions.md)。
 
 ## 核心文档与工作流
 
@@ -44,6 +44,7 @@ openspec validate add-tool-core --strict     # 校验当前阶段规格
 | [docs/roadmap.md](docs/roadmap.md) | 8 个迭代路线，每轮核心能力、验收、面试可讲点、扩展边界 |
 | [docs/current-task.md](docs/current-task.md) | **当前任务**：现在做到哪、下一步做什么、最近完成（详细清单在 OpenSpec `tasks.md`） |
 | [docs/standards/naming-conventions.md](docs/standards/naming-conventions.md) | **命名规范**：服务/目录/文件/层后缀/迁移/环境变量/契约/文档的强制标准 |
+| [docs/standards/language-conventions.md](docs/standards/language-conventions.md) | **语言规范**：代码注释、标注与 commit message 全部英文；文档与规格保持 zh-CN |
 | `docs/README.md` 等 | 目标文档体系：architecture/development/environment/database/operations/security/testing、ADR、runbooks、test-reports（I5 起随 change 落地） |
 | [openspec/config.yaml](openspec/config.yaml) | OpenSpec 项目约束（上下文与 writing rules） |
 

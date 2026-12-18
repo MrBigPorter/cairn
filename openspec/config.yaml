@@ -30,6 +30,8 @@ context: |
   - 每个 Requirement 的 Scenario 覆盖正面/反面/对抗/补充四类（适用时），
     design.md 含目录分层映射与测试计划，tasks.md 含测试与报告任务。
   - 文档随代码同步：development/environment/database/operations/security/testing、ADR、runbooks。
+  - 语言规范：代码注释、docstring、TODO/FIXME 标注与 commit message（标题与正文）全部使用英文；
+    项目文档与 OpenSpec 规格保持 zh-CN。详见 docs/standards/language-conventions.md。
   - 每阶段完成时产出 docs/test-reports/YYYY-MM-DD-<change-id>.md。
   - I1–I4 旧实现与历史文档已删除（保存在 git tag i4-gateway）；不得宣称 I1–I4 已完成，代码按规格从零手写。
 
