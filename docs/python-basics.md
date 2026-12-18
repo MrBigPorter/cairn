@@ -988,3 +988,533 @@ def safe_call(fn, **kwargs) -> str:
 
 </details>
 
+## 基础补强 S1：async/await 与事件循环（Go goroutine 对照）
+
+I4 的 FastAPI / SSE 会用到 `async`/`await`，先把这个心智模型立起来。配合 `python/scripts/exercises/08_async_basics.py` 看。
+
+### 1. `async def` 与 `await`
+
+```python
+async def slow(name: str) -> str:
+    await asyncio.sleep(0.2)
+    return name
+
+coro = slow("a")      # 只是创建协程对象，函数体一行都没执行
+result = await coro   # 这时才真正开始跑
+```
+
+- `async def` 定义的函数叫**协程函数**；调用它返回一个 coroutine 对象，**不执行函数体**。忘了 `await` 会看到警告 `coroutine was never awaited`。
+- `await` 只能写在 `async def` 里。`await` 一个协程：运行它、等它完成；遇到 `await asyncio.sleep(...)` 这类可等待操作时，**把控制权交回事件循环**。
+- Go 对照：`go f()` 一调用就启动 goroutine；Python 的 `async def` 只是造了个「待跑」的协程，`await` 才真正接上调度。
+
+### 2. 事件循环：单线程的调度器
+
+```python
+asyncio.run(main())
+```
+
+`asyncio.run` 做三件事：创建事件循环 → 跑 `main()` 直到结束 → 关闭循环。
+
+- **单线程、协作式**：同一时刻只有一个协程在跑；协程只在 `await` 处主动暂停，事件循环趁机去跑别的协程。
+- 没有 CPU 并行；「并发」来自等 I/O 时切出去做别的事。
+- Go 对照：goroutine 由 runtime 调度，可抢占、可分布在多个 OS 线程上真正并行；asyncio 的协程必须自己让出（只能靠 `await`），且全在一个线程里。
+
+### 3. `gather` 与 `create_task`：并发
+
+```python
+results = await asyncio.gather(slow("a"), slow("b"), slow("c"))
+# 三个同时等；结果顺序 = 传入顺序，和谁先完成无关
+
+task = asyncio.create_task(slow("x"))
+await task   # 后台已经在跑，需要结果时再 await
+```
+
+- `asyncio.gather(...)`：并发跑多个协程，全部完成后返回结果列表，顺序固定按传入顺序。
+- `asyncio.create_task(coro)`：把协程交给事件循环立即开始，返回 `Task`，稍后可以 `await task` 取结果。
+- Go 对照：`gather` ≈ `errgroup.Group` + `g.Wait()`（结果顺序要自己按 slice 收）；`create_task` ≈ `go f()` 后再从 channel / WaitGroup 取结果。
+
+### 4. 最经典的坑：`time.sleep` 会卡死整个事件循环
+
+```python
+async def bad():
+    time.sleep(1)           # 整个线程睡了 1s，所有协程全停
+
+async def good():
+    await asyncio.sleep(1)  # 只暂停当前协程，事件循环去跑别的
+```
+
+- 事件循环只有一个线程：任何**同步阻塞**调用（`time.sleep`、慢的同步 HTTP、大文件读）都会卡住所有任务，不只是当前协程。
+- Go 对照：goroutine 里 `time.Sleep` 只睡自己，别的 goroutine 照跑；Python 里协程不是独立线程，没有这层隔离。要跑阻塞代码：`await asyncio.to_thread(func, ...)`（≈ 丢给线程池执行）。
+- FastAPI 提醒：`async def` 端点里调用同步阻塞代码会拖慢整个服务。
+
+### 5. 超时与取消
+
+```python
+try:
+    result = await asyncio.wait_for(coro, timeout=1)
+except TimeoutError:
+    ...
+
+task.cancel()
+try:
+    await task
+except asyncio.CancelledError:
+    ...
+```
+
+- `asyncio.wait_for(coro, timeout=...)`：超时后自动取消内部协程并抛 `TimeoutError`（3.11+ 就是内置 `TimeoutError`）。
+- `task.cancel()`：给协程发取消信号，它会在下一个 `await` 处抛 `asyncio.CancelledError`。
+- 注意：`CancelledError` 继承自 `BaseException`，**`except Exception` 接不住**——取消不能被普通错误处理吞掉。
+- Go 对照：超时 ≈ `context.WithTimeout` + `select ctx.Done()`；取消 ≈ ctx cancel。I4 里「客户端断开 → 停止生成」就靠这套。
+
+### 本节练习
+
+做完 `python/scripts/exercises/08_async_basics.py` 里的 3 个 TODO：
+
+```bash
+cd python && uv run python scripts/exercises/08_async_basics.py
+```
+
+看到 `S1 练习通过 ✅` 就算过。
+
+### 你来讲
+
+`asyncio.gather` 里三个 `asyncio.sleep(0.2)` 为什么总共约 0.2s 而不是 0.6s？如果把里面的 `await asyncio.sleep` 换成 `time.sleep` 会怎样？
+
+### 练习答案（先做再看）
+
+<details>
+<summary>点开看参考实现</summary>
+
+```python
+async def gather_values() -> list[str]:
+    return await asyncio.gather(
+        slow("a", 0.2, "A"),
+        slow("b", 0.2, "B"),
+        slow("c", 0.2, "C"),
+    )
+
+async def wait_with_timeout(coro, seconds: float) -> str:
+    try:
+        return await asyncio.wait_for(coro, timeout=seconds)
+    except TimeoutError:
+        return "超时"
+
+async def stop_early() -> str:
+    task = asyncio.create_task(slow("x", 10, "X"))
+    await asyncio.sleep(0.01)
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        return "已取消"
+    return "没取消掉"
+```
+
+</details>
+
+## 基础补强 S2：闭包、延迟绑定与可变默认参数
+
+配合 `python/scripts/exercises/09_closures_defaults.py` 看。这两个是 Python 最经典的两个坑，I4 以后写回调、工具注册、缓存时都会碰到。
+
+### 1. 闭包：函数能「记住」外层变量
+
+```python
+def make_adder(n: int):
+    def add(x: int) -> int:
+        return n + x
+    return add
+
+add2 = make_adder(2)
+add2(3)      # 5 —— n 被 add 记住了
+```
+
+- 函数里再定义函数、内层函数引用了外层变量，这个内层函数带上变量就叫**闭包**（closure）。
+- 外层函数返回后，`n` 不会消失——它被内层函数引用着，活在闭包里。
+- 函数在 Python 里是一等公民：能赋值、传参、返回、放进列表/字典（`_TOOLS` 注册表就是）。
+
+Go 对照：Go 也有闭包，`func(x int) int` 同理；Python 的 `lambda x: n + x` 是匿名函数的简写（只能写一个表达式）。
+
+### 2. 延迟绑定：闭包抓的是「变量」，不是定义时的「值」
+
+```python
+funcs = [lambda: i for i in range(3)]
+[f() for f in funcs]     # [2, 2, 2]，不是 [0, 1, 2]！
+```
+
+- 闭包捕获的是变量名指向的**绑定（单元格）**，调用时才去查当前值；循环结束后 `i` 的最终值是 `2`，所以三个 lambda 全返回 2。
+- 修复办法一：用默认参数「当场拍快照」（默认值在定义时求值）：
+
+```python
+funcs = [lambda i=i: i for i in range(3)]   # [0, 1, 2]
+```
+
+- 修复办法二：用工厂函数每次调用造一个新作用域：
+
+```python
+def make(i):
+    return lambda: i
+funcs = [make(i) for i in range(3)]
+```
+
+- Go 对照：Go 闭包同样按引用捕获循环变量（Go 1.22 起 `for range` 改为每次迭代新变量，这个坑基本消失了）；Python 的 `for` 始终复用同一个变量，坑一直都在，只能用默认参数/工厂函数绕开。
+
+### 3. 可变默认参数：默认值只在定义时求值一次
+
+```python
+def append_item(x: int, bucket: list = []) -> list:
+    bucket.append(x)
+    return bucket
+
+append_item(1)   # [1]
+append_item(2)   # [1, 2]  ← 坑：上一次的结果还在
+```
+
+- 函数定义时 `[]` **只求值一次**，存进函数的 `__defaults__`；之后每次不传 `bucket` 都用同一个列表对象。
+- 任何可变对象（list/dict/set）都不能直接当默认值。
+- 正确写法：默认 `None`，函数体里再创建：
+
+```python
+def append_item(x: int, bucket: list | None = None) -> list:
+    if bucket is None:
+        bucket = []
+    bucket.append(x)
+    return bucket
+```
+
+- `@dataclass` 里的列表字段同理，用 `field(default_factory=list)`（每个实例调用一次工厂）。
+- Go 对照：Go 没有默认参数，一般用 `nil` slice 或 option 结构体；Python 因为默认参数在定义时求值，才会出现这个经典坑。
+
+### 本节练习
+
+做完 `python/scripts/exercises/09_closures_defaults.py` 里的 3 个 TODO：
+
+```bash
+cd python && uv run python scripts/exercises/09_closures_defaults.py
+```
+
+看到 `S2 练习通过 ✅` 就算过。
+
+### 你来讲
+
+`funcs = [lambda: i for i in range(3)]` 为什么三个函数都返回 2？`lambda i=i: i` 为什么能修好？`bucket=[]` 和 `bucket=None` 两种写法的内存行为有什么不同？
+
+### 练习答案（先做再看）
+
+<details>
+<summary>点开看参考实现</summary>
+
+```python
+def make_adder(n: int):
+    def add(x: int) -> int:
+        return n + x
+    return add
+
+def make_callbacks() -> list:
+    return [lambda i=i: i for i in range(3)]
+
+def append_item(x: int, bucket: list | None = None) -> list:
+    if bucket is None:
+        bucket = []
+    bucket.append(x)
+    return bucket
+```
+
+</details>
+
+## 基础补强 S3：类型注解进阶（`| None`、`TypedDict`、`Protocol`、泛型）
+
+配合 `python/scripts/exercises/10_typing_basics.py` 看。前提先记住：**类型注解运行时只是标签，不拦任何东西**。`x: int = "hi"` 能正常运行；真正检查要靠静态工具（mypy / pyright / 编辑器），运行时校验那是 pydantic 的活。
+
+### 1. `X | Y` 与 `str | None`（Optional）
+
+```python
+def greet(name: str | None = None) -> str:
+    if name is None:
+        return "你好，匿名"
+    return f"你好，{name}"
+```
+
+- `str | None` 表示「字符串或 None」，老写法 `Optional[str]`；`int | str` 老写法 `Union[int, str]`。3.10+ 推荐 `|`。
+- 类型检查器会看 `if name is None:` 之后的代码里 `name` 一定是 `str`（收窄/narrowing）。
+- 和 Go 对照：类似 Go 里 `*string` 或 `sql.NullString` 表达「可能有值」，但 Python 注解不会强制；仅提示。
+
+### 2. TypedDict：给 dict 定一个形状
+
+```python
+from typing import NotRequired, TypedDict
+
+class Message(TypedDict):
+    role: str
+    content: str
+    tool_calls: NotRequired[list[dict]]
+
+msg: Message = {"role": "user", "content": "hi"}   # tool_calls 可省
+```
+
+- `TypedDict` 描述的 dict **运行时还是普通 dict**，没有任何校验、缺 key 不会报错；它只服务于静态检查器和 IDE 提示。
+- `NotRequired[...]` 表示该 key 可缺省；`total=False` 表示整类默认都可缺省。
+- Go 对照：≈ `struct` + json tag，但 Go 的字段/反序列化有真实类型约束；Python 里要运行时校验得用 pydantic（`class Message(BaseModel)`）——那是「带校验的结构体」。
+- 你的 `messages`、请求 payload 的形状都可以用 TypedDict 写出来给类型检查器看。
+
+### 3. Protocol：结构化接口（≈ Go interface）
+
+```python
+from typing import Protocol
+
+class Greeter(Protocol):
+    def greet(self, name: str) -> str: ...
+
+def run(g: Greeter) -> str:
+    return g.greet("world")
+
+class Dog:
+    def greet(self, name: str) -> str:
+        return f"汪 {name}"
+
+run(Dog())   # OK：Dog 没有继承 Greeter，也没声明实现
+```
+
+- 按「行为」匹配：只要对象有签名一致的方法就满足，这叫结构化类型（duck typing 的静态版）。
+- Go 对照：几乎就是 Go 的 interface 隐式实现；区别是 Protocol 只在静态检查时生效，运行时不会强制（加 `@runtime_checkable` 后 `isinstance` 也只查方法名存在）。
+- Protocol 里也可以写属性、`async def` 方法。
+
+### 4. `Callable` 与泛型
+
+```python
+from collections.abc import Callable
+
+_TOOLS: dict[str, Callable[..., str]] = {"calculator": calculator}
+
+def first[T](items: list[T]) -> T:   # Python 3.12 语法
+    return items[0]
+```
+
+- `Callable[[int, str], bool]` 表示「接收 int、str 返回 bool 的函数」；`Callable[..., str]` 参数任意、返回 str。`tools.py` 的 `_TOOLS` 注册表标的就是这个。
+- `def first[T](...)` 是泛型函数（PEP 695），≈ Go 1.18 的 `func First[T any](items []T) T`；老写法要先 `T = TypeVar("T")`。业务代码里自己写泛型不多，看得懂就行。
+
+### 本节练习
+
+做完 `python/scripts/exercises/10_typing_basics.py` 里的 3 个 TODO：
+
+```bash
+cd python && uv run python scripts/exercises/10_typing_basics.py
+```
+
+看到 `S3 练习通过 ✅` 就算过。
+
+### 你来讲
+
+`TypedDict` 和 `pydantic.BaseModel` 有什么区别？`Protocol` 和「继承一个抽象基类」有什么区别（对应 Go 里的什么）？
+
+### 练习答案（先做再看）
+
+<details>
+<summary>点开看参考实现</summary>
+
+```python
+class Message(TypedDict):
+    role: str
+    content: str
+    tool_calls: NotRequired[list[dict]]
+
+
+def make_user_message(text: str) -> Message:
+    return {"role": "user", "content": text}
+
+
+class Greeter(Protocol):
+    def greet(self, name: str) -> str: ...
+
+
+class Dog:
+    def greet(self, name: str) -> str:
+        return f"汪 {name}"
+
+
+def greet_all(greeter: Greeter, names: list[str]) -> list[str]:
+    return [greeter.greet(name) for name in names]
+
+
+def display_name(name: str | None) -> str:
+    if name is None:
+        return "匿名"
+    return name
+
+
+def first[T](items: list[T]) -> T:
+    return items[0]
+```
+
+</details>
+
+## 基础补强 S4：上下文管理器（`with` 背后的机制）
+
+配合 `python/scripts/exercises/11_context_managers.py` 看。你在 I1/I2 已经用过 `with httpx.Client(...) as client:`，这一节把它背后的协议拆开。
+
+### 1. `with` 到底做了什么
+
+```python
+with cm as value:
+    body
+```
+
+等价于：
+
+```python
+value = cm.__enter__()
+try:
+    body
+finally:
+    cm.__exit__(exc_type, exc_value, traceback)
+```
+
+- `__enter__`：进入代码块前调用，返回值给 `as` 接收。
+- `__exit__`：离开代码块时**一定**调用——正常退出、`return`、抛异常都会走。
+- `__exit__` 三个参数是异常信息（`exc_type, exc_value, traceback`）；没有异常时三个都是 `None`。
+- **`__exit__` 返回 `True`** → 异常被「吞掉」，不再往外抛；返回 `False`/`None` → 异常继续往外冒。
+- 所以 `with` = 自动化的 `try/finally` 资源收尾，比手写 `finally` 不容易忘。
+
+Go 对照：≈ `defer`，但 Go 的 `defer` 在**函数结束**时执行，`with` 在**代码块结束**时执行；异常 + `__exit__` 返回 True 抑制异常，≈ Go 里 `recover()` 的一种用法（但 Python 是正常控制流）。
+
+### 2. 手写一个类级上下文管理器
+
+```python
+class Trace:
+    def __init__(self, events: list[str], name: str):
+        self.events = events
+        self.name = name
+
+    def __enter__(self):
+        self.events.append(f"enter:{self.name}")
+        return self                      # 给 as 接收
+
+    def __exit__(self, exc_type, exc, tb):
+        self.events.append(f"exit:{self.name}")
+        return False                     # 不吞异常
+```
+
+`with Trace(events, "a") as t:` 时，`t` 就是 `__enter__` 返回的 `self`；退出时不管有没有异常都会记下 `exit:a`。
+
+### 3. `@contextmanager`：用生成器写上下文管理器
+
+```python
+from contextlib import contextmanager
+
+@contextmanager
+def span(events: list[str], name: str):
+    events.append(f"enter:{name}")
+    try:
+        yield name              # yield 的值交给 as 接收
+    finally:
+        events.append(f"exit:{name}")
+```
+
+- `yield` **之前的代码** = `__enter__`
+- `yield` **之后的代码**（放 `finally` 里）= `__exit__`，无论正常还是异常都执行
+- `yield` 的值就是 `as` 拿到的值
+- 想吞异常：`try: yield ... except SomeError: pass`，不重新抛就相当于 `__exit__` 返回 True
+- 只能 `yield` 一次（多 yield 会报错 `generator didn't stop`）
+
+Go 对照：这就是把「`defer` 式的收尾逻辑」写在同一个函数里，进了 `with` 就跑 `yield` 前面的、退出 `with` 就跑 `finally` 里的。
+
+### 4. `contextlib` 常用小工具
+
+```python
+from contextlib import suppress, nullcontext
+
+with suppress(FileNotFoundError):      # 指定异常被忽略
+    os.remove("不存在.txt")
+
+with nullcontext():                    # 什么都不做的上下文管理器（可选时占位）
+    ...
+```
+
+### 5. 组合与嵌套
+
+```python
+with Trace(events, "outer"), Trace(events, "inner") as inner:
+    ...
+# 退出顺序与进入相反：inner 先 exit，然后 outer
+```
+
+多个 `with` 用逗号连写，等价于嵌套的 `with`；退出顺序是从内到外（和 Go 多个 `defer` 后进先出一样）。
+
+### 本节练习
+
+做完 `python/scripts/exercises/11_context_managers.py` 里的 3 个 TODO：
+
+```bash
+cd python && uv run python scripts/exercises/11_context_managers.py
+```
+
+看到 `S4 练习通过 ✅` 就算过。
+
+### 你来讲
+
+`with` 块里发生异常时，`__exit__` 会收到什么参数？如果 `__exit__` 返回 `True` 会发生什么？`@contextmanager` 里的 `yield` 前后代码分别对应什么？
+
+### 练习答案（先做再看）
+
+<details>
+<summary>点开看参考实现</summary>
+
+```python
+class Trace:
+    def __init__(self, events: list[str], name: str):
+        self.events = events
+        self.name = name
+
+    def __enter__(self):
+        self.events.append(f"enter:{self.name}")
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.events.append(f"exit:{self.name}")
+        return False
+
+
+@contextmanager
+def span(events: list[str], name: str):
+    events.append(f"enter:{name}")
+    try:
+        yield name
+    finally:
+        events.append(f"exit:{name}")
+
+
+class IgnoreErrors:
+    def __init__(self, exc_type: type[Exception]):
+        self.exc_type = exc_type
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return exc_type is not None and issubclass(exc_type, self.exc_type)
+```
+
+</details>
+
+
+## I4 讲义：FastAPI 服务 + SSE 流式 + 取消传播
+
+I4 把 I3 的同步工具循环改造成「流式服务」：
+
+1. **`llm.chat_stream_async`**（`python/src/agentlab/llm.py`）
+   - 和同步 `chat_stream` 的差别：用 `httpx.AsyncClient` 和 `async with client.stream(...)`；函数用 `async def` + `yield`，调用方用 `async for` 消费。
+   - 流式工具调用不是一次给全的：`delta.tool_calls` 每个分片只带 `index` 和 `arguments` 的一段字符串，所以要按 `index` 维护 slot，把 `name` / `arguments` 累加，流结束再组装成完整 `tool_calls`。
+   - Go 对照：`async for` 消费异步生成器 ≈ `for v := range ch`；`async with` 退出时自动 `aclose()` ≈ `defer resp.Body.Close()`。
+2. **`agent.run_agent_stream`**（`python/src/agentlab/agent.py`）
+   - 把每轮模型调用产出的 `StreamDelta` 直接转成 `("delta", {...})` 事件；收到工具调用就执行并产出 `("tool_call", {...})`；没有工具调用则产出 `("done", {...})` 结束。
+   - 业务层不认识 SSE 字符串格式，只产出 `(事件名, dict)`，由 `server.py` 统一编码成 SSE。
+3. **`agentlab/server.py`**
+   - FastAPI 路由 `POST /v1/chat` 返回 `StreamingResponse`，异步生成器每 `yield` 一段 `event: ...\ndata: ...\n\n`，uvicorn 就flush 给客户端。
+   - 客户端断开时 Starlette 取消生成器任务，生成器里抛出 `asyncio.CancelledError`（继承自 `BaseException`，不是 `Exception`，所以 `except Exception` 抓不到）；`except asyncio.CancelledError` 里记日志后必须 `raise`，同时 `async with` 会关闭上游 httpx 流，模型请求随之停止。
+   - Go 对照：Go 里断开靠 `r.Context().Done()`/`ctx.Err()`；Python 里靠异常 `CancelledError`。一个用「检查状态」，一个用「抛出异常」，效果都是协作式取消。
+
+### 你来讲
+
+1. 为什么流式工具调用要按 `index` 累积，不能每个 `delta` 直接 `json.loads(arguments)`？
+2. 客户端断开后，Python 服务是怎么「停止生成」的？是哪一行代码让上游模型请求也被关掉？
+3. Go 网关里 `r.Context()` 和 `context.WithTimeout` 是什么关系？为什么客户端断开时上游请求会自动取消？

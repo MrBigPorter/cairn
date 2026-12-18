@@ -7,6 +7,7 @@ I2 会把它改造成流式，I3 会在它上面长出工具循环。
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
 import httpx
@@ -26,6 +27,22 @@ class ChatResult:
     total_tokens: int = 0
     tool_calls: list[dict] = field(default_factory=list)
     message: dict = field(default_factory=dict)
+
+
+@dataclass
+class StreamDelta:
+    """流式过程中的一个文本增量。"""
+
+    text: str
+
+
+@dataclass
+class StreamDone:
+    """流结束：带可回填历史的 assistant 消息与组装好的 tool_calls。"""
+
+    message: dict
+    text: str
+    tool_calls: list[dict] = field(default_factory=list)
 
 
 def chat(
@@ -148,3 +165,99 @@ def chat_stream(
         raise LLMError(f"请求超时（{settings.timeout}s）：{url}") from exc
     except httpx.HTTPError as exc:
         raise LLMError(f"网络请求失败：{exc}") from exc
+
+
+def _status_error(status: int, body: str = "") -> LLMError:
+    if status == 401:
+        return LLMError("鉴权失败（401）：检查 DEEPSEEK_API_KEY 是否正确、是否过期。")
+    if status == 429:
+        return LLMError("被限流（429）：稍后重试，或检查账户额度。")
+    if status >= 500:
+        return LLMError(f"模型服务端错误（{status}）：{body}")
+    return LLMError(f"模型返回 HTTP {status}：{body}")
+
+
+async def chat_stream_async(
+    messages: list[dict],
+    settings: Settings | None = None,
+    *,
+    tools: list[dict] | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> AsyncIterator[StreamDelta | StreamDone]:
+    """异步流式调用：文本增量即时产出，结束时产出组装好的完整消息。
+
+    工具调用的 delta 片段按 index 累加 id / name / arguments，结束时合并成完整 tool_calls。
+    """
+    settings = settings or Settings.from_env()
+    url = f"{settings.base_url.rstrip('/')}/chat/completions"
+    payload = {
+        "model": settings.model,
+        "messages": messages,
+        "stream": True,
+    }
+    if tools:
+        payload["tools"] = tools
+    headers = {
+        "Authorization": f"Bearer {settings.api_key}",
+        "Content-Type": "application/json",
+    }
+
+    parts: list[str] = []
+    tool_call_slots: dict[int, dict] = {}
+
+    try:
+        async with httpx.AsyncClient(timeout=settings.timeout, transport=transport) as client:
+            async with client.stream("POST", url, json=payload, headers=headers) as response:
+                if response.status_code >= 400:
+                    await response.aread()
+                    raise _status_error(response.status_code, response.text[:300])
+
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[len("data:") :].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except ValueError as exc:
+                        raise LLMError(f"流式响应不是合法 JSON：{data[:100]}") from exc
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = choices[0].get("delta") or {}
+
+                    content = delta.get("content")
+                    if isinstance(content, str) and content:
+                        parts.append(content)
+                        yield StreamDelta(text=content)
+
+                    for fragment in delta.get("tool_calls") or []:
+                        index = int(fragment.get("index", 0))
+                        slot = tool_call_slots.setdefault(
+                            index,
+                            {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+                        )
+                        if fragment.get("id"):
+                            slot["id"] = fragment["id"]
+                        if fragment.get("type"):
+                            slot["type"] = fragment["type"]
+                        function = fragment.get("function") or {}
+                        if function.get("name"):
+                            slot["function"]["name"] += function["name"]
+                        if function.get("arguments"):
+                            slot["function"]["arguments"] += function["arguments"]
+    except httpx.TimeoutException as exc:
+        raise LLMError(f"请求超时（{settings.timeout}s）：{url}") from exc
+    except httpx.HTTPError as exc:
+        raise LLMError(f"网络请求失败：{exc}") from exc
+
+    text = "".join(parts)
+    tool_calls = [tool_call_slots[i] for i in sorted(tool_call_slots)]
+    if not text and not tool_calls:
+        raise LLMError("流式响应里既没有文本也没有工具调用")
+
+    message: dict = {"role": "assistant", "content": text if text else None}
+    if tool_calls:
+        message["tool_calls"] = tool_calls
+    yield StreamDone(message=message, text=text, tool_calls=tool_calls)

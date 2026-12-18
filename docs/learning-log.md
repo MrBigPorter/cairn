@@ -31,3 +31,9 @@
 - 新 Python 点：`**kwargs` 把多出来的具名参数收成 dict、`fn(**args)` 拆包调用、JSON Schema 描述工具参数、`json.loads` / `json.dumps(..., ensure_ascii=False)` 往返、`ast.parse(..., mode="eval")` + 白名单递归求值（安全替代 `eval`）、`Path.resolve()` + `is_relative_to` 防路径越界、装饰器 `@xxx` 会用层（`@classmethod`/`@dataclass` 都是）、工具边界 `except Exception` 变错误字符串、`range(1, max_rounds + 1)` 兜底上限。
 - 踩坑 / 失败模式：模型只回 `tool_calls` 时 `content` 是 `None`，旧 `chat()` 直接抛 LLMError——必须允许「无文本、有工具调用」；`arguments` 是 JSON 字符串不是 dict，`**args` 前要先 `json.loads`；工具异常若任意外抛会打断整个循环、模型看不到错误，必须在工具边界 catch 成 `"错误：..."` 回填；`read_file` 直接拼路径会被 `../` 或绝对路径逃逸，`resolve()` 后必须校验 `is_relative_to`；`eval` 能执行任意代码，改用 `ast` 白名单。
 - Go 对照：`**kwargs` ≈ 参数结构体 / option funcs、`execute_tool` 的 catch-all ≈ handler 里把 `err` 转成 JSON 错误字段而不是 panic、工具注册表 `dict[str, Callable]` ≈ `map[string]func`、`is_relative_to` 校验 ≈ `filepath.Rel` 检查 `..`、装饰器 ≈ 中间件包装 / 代码生成（Go 无语法对应）。
+
+## I4 打成服务 + Go 外壳（2026-12-16）
+
+- 新 Python 点：FastAPI 路由与 pydantic 请求校验（`RequestValidationError` 转 400）、`StreamingResponse` + 异步生成器推送 SSE、`httpx.AsyncClient` 异步流式、跨 chunk 按 `index` 拼接 `delta.tool_calls`、`asyncio.CancelledError` 触发 `async with` 关闭上游连接。
+- 踩坑 / 失败模式：mock 的 `[DONE]` 被 `json.dumps` 写成 `data: "[DONE]"`，客户端把它解析成 str 后调用 `.get()` 报 `'str' object has no attribute 'get'`——SSE 终止标记必须是裸 `[DONE]`；FastAPI 校验失败默认 422，要按契约返回 400 需注册 `RequestValidationError` 处理器；流式工具调用参数是分片字符串，必须按 `index` 拼接而不是把每个 delta 当完整调用。
+- Go 对照：`context.WithTimeout(r.Context(), timeout)` 把客户端断开与超时统一成 ctx 取消，和 Python 的 `CancelledError` 双向传播是一回事；`bufio.Reader.ReadBytes('\n')` + `http.Flusher` 逐行透传 SSE ≈ Python `StreamingResponse` 逐次 yield；Go 不设 `http.Client.Timeout` 而用请求 ctx，否则会把长流拦腰截断。

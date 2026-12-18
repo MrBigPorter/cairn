@@ -37,10 +37,23 @@ make i1 Q="你好"      # 终端 B
 
 预期输出：`[mock] 收到 1 条消息，最后一条是：你好`
 
+### I4 本地服务（mock 模式）
+
+```bash
+make mock       # 终端 A：OpenAI 兼容 mock（127.0.0.1:8787）
+make serve-py   # 终端 B：Python FastAPI 服务（127.0.0.1:8000）
+make serve-go   # 终端 C：Go SSE 网关（127.0.0.1:8080，对外唯一入口）
+make i4 Q="计算 2+3*4"
+```
+
+或直接 `curl -N -H 'X-Request-Id: demo-1' -d '{"question":"计算 2+3*4"}' http://127.0.0.1:8080/v1/chat`。
+契约见 `docs/contracts.md`；Go 超时用 `GATEWAY_TIMEOUT=2s make serve-go` 调整。
+
 ### 测试
 
 ```bash
-make test
+make test       # Python pytest + Go 测试
+make lint       # ruff + go vet
 ```
 
 ## 目录
@@ -49,11 +62,11 @@ make test
 docs/curriculum.md    # 7 个迭代的详细课表
 docs/contracts.md     # 第 4 轮起：Python↔Go 契约
 docs/learning-log.md  # 每轮固定记录：新 Python 点 / 踩坑 / Go 对照
-python/src/agentlab/  # config + llm（I1），后续长 loop、tools、rag
+python/src/agentlab/  # config + llm（I1）、tools/agent（I3）、server（I4）
 python/scripts/       # 每轮一个可运行入口
 python/tests/         # pytest，验收脚本化
 mock/server.py        # OpenAI 兼容 mock
-go/gateway/           # 第 4 轮：SSE 网关
+go/gateway/           # I4：SSE 网关（go.mod 在仓库根）
 go/toolsvc/           # 第 5 轮：工具服务
 ```
 
@@ -66,7 +79,7 @@ go/toolsvc/           # 第 5 轮：工具服务
 | I1 | 单轮对话 CLI | 纯 Python | ✅ |
 | I2 | 多轮 + 流式 REPL | 纯 Python | ✅ |
 | I3 | 手写工具循环（3 个工具） | 纯 Python | ✅ |
-| I4 | Agent 服务 + Go SSE 网关 | Python + Go | ⬜ |
+| I4 | Agent 服务 + Go SSE 网关 | Python + Go | ✅ |
 | I5 | 工具并发 + Go 工具服务 | Python + Go | ⬜ |
 | I6 | 记忆 + 最小 RAG（带引用） | Python + Go | ⬜ |
 | I7 | 长任务 + trace + compose 上线 | Python + Go | ⬜ |

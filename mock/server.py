@@ -133,17 +133,25 @@ class Handler(BaseHTTPRequestHandler):
 
         messages = body.get("messages") or []
         model = body.get("model", "mock")
-        if body.get("tools") and not body.get("stream"):
+        first = _first_user(messages)
+        if body.get("tools"):
             payload = _tool_scene(messages, model)
             if payload is not None:
-                self._send_json(200, payload)
+                if body.get("stream"):
+                    self._send_stream_payload(payload)
+                else:
+                    self._send_json(200, payload)
                 return
 
         last = messages[-1].get("content", "") if messages else ""
         text = f"[mock] 收到 {len(messages)} 条消息，最后一条是：{last}"
 
         if body.get("stream"):
-            self._send_stream(text)
+            if "慢" in first:
+                slow_text = "[mock] 慢速输出：" + "滴" * 120
+                self._send_stream(slow_text, delay=0.15)
+            else:
+                self._send_stream(text)
             return
 
         self._send_json(
@@ -175,19 +183,75 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _send_stream(self, text: str) -> None:
+    def _start_sse(self) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
+
+    def _write_data(self, data: object) -> bool:
+        """写一条 SSE data；客户端断开时返回 False（停止生成）。"""
+        payload = data if data == "[DONE]" else json.dumps(data, ensure_ascii=False)
+        try:
+            self.wfile.write(f"data: {payload}\n\n".encode())
+            self.wfile.flush()
+            return True
+        except (BrokenPipeError, ConnectionResetError):
+            print("[mock] client disconnected, stop streaming")
+            return False
+
+    def _send_stream(self, text: str, delay: float = 0.02) -> None:
+        self._start_sse()
         for i in range(0, len(text), 4):
             piece = text[i:i + 4]
             event = {"choices": [{"delta": {"content": piece}}]}
-            self.wfile.write(f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode())
-            self.wfile.flush()
+            if not self._write_data(event):
+                return
+            time.sleep(delay)
+        self._write_data("[DONE]")
+
+    def _send_stream_payload(self, payload: dict) -> None:
+        """把非流式响应转成流式 SSE：tool_calls 分片或文本分片。"""
+        message = payload["choices"][0]["message"]
+        tool_calls = message.get("tool_calls") or []
+        if not tool_calls:
+            self._send_stream(message.get("content") or "")
+            return
+
+        self._start_sse()
+        call = tool_calls[0]
+        function = call.get("function") or {}
+        name = function.get("name", "")
+        arguments = function.get("arguments", "{}")
+        half = len(arguments) // 2
+        fragments = [
+            {
+                "choices": [
+                    {
+                        "delta": {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "index": 0,
+                                    "id": call.get("id", ""),
+                                    "type": "function",
+                                    "function": {"name": name, "arguments": ""},
+                                }
+                            ],
+                        }
+                    }
+                ]
+            },
+            {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": arguments[:half]}}]}}]},
+            {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": arguments[half:]}}]}}]},
+            {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]},
+        ]
+        for fragment in fragments:
+            if not self._write_data(fragment):
+                return
             time.sleep(0.02)
-        self.wfile.write(b"data: [DONE]\n\n")
-        self.wfile.flush()
+        self._write_data("[DONE]")
 
     def log_message(self, fmt: str, *args) -> None:
         print(f"[mock] {self.address_string()} {fmt % args}")
