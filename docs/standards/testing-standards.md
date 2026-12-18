@@ -1,6 +1,6 @@
 # 测试规范
 
-本文件规定 cairn 的测试分层、写法、数据与门禁，是 `docs/testing.md`（I5 落地）的先行约束。关联：[test-matrix.md](test-matrix.md)、[development-loop.md](development-loop.md)、[architecture.md](../architecture.md) §7/§9。
+本文件规定 cairn 的测试分层、写法、数据与门禁，是 `docs/testing.md`（I5 落地）的先行约束。关联：[test-matrix.md](test-matrix.md)、[development-loop.md](development-loop.md)、[adversarial-checklist.md](adversarial-checklist.md)、[architecture.md](../architecture.md) §7/§9。
 
 ## 1. 测试分层与归属
 
@@ -66,7 +66,7 @@
 
 ## 7. 覆盖率与门禁
 
-- 每个包/模块必须有测试文件；不能有 0.0% 覆盖率；service 覆盖率下限 70%（I5 起按 `make check-tests` 检查）。
+- 每个包/模块必须有测试文件；不能有 0.0% 覆盖率；service 层（Python `services/` 与 Go `internal/*/service/`）覆盖率下限 70%（I5 起按 `make check-tests` 检查）。
 - 覆盖率只是「有没有测到」的下限，不是质量结论；测试判别力看失败路径、故障注入、受控交错、review 三问与按需 mutation 抽检。
 - 功能算完成必须同时满足：
   1. 测试文件存在（Go `*_test.go`、Python `tests/` 对应文件）；

@@ -8,6 +8,15 @@
 - 项目文档（`README.md`、`docs/`、OpenSpec 产物）使用简体中文；OpenSpec 结构标题与 SHALL/MUST 关键字保留英文。
 - 详见 `docs/standards/language-conventions.md`。
 
+## Python 工程约定
+
+- 分层：`api → services → domain ← infrastructure`；domain 不 import FastAPI/httpx/pydantic 请求模型，不做 IO 或读环境变量；`create_app()` 显式构造注入，禁止 import 时读配置/连服务。
+- 异步 I/O 全部带超时并受剩余 `deadline` 约束；`asyncio.CancelledError` 原样重抛；禁止事件循环里阻塞调用；后台任务必须被追踪并在关闭时取消等待。
+- 错误用 `domain/errors.py` 的 `AppError` 层级在 adapter 翻译，`api/exception_handlers.py` 统一映射；禁止裸 `except` 吞错。
+- 配置在 composition root 一次性加载为强类型对象并 fail-fast 校验；`APP_ENV=prod` 闸门在配置测试中覆盖。
+- 使用 `ruff` 统一格式与 lint；公共接口写类型注解与英文 docstring。
+- 详见 `docs/standards/python-engineering.md`。
+
 ## 规格先行
 
 - 任何新功能/变更先在 `openspec/changes/<change>/` 更新 `proposal.md`、`specs/`、`design.md`、`tasks.md`，再写实现。
@@ -17,7 +26,7 @@
   - 覆盖：验证列写具体测试名、命令或 tasks 编号，不能只写「已测试」；已开工变更（至少一个 `- [x]`）里的 `TestXxx` 必须真实存在。
   - 不适用：验证列写具体原因，不能留空或写「无」「N/A」「待补」。
 - 动手前回答三问：并发 100 个会怎样？数据 10 万条会怎样？进程被 kill 会怎样？跨层副作用再答时序三问（谁先于谁、一个成功一个失败、中间被 kill 留下什么状态）。结论写入 `tasks.md`。
-- 详见 `docs/standards/test-matrix.md`。
+- 详见 `docs/standards/test-matrix.md` 与 `docs/standards/adversarial-checklist.md`（并发、数据量、生命周期、权限、坏输入、故障、敏感信息、跨层时序反查清单）。
 
 ## 完成定义（Definition of Done）
 

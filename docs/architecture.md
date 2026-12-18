@@ -255,12 +255,14 @@ docs/
   standards/testing-standards.md   # 测试规范（分层、写法、故障注入、并发/race/goleak、报告核对）
   standards/development-loop.md    # AI 编码闭环（六环节、风险分档、独立评审、证据表、回灌）
   standards/go-engineering.md      # Go 工程规范（启动/生命周期、中间件、响应、配置、SQL、日志、lint）
+  standards/python-engineering.md  # Python 工程规范（分层、异步/取消/并发、错误、配置、类型、ruff）
+  standards/adversarial-checklist.md  # 对抗性反查清单（并发/数据量/生命周期/权限/坏输入/故障/敏感信息/跨层时序）
   templates/test-report.md
   test-reports/README.md + YYYY-MM-DD-<change-id>.md
   roadmap.md         # 路线图（I1–I4 旧实现与历史文档见 git tag i4-gateway）
 ```
 
-- 单一来源：接口→`contracts.md`；环境变量→`environment.md`；表/migration→`database.md`；操作/故障→`operations.md`/`runbooks/`；测试→`testing.md`；架构/分层/命名→`architecture.md`（本文件）+`standards/naming-conventions.md`；语言/测试矩阵/测试写法/AI 编码闭环/Go 工程约定→`standards/` 下对应文件；AI 操作规则→根目录 `CLAUDE.md`。冲突时以权威文档为准并在同一变更修正。
+- 单一来源：接口→`contracts.md`；环境变量→`environment.md`；表/migration→`database.md`；操作/故障→`operations.md`/`runbooks/`；测试→`testing.md`；架构/分层/命名→`architecture.md`（本文件）+`standards/naming-conventions.md`；语言/测试矩阵/测试写法/对抗性反查清单/AI 编码闭环/Go 工程约定/Python 工程约定→`standards/` 下对应文件；AI 操作规则→根目录 `CLAUDE.md`。冲突时以权威文档为准并在同一变更修正。
 - 阶段落点：I5 建立门户/architecture/development/environment/database 基础/operations 基础/security/testing/报告模板与索引/ADR 0001·0003/4 个基础 runbook/`make docs-check`；I6 扩展 database/operations/environment/security/testing/runbook；I7 扩展 pgvector 相关 + architecture 时序 + ADR 0002；I8 全栈部署/发布回滚/闸门/演练矩阵/事故流程/文档收尾。
 - 文档即代码：与代码同一 change 更新；命令可跑；不写密钥/真实 PII/公司数据；示例用合成数据；OpenSpec 每个 change 的 `design.md`/`tasks.md` 必须列同步更新的文档。
 

@@ -50,7 +50,9 @@ make verify                                  # 提交前自检：测试矩阵 + 
 | [docs/standards/testing-standards.md](docs/standards/testing-standards.md) | **测试规范**：测试分层、表驱动、helper、故障注入、并发/race/goleak、覆盖率与报告核对 |
 | [docs/standards/development-loop.md](docs/standards/development-loop.md) | **AI 编码闭环**：六环节、四条不可委托规则、风险分档、独立评审协议、证据表、逃逸 bug 回灌 |
 | [docs/standards/go-engineering.md](docs/standards/go-engineering.md) | **Go 工程规范**：启动/生命周期、中间件、统一响应、配置校验、SQL 收口、日志、lint |
-| [CLAUDE.md](CLAUDE.md) | **项目操作规则**：语言、规格先行、完成定义、测试规则、Go 约定、门禁与提交（Claude Code 每次会话必须遵守） |
+| [docs/standards/python-engineering.md](docs/standards/python-engineering.md) | **Python 工程规范**：分层与依赖、异步/取消/并发、错误映射、配置校验、类型与 ruff |
+| [docs/standards/adversarial-checklist.md](docs/standards/adversarial-checklist.md) | **对抗性反查清单**：并发、数据量、生命周期、权限、坏输入、故障、敏感信息、跨层时序 |
+| [CLAUDE.md](CLAUDE.md) | **项目操作规则**：语言、规格先行、完成定义、测试规则、Python/Go 约定、门禁与提交（Claude Code 每次会话必须遵守） |
 | `docs/README.md` 等 | 目标文档体系：architecture/development/environment/database/operations/security/testing、ADR、runbooks、test-reports（I5 起随 change 落地） |
 | [openspec/config.yaml](openspec/config.yaml) | OpenSpec 项目约束（上下文与 writing rules） |
 
