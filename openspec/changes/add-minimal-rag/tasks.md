@@ -43,6 +43,35 @@
 - [ ] 5.7 产出 `docs/test-reports/YYYY-MM-DD-add-minimal-rag.md`（11 章、Requirement 追踪矩阵、四类场景与演练、缺陷/结论，无 blocker/critical）并链接到 README/testing/报告索引/本 change
 - [ ] 5.8 运行 `make check`（含 `make test-rag`、`go test -race`、e2e、eval、docs-check）与 `openspec validate add-minimal-rag --strict` 全部通过；评审后归档
 
+## 6. 集成验收与对抗性反查
+
+### 测试矩阵
+
+> 每行对应 `specs/*/spec.md` 的 `#### Scenario:` 或具体测试；第三列写测试名、命令或 tasks 编号。
+> 不适用必须写具体原因，不能写「无 / N/A / 待补」。
+
+| 维度 | 状态 | 验证方式 / 不适用原因 |
+|---|---|---|
+| 正例 | 覆盖 | 文档上传/更新/删除/检索命中带引用、`use_rag` 与 `search_knowledge` 对话集成；tasks 2.4、3.4、3.5、4.3、5.1 |
+| 反例 | 覆盖 | 400/401/403/404/409/413、维度不匹配、空索引拒答、伪造引用、超阈值拒答；tasks 2.4、2.5、3.2、3.4、4.1 |
+| 并发 | 覆盖 | 并发检索/更新/删除、同文档并发 upsert、`go test -race ./...`；tasks 2.3、5.1 |
+| 异常故障 | 覆盖 | pgvector/embedding 停机、超时/5xx/取消、基础设施失败 fail-closed、事务回滚；tasks 2.3、3.2、3.3、4.3、5.6 |
+| 生命周期 | 覆盖 | migration up/down/重复执行、pgvector 备份恢复、索引重建与维度变更流程；tasks 2.1、5.5、5.6 |
+| 数据量 | 覆盖 | 大文档切分/chunk 上限、context 预算、KNN 索引与过滤、`EXPLAIN` 验证；tasks 2.1、2.3、3.1、3.4 |
+| 安全 | 覆盖 | 跨 tenant/越权、内部令牌、文档注入与伪造引用、日志/响应无 DSN/向量/原文；tasks 2.5、2.6、3.4、4.1、4.3 |
+
+### 动手前三问
+
+- 并发 100 个会怎样：同文档并发 upsert 与版本冲突、并发检索、race；tasks 2.3、3.5、5.1。
+- 数据 10 万条会怎样：chunk 上限、context 预算裁剪、KNN 过滤走索引；tasks 2.3、3.1、3.4。
+- 进程被 kill 会怎样：migration 事务回滚、重建保留旧索引、备份恢复演练；tasks 2.1、5.5、5.6。
+
+### 跨层时序三问
+
+- 谁必须先于谁：embedding 完成后同事务写文档与 chunk；reindex 成功后再切换 meta 版本；见 tasks 2.3、2.4、5.5。
+- 一个成功一个失败怎样：embedding/ragservice 失败不写入半份文档；对话侧 RAG 失败 fail-closed 不编造引用；见 tasks 2.3、3.5、4.3。
+- 中间被 kill 留下什么状态：upsert 事务回滚、旧索引仍可检索、stale 统计可见；见 tasks 2.3、2.4、5.5。
+
 ## Workflow follow-up
 
 - 验证通过后 `openspec archive add-minimal-rag`；按 README 每阶段固定流程 commit/tag（需用户明确同意后执行）。

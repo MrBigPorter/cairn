@@ -44,11 +44,40 @@
 
 - [ ] 6.1 编写 Python 分层测试：domain 纯单测、service fake 端口、contract fixtures、handler/SSE；Go 单元/httptest/临时 SQLite 集成/契约测试；`go test -race ./...` 覆盖并发路径
 - [ ] 6.2 编写 mock e2e 脚本：起 mock/agent/toolservice/gateway，验证并发工具调用、部分失败、限流、取消、`/ready` 503/200、prod mock 拒绝、日志 req_id 贯通；接入 `make e2e`
-- [ ] 6.3 实现 `make docs-check`（相对链接、必需章节、fixture JSON、报告章节/Requirement 覆盖、脱敏模式）并接入 `make check`
+- [ ] 6.3 实现 `make docs-check`（相对链接、必需章节、fixture JSON、报告章节/Requirement 覆盖、脱敏模式）与质量门禁脚本（`check-test-matrix.sh`、`check-package-tests.sh`、`check-test-report.sh`、`test-report-stats.sh`）并接入 `make check`/`make verify`
 - [ ] 6.4 完成 I5 文档落点：`docs/README.md`、更新 `architecture.md`（拓扑/时序/状态）、`development.md`、`environment.md`、`database.md`、`operations.md`、`security.md`、`testing.md`、`adr/README.md`+0001+0003、4 个 runbook、`docs/templates/test-report.md`、`docs/test-reports/README.md`；更新 `contracts.md`/`architecture.md`/`roadmap.md`/`README.md`，验证文档命令可执行、无敏感信息
 - [ ] 6.5 执行数据演练：migration 空库/重复/失败恢复、SQLite 备份恢复、seed/reset prod 拒绝、优雅退出/重启；按 runbook 记录前后状态与证据
 - [ ] 6.6 产出 `docs/test-reports/YYYY-MM-DD-add-tool-core.md`（11 章、追踪矩阵覆盖全部 Requirement、逐命令结果、缺陷/结论/签署），链接进 README/testing/报告索引；确认无 blocker/critical
 - [ ] 6.7 运行 `make check`（lint、架构检查、test、`go test -race ./...`、e2e、docs-check）与 `openspec validate add-tool-core --strict` 全部通过
+
+## 7. 集成验收与对抗性反查
+
+### 测试矩阵
+
+> 每行对应 `specs/*/spec.md` 的 `#### Scenario:` 或具体测试；第三列写测试名、命令或 tasks 编号。
+> 不适用必须写具体原因，不能写「无 / N/A / 待补」。
+
+| 维度 | 状态 | 验证方式 / 不适用原因 |
+|---|---|---|
+| 正例 | 覆盖 | I4 契约回归基线 + 正常工具调用/health/ready；tasks 1.1、4.5、5.1、6.1 |
+| 反例 | 覆盖 | 非法参数/401/403/404/409/413/422/429/502/503/504 表驱动 httptest；tasks 3.2、3.5、4.1、5.1 |
+| 并发 | 覆盖 | 并发工具调用耗时≈最慢、同一幂等键并发只执行一次、`go test -race ./...`；tasks 3.4、4.2、6.1 |
+| 异常故障 | 覆盖 | 上游超时/5xx/断流、部分失败隔离、有限重试、连接池关闭；tasks 4.1、4.3、5.1、6.2 |
+| 生命周期 | 覆盖 | SIGTERM 在途请求完成、启动迁移、优雅退出/重启、goroutine 无泄漏；tasks 3.6、5.2、6.5 |
+| 数据量 | 覆盖 | 合成文档 seed、超大输入/结果截断、响应体与 SQLite 索引检查；tasks 3.2、3.3、4.2、6.5 |
+| 安全 | 覆盖 | 路径穿越/符号链接/SSRF、越权、注入、prod 禁 mock、日志脱敏扫描；tasks 3.3、3.5、4.4、6.2、6.3 |
+
+### 动手前三问
+
+- 并发 100 个会怎样：并发工具调用/重复幂等键/限流过载，由 tasks 3.4、4.2 覆盖。
+- 数据 10 万条会怎样：文档与工具结果大小限制、截断与索引，由 tasks 3.2、3.3、4.2 覆盖。
+- 进程被 kill 会怎样：在途请求与连接池关闭、SQLite 事务与重启，由 tasks 3.6、5.2、6.5 覆盖。
+
+### 跨层时序三问
+
+- 谁必须先于谁：工具执行前完成参数校验与幂等写入；流开始后不重试；见 tasks 3.4、4.3、5.1。
+- 一个成功一个失败怎样：幂等键/审计写入失败不得执行工具；上游失败按错误契约降级；见 tasks 3.4、4.1、5.1。
+- 中间被 kill 留下什么状态：SQLite 事务回滚/幂等键保留、重启后 DB 可恢复；见 tasks 3.1、6.5。
 
 ## Workflow follow-up
 

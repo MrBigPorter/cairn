@@ -23,6 +23,7 @@
 ```bash
 make sync                                    # 安装 Python 依赖
 openspec validate add-tool-core --strict     # 校验当前阶段规格
+make verify                                  # 提交前自检：测试矩阵 + 包级测试门禁（脚本随 I5 落地）
 ```
 
 代码实现入口：
@@ -45,6 +46,11 @@ openspec validate add-tool-core --strict     # 校验当前阶段规格
 | [docs/current-task.md](docs/current-task.md) | **当前任务**：现在做到哪、下一步做什么、最近完成（详细清单在 OpenSpec `tasks.md`） |
 | [docs/standards/naming-conventions.md](docs/standards/naming-conventions.md) | **命名规范**：服务/目录/文件/层后缀/迁移/环境变量/契约/文档的强制标准 |
 | [docs/standards/language-conventions.md](docs/standards/language-conventions.md) | **语言规范**：代码注释、标注与 commit message 全部英文；文档与规格保持 zh-CN |
+| [docs/standards/test-matrix.md](docs/standards/test-matrix.md) | **测试矩阵规范**：每个 change 的 tasks.md 内联七维测试矩阵、动手前三问、跨层时序三问、门禁 |
+| [docs/standards/testing-standards.md](docs/standards/testing-standards.md) | **测试规范**：测试分层、表驱动、helper、故障注入、并发/race/goleak、覆盖率与报告核对 |
+| [docs/standards/development-loop.md](docs/standards/development-loop.md) | **AI 编码闭环**：六环节、四条不可委托规则、风险分档、独立评审协议、证据表、逃逸 bug 回灌 |
+| [docs/standards/go-engineering.md](docs/standards/go-engineering.md) | **Go 工程规范**：启动/生命周期、中间件、统一响应、配置校验、SQL 收口、日志、lint |
+| [CLAUDE.md](CLAUDE.md) | **项目操作规则**：语言、规格先行、完成定义、测试规则、Go 约定、门禁与提交（Claude Code 每次会话必须遵守） |
 | `docs/README.md` 等 | 目标文档体系：architecture/development/environment/database/operations/security/testing、ADR、runbooks、test-reports（I5 起随 change 落地） |
 | [openspec/config.yaml](openspec/config.yaml) | OpenSpec 项目约束（上下文与 writing rules） |
 
@@ -96,6 +102,8 @@ scripts/ops/             # 运维、备份恢复与演练脚本（I8）
 
 1. 回顾上一阶段验收
 2. 用一句话写下本阶段目标
-3. 编码（按 OpenSpec change 的 `design.md` 分层与 `tasks.md` 执行）
-4. 跑验收命令（`make check`、对应演练；I5 起产出测试报告）
-5. 一次 commit + tag（`i5-tool-core`、`i6-core-loop`、`i7-rag`、`i8-deploy`）
+3. 在 `tasks.md` 的「集成验收与对抗性反查」下补齐七维测试矩阵，回答动手前三问与跨层时序三问
+4. 编码（按 OpenSpec change 的 `design.md` 分层与 `tasks.md` 执行；测试与实现同步写）
+5. 跑验收命令（`make verify`、`make check`、对应演练；I5 起产出测试报告）
+6. 独立评审（fresh context）并记录证据表；逃逸 bug 回灌为永久检查
+7. 一次 commit + tag（`i5-tool-core`、`i6-core-loop`、`i7-rag`、`i8-deploy`）

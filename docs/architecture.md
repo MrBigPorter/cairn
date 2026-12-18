@@ -250,12 +250,17 @@ docs/
                      # sqlite-backup-restore、pgvector-backup-restore、rag-index-rebuild、
                      # task-recovery-idempotent-replay、graceful-shutdown-and-crash-recovery、prod-safety-gate
   standards/naming-conventions.md  # 命名规范（目录/文件/服务/环境变量/迁移/文档）
+  standards/language-conventions.md  # 语言规范（代码注释/标注/commit 英文；文档 zh-CN）
+  standards/test-matrix.md         # 测试矩阵规范（七维矩阵、动手前三问、跨层时序三问、门禁）
+  standards/testing-standards.md   # 测试规范（分层、写法、故障注入、并发/race/goleak、报告核对）
+  standards/development-loop.md    # AI 编码闭环（六环节、风险分档、独立评审、证据表、回灌）
+  standards/go-engineering.md      # Go 工程规范（启动/生命周期、中间件、响应、配置、SQL、日志、lint）
   templates/test-report.md
   test-reports/README.md + YYYY-MM-DD-<change-id>.md
   roadmap.md         # 路线图（I1–I4 旧实现与历史文档见 git tag i4-gateway）
 ```
 
-- 单一来源：接口→`contracts.md`；环境变量→`environment.md`；表/migration→`database.md`；操作/故障→`operations.md`/`runbooks/`；测试→`testing.md`；架构/分层/命名→`architecture.md`（本文件）+`standards/naming-conventions.md`。冲突时以权威文档为准并在同一变更修正。
+- 单一来源：接口→`contracts.md`；环境变量→`environment.md`；表/migration→`database.md`；操作/故障→`operations.md`/`runbooks/`；测试→`testing.md`；架构/分层/命名→`architecture.md`（本文件）+`standards/naming-conventions.md`；语言/测试矩阵/测试写法/AI 编码闭环/Go 工程约定→`standards/` 下对应文件；AI 操作规则→根目录 `CLAUDE.md`。冲突时以权威文档为准并在同一变更修正。
 - 阶段落点：I5 建立门户/architecture/development/environment/database 基础/operations 基础/security/testing/报告模板与索引/ADR 0001·0003/4 个基础 runbook/`make docs-check`；I6 扩展 database/operations/environment/security/testing/runbook；I7 扩展 pgvector 相关 + architecture 时序 + ADR 0002；I8 全栈部署/发布回滚/闸门/演练矩阵/事故流程/文档收尾。
 - 文档即代码：与代码同一 change 更新；命令可跑；不写密钥/真实 PII/公司数据；示例用合成数据；OpenSpec 每个 change 的 `design.md`/`tasks.md` 必须列同步更新的文档。
 
@@ -268,10 +273,12 @@ docs/
 5. 测试数据只用合成 fixtures，固定、可重复、自清理；真实模型 smoke `RUN_REAL_LLM=1` 默认跳过并说明。
 6. 缺陷等级 blocker/critical/major/minor；blocker/critical 未关闭不得完成阶段，major 需修复计划或用户确认接受。
 7. 报告与代码同一变更提交，归档后不覆盖修改，更正追加勘误/新报告；`make docs-check` 校验报告章节、Requirement 覆盖、链接和脱敏模式。
+8. 变更测试矩阵：每个 change 的 `tasks.md` 必须在「集成验收与对抗性反查」下内联 `### 测试矩阵`，逐行覆盖正例、反例、并发、异常故障、生命周期、数据量、安全七维；状态只能是「覆盖」或「不适用」，覆盖须写测试名/命令/tasks 编号。动手前回答三问（并发 100、数据 10 万、进程被 kill）与跨层时序三问。规则见 `docs/standards/test-matrix.md`；门禁 `make check-matrix`/`check-tests`/`check-report`/`verify` 随 I5 落地。
+9. 完成定义与评审：完成 = 代码 + 测试 + 矩阵 + 报告/证据；独立评审使用 fresh context，finding 格式 `文件:行号 | 级别 | 触发条件 | 错误结果`；逃逸 bug 回灌为永久检查。规则见 `docs/standards/development-loop.md` 与 `docs/standards/testing-standards.md`。
 
 ## 9. 测试策略与数据演练矩阵
 
-测试策略摘要（详细标准在 `docs/testing.md`）：每个 change 的 spec 必须覆盖**正面 / 反面 / 对抗 / 补充**四类场景：
+测试策略摘要（详细标准在 `docs/testing.md` 与 `docs/standards/testing-standards.md`）：每个 change 的 spec 必须覆盖**正面 / 反面 / 对抗 / 补充**四类场景，并在 `tasks.md` 用七维测试矩阵（正例/反例/并发/异常故障/生命周期/数据量/安全）索引验证；两类维度互补，规则见 `docs/standards/test-matrix.md`：
 
 - 正面：主流程（工具并发回填、审批恢复、RAG 命中带引用、任务进度/恢复）。
 - 反面：错误输入与下游失败安全降级（400/401/502/504、工具报错、部分失败、超时、断开、RAG 拒答、DB 无记录）。

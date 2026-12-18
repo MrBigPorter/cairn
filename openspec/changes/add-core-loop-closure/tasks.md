@@ -59,6 +59,35 @@
 - [ ] 7.4 产出 `docs/test-reports/YYYY-MM-DD-add-core-loop-closure.md`（11 章、Requirement 追踪矩阵、四类场景/演练结果、缺陷与结论，无 blocker/critical）并链接到 README/testing/报告索引/本 change
 - [ ] 7.5 运行 `make check`（lint、架构检查、test、`go test -race ./...`、e2e、eval、docs-check）与 `openspec validate add-core-loop-closure --strict` 全部通过；评审后归档
 
+## 8. 集成验收与对抗性反查
+
+### 测试矩阵
+
+> 每行对应 `specs/*/spec.md` 的 `#### Scenario:` 或具体测试；第三列写测试名、命令或 tasks 编号。
+> 不适用必须写具体原因，不能写「无 / N/A / 待补」。
+
+| 维度 | 状态 | 验证方式 / 不适用原因 |
+|---|---|---|
+| 正例 | 覆盖 | 会话创建/消息流式/审批批准与拒绝/转人工/评测用例；tasks 2.4、3.5、4.4、4.7、5.5、6.5 |
+| 反例 | 覆盖 | 非法状态迁移、401/403/404/409、畸形输出、非法审批决策、过期审批；tasks 2.2、2.4、3.3、4.3、5.2 |
+| 并发 | 覆盖 | 同会话回合锁竞争、并发双审批决策 CAS、并发订阅/流不串 seq、race；tasks 2.5、3.2、4.3、6.1 |
+| 异常故障 | 覆盖 | 上游超时/断流/乱序、DB 故障、下游失败续跑回填、取消传播；tasks 3.3、3.4、4.4、6.1 |
+| 生命周期 | 覆盖 | 启动恢复残留 streaming、重启保留审批、SIGTERM 取消、清理器与 goroutine 无泄漏；tasks 3.4、3.6、4.5、7.2 |
+| 数据量 | 覆盖 | 历史加载/上下文预算裁剪与摘要、消息分页 `after_seq`、事件大流与心跳；tasks 2.4、5.1、6.1 |
+| 安全 | 覆盖 | 越权会话/审批、伪造 principal/内部令牌、审批 token 篡改、prompt 注入与 PII/密钥脱敏扫描；tasks 1.3、4.3、5.2、6.3 |
+
+### 动手前三问
+
+- 并发 100 个会怎样：同会话竞争 409、审批 CAS 只成功一次、SSE 单 writer 顺序，由 tasks 2.5、3.2、4.3 覆盖。
+- 数据 10 万条会怎样：长历史裁剪/摘要、消息分页与响应大小限制，由 tasks 2.4、5.1、6.1 覆盖。
+- 进程被 kill 会怎样：残留 `streaming`→`cancelled`、pending 审批保留、幂等重放与 SQLite 恢复，由 tasks 3.6、7.2 覆盖。
+
+### 跨层时序三问
+
+- 谁必须先于谁：会话锁→幂等检查→用户/助手消息持久化→上游流；审批决策 CAS 先于续跑；见 tasks 3.1、3.2、4.3、4.4。
+- 一个成功一个失败怎样：事件持久化失败不得写终态；流中断落 cancelled/error 且不重复调用工具；见 tasks 3.2、3.3、3.4、4.4。
+- 中间被 kill 留下什么状态：活动会话残留 streaming 由启动恢复处理，审批不丢，幂等键可重放；见 tasks 3.6、7.2。
+
 ## Workflow follow-up
 
 - 验证通过后 `openspec archive add-core-loop-closure`；按 README 每阶段固定流程 commit/tag（需用户明确同意后执行）。
