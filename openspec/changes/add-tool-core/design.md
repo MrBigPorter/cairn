@@ -27,10 +27,11 @@
 
 原则：`handler/API → service → domain ← repository/infrastructure`；`platform` 只放技术设施；composition root 显式装配；`README` 只保留快速入口。
 
-**Go（根 `go.mod` 不变，module 路径按现状）**
+**Go（模块根位于 `go/`，`go/go.mod` 声明 `module github.com/MrBigPorter/cairn/go`）**
 
 ```text
 go/
+  go.mod                                  # module github.com/MrBigPorter/cairn/go
   cmd/gateway/main.go                 # composition root：config→logger→database→repository→client→service→handler；signal 优雅退出
   cmd/toolservice/main.go                 # composition root：config→logger→database→repository→service→handler；migration
   internal/platform/
@@ -198,9 +199,9 @@ python/src/cairn/
 
 ## Documentation Updates（I5）
 
-- 新建：`docs/README.md`、`docs/development.md`、`docs/environment.md`、`docs/database.md`、`docs/operations.md`、`docs/security.md`、`docs/testing.md`、`docs/adr/README.md` + `0001-python-agent-go-shell-single-writer.md` + `0003-layered-architecture-and-error-model.md`、`docs/runbooks/{README,service-unavailable,upstream-timeout-sse-disconnect,migration-failed,sqlite-backup-restore}.md`、`docs/templates/test-report.md`、`docs/test-reports/README.md`、`docs/test-reports/YYYY-MM-DD-add-tool-core.md`。
+- 新建：`docs/development.md`、`docs/environment.md`、`docs/database.md`、`docs/operations.md`、`docs/security.md`、`docs/testing.md`、`docs/adr/README.md` + `0001-python-agent-go-shell-single-writer.md` + `0003-layered-architecture-and-error-model.md`、`docs/runbooks/{README,service-unavailable,upstream-timeout-sse-disconnect,migration-failed,sqlite-backup-restore}.md`、`docs/templates/test-report.md`、`docs/test-reports/README.md`、`docs/test-reports/YYYY-MM-DD-add-tool-core.md`；`docs/README.md` 已在基线归一化（task 1.0）提前建立，I5 补充演练日期索引与报告链接。
 - 更新：`docs/architecture.md`（补充拓扑/时序/分层落地与状态）、`docs/contracts.md`、`contracts/error-codes.json`、`contracts/sse-events.json`、`docs/roadmap.md`、`README.md`。
-- 文档检查：`make docs-check` 校验相对链接、必需章节、JSON fixture、报告模板章节/Requirement 覆盖、脱敏模式，并接入 `make check`。
+- 文档检查：`make docs-check` 已在 task 1.0 提供基线（相对链接、必需标准文件、契约 JSON）；I5 task 6.3 扩展必需章节、报告模板章节/Requirement 覆盖、脱敏模式，并接入 `make check`。
 
 ## Open Questions
 

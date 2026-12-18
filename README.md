@@ -21,9 +21,11 @@
 环境：Go 1.27+、Python 3.12（uv 会自动装）、uv、Docker、make。
 
 ```bash
-make sync                                    # 安装 Python 依赖
-openspec validate add-tool-core --strict     # 校验当前阶段规格
-make verify                                  # 提交前自检：测试矩阵 + 包级测试门禁（脚本随 I5 落地）
+make sync                 # 安装 Python 依赖
+make docs-check           # 文档链接/标准文件/契约 JSON 基线检查
+make validate-spec        # 校验全部 OpenSpec change（--strict）
+make help                 # 查看当前可用目标
+# 提交前自检 make verify / make check 随 I5 task 6.3 落地（见各 change tasks.md）
 ```
 
 代码实现入口：
@@ -39,22 +41,21 @@ make verify                                  # 提交前自检：测试矩阵 + 
 
 | 文档 | 作用 |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | **架构总纲**：核心能力表、中台定位与边界、硬约束、服务边界/拓扑、分层/错误治理、环境矩阵、文档与测试报告标准、数据演练、扩展清单 |
-| [docs/reference-apps.md](docs/reference-apps.md) | **参考应用与接入指南**：商品发布审核闭环、经营分析、客服售后薄接入方式；仅用合成数据，验证中台能力，不改变 I5–I8 核心规格 |
-| [docs/contracts.md](docs/contracts.md) | 接口/请求头/错误码/跨服务交互事实来源（配 `contracts/*.json` fixtures） |
-| [docs/roadmap.md](docs/roadmap.md) | 8 个迭代路线，每轮核心能力、验收、面试可讲点、扩展边界 |
-| [docs/current-task.md](docs/current-task.md) | **当前任务**：现在做到哪、下一步做什么、最近完成（详细清单在 OpenSpec `tasks.md`） |
-| [docs/standards/naming-conventions.md](docs/standards/naming-conventions.md) | **命名规范**：服务/目录/文件/层后缀/迁移/环境变量/契约/文档的强制标准 |
-| [docs/standards/language-conventions.md](docs/standards/language-conventions.md) | **语言规范**：代码注释、标注与 commit message 全部英文；文档与规格保持 zh-CN |
-| [docs/standards/test-matrix.md](docs/standards/test-matrix.md) | **测试矩阵规范**：每个 change 的 tasks.md 内联七维测试矩阵、动手前三问、跨层时序三问、门禁 |
-| [docs/standards/testing-standards.md](docs/standards/testing-standards.md) | **测试规范**：测试分层、表驱动、helper、故障注入、并发/race/goleak、覆盖率与报告核对 |
+| [docs/README.md](docs/README.md) | **文档门户**：权威来源表、文档职责、更新规则（规则只写一次，其他文档只链接） |
+| [docs/architecture.md](docs/architecture.md) | **架构总纲**：核心能力表、中台边界、硬约束、服务边界/数据所有权、目标目录结构、阶段路线、数据演练矩阵 |
+| [docs/reference-apps.md](docs/reference-apps.md) | **参考应用与接入指南**：商品发布审核闭环、经营分析、客服售后薄接入方式；仅用合成数据 |
+| [docs/contracts.md](docs/contracts.md) | **接口/请求头/错误码/跨服务交互唯一事实来源**（配 `contracts/*.json` fixtures） |
+| [docs/roadmap.md](docs/roadmap.md) | 8 个迭代路线，每轮核心能力、验收、可讲点、扩展边界 |
+| [docs/current-task.md](docs/current-task.md) | **当前任务快照**：现在做到哪、下一步做什么、最近完成 |
+| [docs/standards/naming-conventions.md](docs/standards/naming-conventions.md) | **命名规范**：服务/目录/文件/层后缀/模块/迁移/环境变量/契约/文档 |
+| [docs/standards/language-conventions.md](docs/standards/language-conventions.md) | **语言规范**：代码注释、标注与 commit message 使用英文；文档与规格使用 zh-CN |
+| [docs/standards/testing-standards.md](docs/standards/testing-standards.md) | **测试规范**：测试分层/写法、对抗性反查清单、七维测试矩阵与三问、测试数据、覆盖率与门禁 |
 | [docs/standards/development-loop.md](docs/standards/development-loop.md) | **AI 编码闭环**：六环节、四条不可委托规则、风险分档、独立评审协议、证据表、逃逸 bug 回灌 |
 | [docs/standards/go-engineering.md](docs/standards/go-engineering.md) | **Go 工程规范**：启动/生命周期、中间件、统一响应、配置校验、SQL 收口、日志、lint |
 | [docs/standards/python-engineering.md](docs/standards/python-engineering.md) | **Python 工程规范**：分层与依赖、异步/取消/并发、错误映射、配置校验、类型与 ruff |
-| [docs/standards/adversarial-checklist.md](docs/standards/adversarial-checklist.md) | **对抗性反查清单**：并发、数据量、生命周期、权限、坏输入、故障、敏感信息、跨层时序 |
-| [CLAUDE.md](CLAUDE.md) | **项目操作规则**：语言、规格先行、完成定义、测试规则、Python/Go 约定、门禁与提交（Claude Code 每次会话必须遵守） |
-| `docs/README.md` 等 | 目标文档体系：architecture/development/environment/database/operations/security/testing、ADR、runbooks、test-reports（I5 起随 change 落地） |
-| [openspec/config.yaml](openspec/config.yaml) | OpenSpec 项目约束（上下文与 writing rules） |
+| [CLAUDE.md](CLAUDE.md) | **AI 操作红线**：语言、规格先行、完成定义、测试与 Python/Go 硬约束、门禁与提交 |
+| 目标文档（I5 起） | development/environment/database/operations/security/testing、ADR、runbooks、test-reports、报告模板，见 [docs/README.md](docs/README.md) |
+| [openspec/config.yaml](openspec/config.yaml) | OpenSpec 项目约束（上下文、权威链接与 writing rules） |
 
 **OpenSpec 工作流**（I5 起）：
 
@@ -66,24 +67,23 @@ make verify                                  # 提交前自检：测试矩阵 + 
 
 ## 目录
 
+当前仓库（骨架阶段）：
+
 ```
-docs/architecture.md     # 架构总纲（核心能力/中台边界/服务拓扑/工程规范/测试/文档/演练/扩展）
-docs/reference-apps.md   # 参考应用与薄接入指南（商品审核/经营分析/客服售后）
-docs/contracts.md        # 跨服务与对外契约
-docs/roadmap.md          # 8 个迭代路线
-docs/current-task.md     # 当前阶段/下一步/最近完成（任务快照）
-docs/standards/          # 命名规范等企业级标准
-contracts/               # 机器可读契约 fixtures（error-codes.json、sse-events.json）
-openspec/                # 规格驱动：config、changes、archive 后的 specs
-python/src/cairn/        # 目标分层：api/ services/ domain/ infrastructure/（实施时从零创建）
-python/tests/            # 目标分层：unit/ integration/ contract/ e2e/ fakes/（实施时创建）
-mock/                    # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test）
-go/cmd/                  # 目标组合根：gateway、toolservice、ragservice（实施时创建）
-go/internal/             # 目标分层：platform/ gateway/ toolservice/ ragservice/（实施时创建）
-go/migrations/           # 按数据拥有服务划分：gateway/、toolservice/、ragservice/（单写者）
-deploy/docker/           # {agent,gateway,toolservice,ragservice}.Dockerfile、compose（I5 起）
-scripts/ops/             # 运维、备份恢复与演练脚本（I8）
+.claude/ .agents/         # Claude/代理技能与配置
+.editorconfig .gitattributes .gitignore
+Makefile                  # 当前可用：help/sync/fmt/docs-check/validate-spec
+CLAUDE.md                 # AI 操作红线
+README.md                 # 本门户
+contracts/                # 机器可读契约 fixtures（error-codes.json、sse-events.json）
+docs/                     # 架构、契约说明、路线图、当前任务、standards/ 权威标准
+go/                       # Go 模块根（go/go.mod：github.com/MrBigPorter/cairn/go）
+openspec/                 # 规格驱动：config、changes、archive 后的 specs
+python/                   # pyproject.toml、uv.lock、src/cairn/ 骨架
+scripts/docs/             # 文档基线检查脚本
 ```
+
+I5 目标结构（`go/cmd`、`go/internal`、`go/migrations`、`python/tests`、`mock/`、`deploy/docker/`、`scripts/ops/` 等）以 [docs/architecture.md §7.2](docs/architecture.md#72-目标目录结构i5-渐进重构落地后续增量扩展) 为唯一完整说明，实施时创建，不在此重复维护。
 
 ## 迭代地图
 
@@ -102,10 +102,4 @@ scripts/ops/             # 运维、备份恢复与演练脚本（I8）
 
 ## 每阶段固定流程
 
-1. 回顾上一阶段验收
-2. 用一句话写下本阶段目标
-3. 在 `tasks.md` 的「集成验收与对抗性反查」下补齐七维测试矩阵，回答动手前三问与跨层时序三问
-4. 编码（按 OpenSpec change 的 `design.md` 分层与 `tasks.md` 执行；测试与实现同步写）
-5. 跑验收命令（`make verify`、`make check`、对应演练；I5 起产出测试报告）
-6. 独立评审（fresh context）并记录证据表；逃逸 bug 回灌为永久检查
-7. 一次 commit + tag（`i5-tool-core`、`i6-core-loop`、`i7-rag`、`i8-deploy`）
+流程与完成定义见 [docs/standards/development-loop.md](docs/standards/development-loop.md)；测试矩阵、动手前三问与门禁见 [docs/standards/testing-standards.md](docs/standards/testing-standards.md) §6、§8。简要步骤：回顾上阶段验收 → 写下目标 → 补齐 `tasks.md` 测试矩阵与三问 → 按 `design.md`/`tasks.md` 编码并同步测试 → 跑验收命令与演练 → fresh context 独立评审并记录证据 → 一次英文 commit + tag（`i5-tool-core`、`i6-core-loop`、`i7-rag`、`i8-deploy`）。

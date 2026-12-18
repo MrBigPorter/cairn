@@ -1,6 +1,47 @@
+# Environment files (keep example templates tracked)
 .env
+.env.*
+!.env.example
+
+# Python
 python/.venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+dist/
+build/
+
+# Go
+go/bin/
+go/coverage.out
+go/coverage.html
+*.test
+*.prof
+coverage.out
+coverage.html
+
+# Local databases and runtime data
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# IDE / OS / editor
 .DS_Store
+.idea/
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Local scratch
+tmp/
+*.tmp

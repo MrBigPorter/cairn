@@ -1,6 +1,6 @@
 # AI 编码闭环规范
 
-本文件定义「规格、实现、测试、评审、证据」如何在 cairn 中闭环，适用于所有变更。L0 可只跑机器门禁；L1/L2 必须走完整闭环。关联：[test-matrix.md](test-matrix.md)、[testing-standards.md](testing-standards.md)、[architecture.md](../architecture.md) §8。
+本文件定义「规格、实现、测试、评审、证据」如何在 cairn 中闭环，适用于所有变更。L0 可只跑机器门禁；L1/L2 必须走完整闭环。关联：[testing-standards.md](testing-standards.md)（含对抗性反查清单、测试矩阵与三问）、[architecture.md](../architecture.md) §8。
 
 ## 1. 六环节
 

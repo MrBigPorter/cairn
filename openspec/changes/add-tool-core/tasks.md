@@ -4,6 +4,7 @@
 
 ## 1. 基线与分层骨架
 
+- [x] 1.0 仓库规范与结构归一化（实施前基线）：合并测试标准为唯一权威 `docs/standards/testing-standards.md`（删除已合并的旧测试标准文档并更新全部引用）；建立 `docs/README.md` 权威来源表并收敛 CLAUDE.md/README/architecture/openspec config 的重复规则；`go.mod` 迁至 `go/go.mod`（`module github.com/MrBigPorter/cairn/go`）并更新 design/architecture/naming 引用；补齐 `.editorconfig`、`.gitattributes`、`.gitignore`、标准 `Makefile`（`help/sync/fmt/docs-check/validate-spec`）与 `scripts/docs/check-docs.sh`；验证 `make docs-check`、`make validate-spec`、`cd go && go list ./...`、英文 commit。
 - [ ] 1.1 建立 I4 契约回归基线：按 `docs/contracts.md` 为 `/v1/chat`、SSE 事件与 `X-Request-Id` 写契约测试并记录基线清单（旧实现已删除，不依赖旧代码）
 - [ ] 1.2 创建 Go 目标目录（`go/cmd/{gateway,toolservice}`、`go/internal/platform/*`、`go/internal/gateway/*`、`go/internal/toolservice/*`、`go/migrations/toolservice`）与 Python 目标目录（`api/`、`services/`、`domain/`、`infrastructure/`、`tests/{unit,integration,contract,e2e,fakes}`），验证包可编译/可导入
 - [ ] 1.3 实现 Go `internal/platform`：config（APP_ENV/强类型/校验）、logging（slog/字段/redaction 脱敏）、apperror（Error/构造器/Wrap/HTTP+SSE 映射）、middleware（recovery/request id/deadline/access log/body limit/principal/auth）、identifier/clock/testsupport；单测覆盖成功/失败/panic/取消映射
@@ -44,8 +45,8 @@
 
 - [ ] 6.1 编写 Python 分层测试：domain 纯单测、service fake 端口、contract fixtures、handler/SSE；Go 单元/httptest/临时 SQLite 集成/契约测试；`go test -race ./...` 覆盖并发路径
 - [ ] 6.2 编写 mock e2e 脚本：起 mock/agent/toolservice/gateway，验证并发工具调用、部分失败、限流、取消、`/ready` 503/200、prod mock 拒绝、日志 req_id 贯通；接入 `make e2e`
-- [ ] 6.3 实现 `make docs-check`（相对链接、必需章节、fixture JSON、报告章节/Requirement 覆盖、脱敏模式）与质量门禁脚本（`check-test-matrix.sh`、`check-package-tests.sh`、`check-test-report.sh`、`test-report-stats.sh`）并接入 `make check`/`make verify`
-- [ ] 6.4 完成 I5 文档落点：`docs/README.md`、更新 `architecture.md`（拓扑/时序/状态）、`development.md`、`environment.md`、`database.md`、`operations.md`、`security.md`、`testing.md`、`adr/README.md`+0001+0003、4 个 runbook、`docs/templates/test-report.md`、`docs/test-reports/README.md`；更新 `contracts.md`/`architecture.md`/`roadmap.md`/`README.md`，验证文档命令可执行、无敏感信息
+- [ ] 6.3 扩展已建立的 `make docs-check`（在 task 1.0 的链接/标准文件/契约 JSON 基线上，增加必需章节、报告章节/Requirement 覆盖、脱敏模式）与质量门禁脚本（`check-test-matrix.sh`、`check-package-tests.sh`、`check-test-report.sh`、`test-report-stats.sh`）并接入 `make check`/`make verify`
+- [ ] 6.4 完成 I5 文档落点：完善已建立的 `docs/README.md`（补充演练日期索引与报告链接）、更新 `architecture.md`（拓扑/时序/状态）、`development.md`、`environment.md`、`database.md`、`operations.md`、`security.md`、`testing.md`、`adr/README.md`+0001+0003、4 个 runbook、`docs/templates/test-report.md`、`docs/test-reports/README.md`；更新 `contracts.md`/`architecture.md`/`roadmap.md`/`README.md`，验证文档命令可执行、无敏感信息
 - [ ] 6.5 执行数据演练：migration 空库/重复/失败恢复、SQLite 备份恢复、seed/reset prod 拒绝、优雅退出/重启；按 runbook 记录前后状态与证据
 - [ ] 6.6 产出 `docs/test-reports/YYYY-MM-DD-add-tool-core.md`（11 章、追踪矩阵覆盖全部 Requirement、逐命令结果、缺陷/结论/签署），链接进 README/testing/报告索引；确认无 blocker/critical
 - [ ] 6.7 运行 `make check`（lint、架构检查、test、`go test -race ./...`、e2e、docs-check）与 `openspec validate add-tool-core --strict` 全部通过

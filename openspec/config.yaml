@@ -5,7 +5,8 @@ context: |
   All artifacts must be written in zh-CN.
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
 
-  项目：Cairn（仓库/包名/Go 模块名统一为 cairn；电商 Agent 中台：Python Agent 大脑 + Go 外壳）。
+  项目：Cairn（仓库/包名 `cairn`；Go 模块根 `go/`，module `github.com/MrBigPorter/cairn/go`；
+  电商 Agent 中台：Python Agent 大脑 + Go 外壳）。
   定位：共享平台能力（Gateway、Agent 运行时、工具服务、RAG、会话/审批/任务、
   可观测/评测、部署运维）核心先行；参考应用薄接入，不做完整业务后台或低代码配置台。
   业务边界：中台核心不拥有订单/物流/退款/工单/商品等业务数据；dev/test 演示使用
@@ -13,37 +14,33 @@ context: |
   扩展节奏：I5–I8 只跑通通用平台核心，不因参考应用扩大需求/表结构/测试范围；
   多 Agent 中台能力（Agent Profile、agent_id 作用域、RAG collection_id、
   按 Agent 工具权限/配额、跨 Agent 隔离测试）在 I8 后以独立 OpenSpec change 推进。
-  参考应用与接入方式：docs/reference-apps.md；
-  全局总纲：docs/architecture.md；接口/错误契约：docs/contracts.md；
-  文档体系：docs/README.md；测试标准与报告：docs/testing.md；
-  命名规范（强制）：docs/standards/naming-conventions.md（服务/目录/文件/层后缀/迁移/环境变量/契约/文档）；
-  语言规范：docs/standards/language-conventions.md；测试矩阵：docs/standards/test-matrix.md；
-  测试规范：docs/standards/testing-standards.md；Go 工程规范：docs/standards/go-engineering.md；
-  AI 编码闭环：docs/standards/development-loop.md；对抗性反查清单：docs/standards/adversarial-checklist.md；
-  Python 工程规范：docs/standards/python-engineering.md；项目操作规则：CLAUDE.md。
+
+  权威文档（规则只写一次，其他文档只链接）：
+  文档门户与权威表：docs/README.md；全局总纲：docs/architecture.md；
+  接口/错误契约：docs/contracts.md（fixtures 在 contracts/*.json）；
+  命名规范：docs/standards/naming-conventions.md；
+  语言规范：docs/standards/language-conventions.md；
+  测试规范（分层、对抗性反查清单、测试矩阵、数据与门禁）：docs/standards/testing-standards.md；
+  Go 工程规范：docs/standards/go-engineering.md；
+  Python 工程规范：docs/standards/python-engineering.md；
+  AI 编码闭环（DoD、独立评审、证据、回灌）：docs/standards/development-loop.md；
+  项目操作红线：CLAUDE.md。
 
   硬约束：
   - 核心链路必须完整，不可裁剪；每个环节先交付核心最小版，细节扩展另开 OpenSpec change。
   - Python 负责模型调用、prompt、工具循环、RAG 计算；Go 负责网关、工具服务、状态存储、长任务。
   - 单写者原则：Python 不直连 Go 拥有的数据库；跨服务访问走契约。
-  - 密钥按用途隔离，不入日志、不入镜像、不提交仓库。
+  - 密钥按用途隔离，不入日志、不入镜像、不提交仓库；示例与测试只用合成数据。
   - 分层强制：handler/API → service → domain ← repository/infrastructure；
     platform 不放业务；composition root 显式构造注入；统一错误码与错误体。
   - 每阶段同时交付工程化最小件（配置校验、结构化日志、health/ready、优雅退出、
     migration、容器化、审计、安全基线、make check）。
-  - 每个 Requirement 的 Scenario 覆盖正面/反面/对抗/补充四类（适用时），
-    design.md 含目录分层映射与测试计划，tasks.md 含测试与报告任务。
-  - 每个 change 的 tasks.md 必须在「集成验收与对抗性反查」下内联 `### 测试矩阵`，固定七行：
-    正例、反例、并发、异常故障、生命周期、数据量、安全；状态只能是「覆盖」或「不适用」：
-    覆盖须写具体测试名/命令/tasks 编号（已开工变更的测试名必须真实存在），不适用须写具体原因。
-  - 实现前回答三问（并发 100 个、数据 10 万条、进程被 kill）与跨层时序三问（谁先于谁、
-    一个成功一个失败、中间被 kill 留下什么状态），结论写入 tasks.md。
-  - 完成 = 代码 + 测试 + 矩阵 + 报告/证据；独立评审使用 fresh context，finding 必须给出
-    `文件:行号 | 级别 | 触发条件 | 错误结果`；逃逸 bug 必须回灌为永久检查。
-  - 文档随代码同步：development/environment/database/operations/security/testing、ADR、runbooks。
+  - 测试矩阵、动手前三问、跨层时序三问、对抗性反查、完成定义与独立评审规则以
+    docs/standards/testing-standards.md 与 docs/standards/development-loop.md 为准。
+  - 文档随代码同步：development/environment/database/operations/security/testing、ADR、runbooks；
+    每阶段完成时产出 docs/test-reports/YYYY-MM-DD-<change-id>.md。
   - 语言规范：代码注释、docstring、TODO/FIXME 标注与 commit message（标题与正文）全部使用英文；
     项目文档与 OpenSpec 规格保持 zh-CN。详见 docs/standards/language-conventions.md。
-  - 每阶段完成时产出 docs/test-reports/YYYY-MM-DD-<change-id>.md。
   - I1–I4 旧实现与历史文档已删除（保存在 git tag i4-gateway）；不得宣称 I1–I4 已完成，代码按规格从零手写。
 
 # Per-artifact rules (optional)
@@ -54,11 +51,10 @@ rules:
   design:
     - 必须包含目录与分层映射（文件 → handler/service/domain/repository/infra/platform）
     - 必须包含错误翻译点、日志脱敏点、环境行为与生产安全闸门
-    - 必须包含四类测试矩阵、测试替身与测试计划（含不测项与原因）
+    - 必须包含四类测试场景、测试替身与测试计划（含不测项与原因）
   tasks:
     - 包含按分层从零实现并保持 I4 契约兼容、统一错误映射、架构检查任务
     - 包含单元/集成/契约/e2e/并发/安全/恢复演练任务与测试报告产出任务
-    - 在「集成验收与对抗性反查」节下包含 `### 测试矩阵`，逐行覆盖正例、反例、并发、异常故障、生命周期、数据量、安全七个维度
-    - 每行状态只能写「覆盖」或「不适用」；覆盖须给出测试名、命令或 tasks 编号；不适用须给出非空且具体的原因
+    - 在「集成验收与对抗性反查」节下按 docs/standards/testing-standards.md §6 内联 `### 测试矩阵`、动手前三问与跨层时序三问
     - 完成后运行 `make check-matrix` 并通过；全量审计用 `make check-matrix ALL=1`
-    - 包含证据表（需求/风险 | 证据 | 最近结果 | 谁验的）与独立评审记录
+    - 包含证据表（需求/风险 | 证据 | 最近结果 | 谁验的）与独立评审记录，格式见 docs/standards/development-loop.md

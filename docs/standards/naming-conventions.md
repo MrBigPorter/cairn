@@ -43,7 +43,8 @@
 | `mock` | 仅 dev/test 的 OpenAI 兼容替身，禁止 prod | `mock/` | `mock` |
 | `postgres` | pgvector 数据库容器 | —（无 Go/Python 源码） | `postgres` |
 
-- Go 模块内包路径与服务名一致：`internal/platform/`、`internal/gateway/`、`internal/toolservice/`、`internal/ragservice/`。
+- Go 模块根位于 `go/`：`go/go.mod` 声明 `module github.com/MrBigPorter/cairn/go`，仓库根不放 `go.mod`；导入路径以该模块前缀开头（如 `github.com/MrBigPorter/cairn/go/internal/platform/config`）。
+- Go 模块内包路径与服务名一致：`internal/platform/`、`internal/gateway/`、`internal/toolservice/`、`internal/ragservice/`（路径相对模块根 `go/`）。
 - Dockerfile：`deploy/docker/<service>.Dockerfile`（`agent.Dockerfile`、`gateway.Dockerfile`、`toolservice.Dockerfile`、`ragservice.Dockerfile`）。
 - compose 文件：`deploy/docker/compose.yaml`（dev/test）、`deploy/docker/compose.prod.yaml`（prod-like overlay）。
 - Make target：kebab-case，使用规范服务名（`serve-agent`、`serve-gateway`、`serve-toolservice`、`serve-ragservice`、`test-rag`）。
@@ -143,7 +144,9 @@
 - 测试用例编号 `TC-<stage>-<capability>-<NNN>`；测试报告必须记录实际 commit/tag、命令退出码与证据路径。
 - 新增文件若不属于本规范任何一类，先在 `docs/standards/naming-conventions.md` 增补规则，再落文件。
 
-## 8. 旧名 → 新名对照（本次统一）
+## 8. 历史参考：旧名 → 新名对照
+
+> 仅用于查阅 git tag `i4-gateway` 中的旧实现与历史文档，不参与现行命名规则；新增文件一律使用新名。
 
 | 旧名 | 新名 |
 |---|---|

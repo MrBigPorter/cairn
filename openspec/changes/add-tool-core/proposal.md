@@ -13,6 +13,7 @@ I4 的契约已冻结（`POST /v1/chat`、SSE `delta/tool_call/done/error`、`X-
 - **企业级分层从零落地**：Go 在 `cmd/` + `internal/platform|gateway|toolservice` 实现；Python 在 `api/services/domain/infrastructure` 实现；`internal/platform/apperror` 与 `domain/errors.py` 统一错误；architecture/import 检查接入 `make check`；保持 I4 接口、SSE 事件与回归测试兼容。
 - **运行时基础**：`APP_ENV` 分层与 fail-fast 配置校验、`.env.example`、统一错误码 fixture、结构化日志与 `req_id` 透传、请求体/超时/取消边界、SIGTERM 优雅退出、非 root 多阶段 Dockerfile + 最小 compose + healthcheck、`make dev/up/down/check/e2e/docs-check`。
 - **文档体系 I5 落点**：建立文档门户、architecture/development/environment/database/operations/security/testing、ADR 0001/0003、4 份基础 runbook、测试报告模板/索引与首份 I5 测试报告；更新 [contracts.md](../../../docs/contracts.md)、[roadmap.md](../../../docs/roadmap.md)、[README.md](../../../README.md)。
+- **仓库基线归一化（task 1.0）**：合并测试标准为单一权威 `docs/standards/testing-standards.md`、收敛文档权威关系、`go.mod` 迁至 `go/`（module `github.com/MrBigPorter/cairn/go`）、补齐 `.editorconfig`/`.gitattributes`/`.gitignore`/`Makefile` 与 `scripts/docs/check-docs.sh`。
 - **兼容性注意**：`POST /v1/chat` 与 SSE 事件名保持兼容；非流式错误体允许增量字段并保留 `error` 别名，SSE `error` 保留 `message` 并增量增加 `code/request_id/retryable`；旧客户端不受破坏。
 
 ## Capabilities
@@ -29,7 +30,7 @@ I4 的契约已冻结（`POST /v1/chat`、SSE `delta/tool_call/done/error`、`X-
 
 ## Impact
 
-- 影响代码：从零实现 `python/src/cairn/**`、`python/tests/**`、`go/cmd/{gateway,toolservice}/**`、`go/internal/{platform,gateway,toolservice}/**`、`go/migrations/toolservice/**`、`deploy/docker/**`、`mock/**`、`Makefile`。
+- 影响代码：从零实现 `python/src/cairn/**`、`python/tests/**`、`go/go.mod`、`go/cmd/{gateway,toolservice}/**`、`go/internal/{platform,gateway,toolservice}/**`、`go/migrations/toolservice/**`、`deploy/docker/**`、`mock/**`、`Makefile`、`scripts/docs/**`。
 - 影响契约与文档：`docs/contracts.md`、`contracts/error-codes.json`、`contracts/sse-events.json`、`docs/**`、`README.md`。
 - 新依赖：Go SQLite 驱动（I5 design 确认选型）；Python 不新增重型框架；Docker 用于本地 compose。
 - 非目标（后置扩展，不在本 change 实现）：工具熔断、动态插件、MCP、分布式限流/幂等存储、多租户平台、K8s、OTel/Prometheus/Loki；LLM 的真实生产 fallback。

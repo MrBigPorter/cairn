@@ -1,7 +1,7 @@
 # 架构总纲（核心优先）
 
-> 状态：I1–I4 旧实现与历史文档已删除（保存在 git tag `i4-gateway`）；当前仓库只有文档、契约与 I5–I8 OpenSpec 规格，代码待按规格手写。本文件是全局总纲与架构/分层规范的事实来源，服务拓扑、数据流与时序在对应阶段补充到下文。
-> 关联：[路线图](roadmap.md)、[跨服务契约](contracts.md)、[命名规范](standards/naming-conventions.md)、[README](../README.md)、`openspec/changes/`。
+> 状态：I1–I4 旧实现与历史文档已删除（保存在 git tag `i4-gateway`）；当前仓库只有文档、契约与 I5–I8 OpenSpec 规格，代码待按规格手写。本文件是架构决策、服务边界、数据所有权与目标结构的权威来源；规范性工程细则在 `docs/standards/`（权威表见 [docs/README.md](README.md)）。服务拓扑、数据流与时序在对应阶段补充到下文。
+> 关联：[文档门户](README.md)、[路线图](roadmap.md)、[跨服务契约](contracts.md)、[命名规范](standards/naming-conventions.md)、[README](../README.md)、`openspec/changes/`。
 
 ## 1. 背景与目标
 
@@ -191,8 +191,11 @@
 
 ### 7.2 目标目录结构（I5 渐进重构落地，后续增量扩展）
 
+本树是全仓库唯一完整目标目录说明；`README.md` 目录章节只列当前内容并链接本节。
+
 ```text
 go/
+  go.mod                              # module github.com/MrBigPorter/cairn/go（Go 模块根）
   cmd/gateway/main.go
   cmd/toolservice/main.go
   cmd/ragservice/main.go
@@ -202,33 +205,33 @@ go/
   internal/ragservice/{handler,service,domain,repository}/
   migrations/{gateway,toolservice,ragservice}/   # 按数据拥有服务划分
   test/{integration,contract}/
-python/src/cairn/
-  api/{app.py,routers/,schemas/,dependencies.py,middleware.py,exception_handlers.py}
-  services/{chat_service.py,tool_execution_service.py,rag_service.py,eval_service.py}
-  domain/{message.py,tool.py,errors.py,ports.py,agent/,rag/}
-  infrastructure/{config/,llm/,tools/,rag/,observability/}
-  eval/{runner.py,cases/}
-python/tests/{unit,integration,contract,e2e,fakes}/
+python/
+  pyproject.toml
+  src/cairn/
+    api/{app.py,routers/,schemas/,dependencies.py,middleware.py,exception_handlers.py}
+    services/{chat_service.py,tool_execution_service.py,rag_service.py,eval_service.py}
+    domain/{message.py,tool.py,errors.py,ports.py,agent/,rag/}
+    infrastructure/{config/,llm/,tools/,rag/,observability/}
+    eval/{runner.py,cases/}
+  tests/{unit,integration,contract,e2e,fakes}/
 deploy/docker/    # {agent,gateway,toolservice,ragservice}.Dockerfile、compose*.yaml；不放业务代码
+scripts/docs/     # 文档检查脚本（check-docs.sh）
 scripts/ops/      # 运维/演练脚本（kebab-case）
 mock/             # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test，禁止 prod）
 ```
 
 ### 7.3 统一错误治理
 
-- 错误码表单一来源：`docs/contracts.md` + `contracts/error-codes.json`；错误体 `{code,message,request_id,retryable,details?}`；`details` 不得含内部实现细节。
-- 错误分类：请求校验、未鉴权/无权限、不存在、冲突/幂等冲突、负载过大、限流、预算超限、工具失败、上游超时/不可用、服务不可用、取消、内部错误。
-- Go：`internal/platform/apperror` 定义 `Error{Code, Message, HTTPStatus, Retryable, Cause}`、构造器/Wrap/Is/As；repository 翻译 `sql.ErrNoRows`/约束错误/pgx 错误；client 翻译上游超时/连接失败/429/5xx；service 补充上下文不丢类别；handler/中央中间件统一输出；panic recovery → `INTERNAL_ERROR`；`context.Canceled/DeadlineExceeded` 保留映射，不误报内部错误。
-- Python：`domain/errors.py` 定义 `AppError` 层级（Validation/Auth/Forbidden/NotFound/Conflict/RateLimited/BudgetExceeded/Tool/UpstreamTimeout/UpstreamUnavailable/Cancelled/Internal）；adapter 边界翻译 `httpx`/SDK/校验错误；`api/exception_handlers.py` 集中映射 HTTP 与 SSE `error`；`asyncio.CancelledError` 原样重抛；禁止裸 `except Exception` 吞错。
-- 日志/响应分离：内部日志带 `req_id/error_code/cause`（堆栈仅内部日志）；对外 `message` 脱敏；工具失败作为结构化工具结果回填。
-- 测试：每层映射表单测；跨语言契约测试校验 code/HTTP 状态/retryable/字段一致；对抗场景覆盖畸形输入、超限、路径穿越、上游超时/5xx/断流、取消、panic 恢复、流中错误。
+- 错误码与错误体单一来源：`docs/contracts.md` + `contracts/error-codes.json`（`{code,message,request_id,retryable,details?}`，`details` 不含内部实现细节）。
+- 统一错误分类：请求校验、未鉴权/无权限、不存在、冲突/幂等冲突、负载过大、限流、预算超限、工具失败、上游超时/不可用、服务不可用、取消、内部错误。
+- 分层翻译、panic/取消映射、对外脱敏与日志/响应分离的实现规则分别见 [go-engineering.md](standards/go-engineering.md) §3 与 [python-engineering.md](standards/python-engineering.md) §3；错误映射测试见 [testing-standards.md](standards/testing-standards.md) §3。
 
 ### 7.4 配置、上下文、中间件、migration、测试分层
 
-- 配置在 composition root 一次性加载为强类型对象并校验，通过注入传递；请求上下文显式传递 `req_id/session_id/deadline/principal/trace`（Go `context.Context`；Python `RequestContext`，日志可用 contextvar 辅助）。
+- 请求上下文显式传递 `req_id/session_id/deadline/principal/trace`（Go `context.Context`；Python `RequestContext`，日志可用 contextvar 辅助）；配置在 composition root 一次性加载为强类型对象并注入。
 - 中间件顺序固定并写入 design：recovery → request id/deadline → 访问日志/指标 → body size limit → 鉴权/principal → 路由/service；SSE 路由逐事件 flush 并在断开时取消上游。
-- migration 位于 `go/migrations/<service>/`（`gateway/`、`toolservice/`、`ragservice/`），文件按 `NNNN_<verb>_<object>.sql` 命名，版本表、可重复执行；service 决定事务边界，repository 提供 `WithTx`/事务句柄；仅参数化 SQL。
-- 测试分层：Python `tests/{unit,integration,contract,e2e,fakes}`；Go 同包单测 + `go/test/integration`；domain 单测不启动服务/DB；service 用 fake 端口；repository 用真实临时 SQLite 或 Docker pgvector；handler 断言状态码/错误体/SSE；架构检查禁止越层。
+- migration 位于 `go/migrations/<service>/`，由所属服务执行，service 决定事务边界、repository 提供事务句柄；命名规则见 [naming-conventions.md](standards/naming-conventions.md) §5。
+- 配置/中间件/SQL/日志的实现细则见 [go-engineering.md](standards/go-engineering.md)、[python-engineering.md](standards/python-engineering.md)；测试分层、替身、数据与门禁见 [testing-standards.md](standards/testing-standards.md) §1–§3、§7–§8。
 
 ## 8. 文档体系与测试文档标准（规划）
 
@@ -236,58 +239,56 @@ mock/             # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test，�
 
 ```text
 docs/
-  README.md          # 文档门户、权威来源表、更新规则、演练日期索引
-  architecture.md    # 本文件：全局总纲、工程规范、服务边界/拓扑/数据流/失败边界/时序
+  README.md          # 文档门户、权威来源表、更新规则、演练日期索引（已建立，I5 补充演练索引）
+  architecture.md    # 本文件：全局总纲、工程决策、服务边界/拓扑/数据流/失败边界/时序
   contracts.md       # 接口/SSE/请求头/错误码/兼容规则（事实来源）
-  development.md     # 开发指南、make 目标、调试、分层落点、新增功能 checklist
-  environment.md     # 环境矩阵、变量表、密钥规则、端口/卷、prod 安全闸门
-  database.md        # 所有权、表结构、migration、事务/幂等、备份恢复、演练
-  operations.md      # 部署/启停/health/日志/指标/发布回滚/容量/故障目录/演练矩阵
-  security.md        # 信任边界、鉴权、工具安全、注入、PII、容器、发布检查
-  testing.md         # 测试策略/分层/四类场景/数据规则/命令/缺陷等级/报告规范
+  development.md     # 开发指南、make 目标、调试、分层落点、新增功能 checklist（I5）
+  environment.md     # 环境矩阵、变量表、密钥规则、端口/卷、prod 安全闸门（I5）
+  database.md        # 所有权、表结构、migration、事务/幂等、备份恢复、演练（I5）
+  operations.md      # 部署/启停/health/日志/指标/发布回滚/容量/故障目录/演练矩阵（I5）
+  security.md        # 信任边界、鉴权、工具安全、注入、PII、容器、发布检查（I5）
+  testing.md         # 测试指南与命令索引，规范本身引用 standards/testing-standards.md（I5）
   adr/               # 模板+索引；0001 分工与单写者、0002 SQLite+pgvector、0003 分层与错误、0004 OpenSpec 与核心优先
   runbooks/          # service-unavailable、upstream-timeout-sse-disconnect、migration-failed、
                      # sqlite-backup-restore、pgvector-backup-restore、rag-index-rebuild、
                      # task-recovery-idempotent-replay、graceful-shutdown-and-crash-recovery、prod-safety-gate
   standards/naming-conventions.md  # 命名规范（目录/文件/服务/环境变量/迁移/文档）
   standards/language-conventions.md  # 语言规范（代码注释/标注/commit 英文；文档 zh-CN）
-  standards/test-matrix.md         # 测试矩阵规范（七维矩阵、动手前三问、跨层时序三问、门禁）
-  standards/testing-standards.md   # 测试规范（分层、写法、故障注入、并发/race/goleak、报告核对）
+  standards/testing-standards.md   # 测试规范（分层、写法、对抗性反查清单、测试矩阵、数据、报告与门禁）
   standards/development-loop.md    # AI 编码闭环（六环节、风险分档、独立评审、证据表、回灌）
   standards/go-engineering.md      # Go 工程规范（启动/生命周期、中间件、响应、配置、SQL、日志、lint）
   standards/python-engineering.md  # Python 工程规范（分层、异步/取消/并发、错误、配置、类型、ruff）
-  standards/adversarial-checklist.md  # 对抗性反查清单（并发/数据量/生命周期/权限/坏输入/故障/敏感信息/跨层时序）
   templates/test-report.md
   test-reports/README.md + YYYY-MM-DD-<change-id>.md
   roadmap.md         # 路线图（I1–I4 旧实现与历史文档见 git tag i4-gateway）
 ```
 
-- 单一来源：接口→`contracts.md`；环境变量→`environment.md`；表/migration→`database.md`；操作/故障→`operations.md`/`runbooks/`；测试→`testing.md`；架构/分层/命名→`architecture.md`（本文件）+`standards/naming-conventions.md`；语言/测试矩阵/测试写法/对抗性反查清单/AI 编码闭环/Go 工程约定/Python 工程约定→`standards/` 下对应文件；AI 操作规则→根目录 `CLAUDE.md`。冲突时以权威文档为准并在同一变更修正。
-- 阶段落点：I5 建立门户/architecture/development/environment/database 基础/operations 基础/security/testing/报告模板与索引/ADR 0001·0003/4 个基础 runbook/`make docs-check`；I6 扩展 database/operations/environment/security/testing/runbook；I7 扩展 pgvector 相关 + architecture 时序 + ADR 0002；I8 全栈部署/发布回滚/闸门/演练矩阵/事故流程/文档收尾。
+- 单一来源（权威表同步维护在 [docs/README.md](README.md)）：接口→`contracts.md`；环境变量→`environment.md`；表/migration→`database.md`；操作/故障→`operations.md`/`runbooks/`；测试规范→`standards/testing-standards.md`（`testing.md` 只做 I5 指南与命令索引）；架构/分层/目录→`architecture.md` + `standards/naming-conventions.md`；语言/Go/Python/AI 编码闭环→`standards/` 下对应文件；AI 操作红线→根目录 `CLAUDE.md`。冲突时以权威文档为准并在同一变更修正。
+- 阶段落点：I5 建立门户/architecture/development/environment/database 基础/operations 基础/security/testing/报告模板与索引/ADR 0001·0003/4 个基础 runbook/扩展 `make docs-check`；I6 扩展 database/operations/environment/security/testing/runbook；I7 扩展 pgvector 相关 + architecture 时序 + ADR 0002；I8 全栈部署/发布回滚/闸门/演练矩阵/事故流程/文档收尾。
 - 文档即代码：与代码同一 change 更新；命令可跑；不写密钥/真实 PII/公司数据；示例用合成数据；OpenSpec 每个 change 的 `design.md`/`tasks.md` 必须列同步更新的文档。
 
 ### 8.1 测试文档与测试报告标准
 
-1. 全局标准：`docs/testing.md`（策略、分层、目录、四类场景定义、测试替身/数据规则、命令、入口/退出准则、缺陷等级、报告规范、评审清单）。
+1. 全局标准：测试分层、写法、对抗性反查清单、测试矩阵、数据与门禁以 [testing-standards.md](standards/testing-standards.md) 为唯一权威；`docs/testing.md`（I5）只提供指南、命令索引与报告模板入口，不复述规则。
 2. 每阶段测试计划：写在 OpenSpec change 的 `design.md`“测试计划”与 `tasks.md`，不另建重复文档。
 3. 每阶段测试报告：`docs/test-reports/YYYY-MM-DD-<change-id>.md`，I5–I8 各一份，I8 另有一份全链路回归与数据演练汇总；模板固定 11 章：基本信息、测试范围与依据、测试计划摘要、环境与配置、执行结果、需求-用例-结果追踪矩阵、四类场景与演练结果、缺陷与已知问题、质量指标（参考）、风险/结论/签署、附件与证据。
 4. 用例编号 `TC-<stage>-<capability>-<序号>`，测试代码标注 `Req` 与 `Type: positive|negative|adversarial|supplementary`；每个 Requirement/Scenario 至少映射 1 个用例，核心需求-场景覆盖 100%（不适用需写明原因）。
 5. 测试数据只用合成 fixtures，固定、可重复、自清理；真实模型 smoke `RUN_REAL_LLM=1` 默认跳过并说明。
 6. 缺陷等级 blocker/critical/major/minor；blocker/critical 未关闭不得完成阶段，major 需修复计划或用户确认接受。
 7. 报告与代码同一变更提交，归档后不覆盖修改，更正追加勘误/新报告；`make docs-check` 校验报告章节、Requirement 覆盖、链接和脱敏模式。
-8. 变更测试矩阵：每个 change 的 `tasks.md` 必须在「集成验收与对抗性反查」下内联 `### 测试矩阵`，逐行覆盖正例、反例、并发、异常故障、生命周期、数据量、安全七维；状态只能是「覆盖」或「不适用」，覆盖须写测试名/命令/tasks 编号。动手前回答三问（并发 100、数据 10 万、进程被 kill）与跨层时序三问。规则见 `docs/standards/test-matrix.md`；门禁 `make check-matrix`/`check-tests`/`check-report`/`verify` 随 I5 落地。
-9. 完成定义与评审：完成 = 代码 + 测试 + 矩阵 + 报告/证据；独立评审使用 fresh context，finding 格式 `文件:行号 | 级别 | 触发条件 | 错误结果`；逃逸 bug 回灌为永久检查。规则见 `docs/standards/development-loop.md` 与 `docs/standards/testing-standards.md`。
+8. 测试矩阵、动手前三问与跨层时序三问的模板、状态规则与门禁目标见 [testing-standards.md](standards/testing-standards.md) §6、§8；每个 change 的 `tasks.md` 必须按其要求内联 `### 测试矩阵`。
+9. 完成定义、独立评审、证据表与逃逸 bug 回灌见 [development-loop.md](standards/development-loop.md)。
 
 ## 9. 测试策略与数据演练矩阵
 
-测试策略摘要（详细标准在 `docs/testing.md` 与 `docs/standards/testing-standards.md`）：每个 change 的 spec 必须覆盖**正面 / 反面 / 对抗 / 补充**四类场景，并在 `tasks.md` 用七维测试矩阵（正例/反例/并发/异常故障/生命周期/数据量/安全）索引验证；两类维度互补，规则见 `docs/standards/test-matrix.md`：
+测试策略摘要（完整规则在 [testing-standards.md](standards/testing-standards.md)）：每个 change 的 spec 必须覆盖**正面 / 反面 / 对抗 / 补充**四类场景，并在 `tasks.md` 用七维测试矩阵（正例/反例/并发/异常故障/生命周期/数据量/安全）索引验证；两类维度互补：
 
 - 正面：主流程（工具并发回填、审批恢复、RAG 命中带引用、任务进度/恢复）。
 - 反面：错误输入与下游失败安全降级（400/401/502/504、工具报错、部分失败、超时、断开、RAG 拒答、DB 无记录）。
 - 对抗：prompt/文档注入、路径穿越、SSRF 内网地址、超大输入、畸形 SSE/tool_calls/参数、未知/重复工具、无限循环、重复幂等键并发、限流洪泛、伪造/过期审批 token、乱序事件、客户端中途断开。
 - 补充：单元、服务间集成、契约、e2e、并发竞态（`go test -race`）、取消/超时、持久化与恢复、幂等、安全权限、性能/预算、可观测（req_id 贯通）、评测、协议兼容、回归。
 
-测试层级与命令：Python `make test`（pytest 分层）、`go test ./...`、`go test -race ./...`、mock `make e2e`；I7 `make test-rag`（Docker pgvector 集成）；I6 起 `make eval`；`make docs-check`；真实模型 `RUN_REAL_LLM=1` 默认跳过。反 flaky：事件/Channel 同步、耗时留容差、脚本化 mock、不依赖真实网络。
+测试层级、写法、数据与环境、反 flaky 规则见 [testing-standards.md](standards/testing-standards.md)；可执行命令目标：`make test`、`go test ./...`、`go test -race ./...`、`make e2e`、I7 `make test-rag`、I6 起 `make eval`、`make docs-check`（随 I5 起逐步落地）。
 
 数据演练矩阵（步骤写入对应 runbook，演练结果写入测试报告）：
 
