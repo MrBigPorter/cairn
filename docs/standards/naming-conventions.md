@@ -20,6 +20,7 @@
 | 全局总纲 | 固定为 `docs/architecture.md`（原 `docs/agent-core-map.md`） | 服务边界、分层与错误治理、能力表、扩展边界 |
 | 迭代路线 | 固定为 `docs/roadmap.md`（原 `docs/curriculum.md`） | 迭代目标、验收、面试点 |
 | 当前任务 | 固定为 `docs/current-task.md`，只记录当前阶段/下一步/最近完成，不复述规格 | 当前迭代与任务快照 |
+| 变更台账 | 固定为 `docs/changes/README.md`，记录活跃/归档 change 导航与关联 | 状态、归档路径、主 spec、测试报告、关键决策 |
 | 模板 | 放 `docs/templates/`，kebab-case，不带 `template` 冗余后缀 | `docs/templates/test-report.md` |
 | ADR | `docs/adr/NNNN-kebab-title.md`，编号递增不复用 | `0001-python-agent-go-shell-single-writer.md` |
 | Runbook | `docs/runbooks/kebab-symptom.md`，按故障症状命名 | `postgres-backup-restore.md`、`rag-index-rebuild.md`、`embedding-version-switch-rollback.md` |

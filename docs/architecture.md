@@ -270,6 +270,7 @@ docs/
   standards/python-engineering.md  # Python 工程规范（分层、异步/取消/并发、错误、配置、类型、ruff）
   templates/test-report.md
   test-reports/README.md + YYYY-MM-DD-<change-id>.md
+  changes/README.md  # 变更台账：活跃/归档 change 导航与关联（已建立）
   roadmap.md         # 路线图（I1–I4 旧实现与历史文档见 git tag i4-gateway）
 ```
 

@@ -9,7 +9,7 @@
 | 单元 | Go 标准库 `testing`；Python `pytest` | 纯领域规则、service 用例（fake 端口） | Go 同包 `*_test.go`；Python `tests/unit/` |
 | 组合根 | 标准库 `testing` + `net.Listen`/`httptest` | 启动顺序、装配、结构检查、优雅关闭 | Go 同包单测；Python `tests/integration/` |
 | 集成 | `httptest` / testcontainers PostgreSQL 17（pgvector + `pg_textsearch` + 中文分词）或 `TEST_DATABASE_URL` | 路由、中间件、状态码、repository SQL、迁移、索引/租约/向量代际 | Go `go/test/integration/` 或同包；Python `tests/integration/` |
-| 契约 | fixture JSON + 双方测试 | `docs/contracts.md` 的 code/HTTP/retryable/字段/SSE 事件名 | Go `go/test/contract/`；Python `tests/contract/` |
+| 契约 | fixture JSON + 双方测试（纯 Go 变更仍 MUST 跑 Go 契约测试） | `docs/contracts.md` 的 code/HTTP/retryable/字段/SSE 事件名 | Go `go/test/contract/`；Python `tests/contract/` |
 | 并发 | `go test -race -count=1`；多 goroutine/task | 竞态、幂等、限流、取消、关闭 | 对应包内 |
 | 外部依赖 | fake + compose 集成 | LLM/embedding/rerank/vision mock、工具服务、PostgreSQL、R2 内存 fake/S3 兼容 endpoint | 单测一律 fake；真实服务只在集成/e2e |
 | 迁移 | migration runner + schema 断言 | up/down/重复执行/回填/索引 | `go/migrations/<service>/` 对应测试 |
@@ -24,12 +24,13 @@
   - 500/错误响应不含堆栈、SQL、连接串、完整 prompt、内部实现细节；
   - 日志/指标/审计/SSE 事件不出现测试密钥、PII 标记、完整 prompt；
   - 错误响应不泄露「资源是否存在」的越权侧信道（按契约统一 404/403 语义）。
-- 每个用例自己准备数据，不依赖执行顺序；先 `t.Fatalf`/异常处理准备工作失败，再业务断言。
+- 每个用例自己准备数据，不依赖执行顺序；先 `t.Fatalf`/异常处理准备工作失败，再业务断言。禁止包级共享可变 fixture；并行测试使用独立 schema 或数据命名空间，不得共享可变状态。
 - helper 约定 `newXxx(t)` / fixture：
   1. 标记 helper（Go `t.Helper()`）；
   2. 缺必需环境变量时显式跳过或失败，并在输出中可见；
   3. 建连接、执行 migration、从空状态开始；
-  4. 注册清理（`t.Cleanup` / pytest fixture teardown），用例中途失败也能清。
+  4. 注册清理（`t.Cleanup` / pytest fixture teardown），用例中途失败也能清，并关闭连接池。
+- 具体操作配方（测试库/schema 命名、清理与连接池写法）由 I5 的 `docs/testing.md` 提供，本规范不复制。
 - 测试代码注释、测试名与失败说明使用英文（见 [language-conventions.md](language-conventions.md)）。
 
 ## 3. 分层要点
@@ -39,7 +40,7 @@
 - **repository/infrastructure**：SQL 只在 repository；用 testcontainers PostgreSQL 17（与 compose 同源自定义镜像）或 `TEST_DATABASE_URL`，覆盖成功、无记录、约束冲突（`23505`）、序列化失败/死锁（`40001`/`40P01`）、context 取消、连接池关闭错误原样上抛；GORM 常规 CRUD 与 pgx 向量/锁 SQL 都走正式迁移。
 - **R2/任务/模型**：R2 测试默认内存 fake（同一 `aws-sdk-go-v2` 客户端可指向兼容 endpoint）；任务租约用真实 PostgreSQL 并发测试；模型测试默认确定性 mock，`APP_ENV=prod` 拒绝 mock。
 - **handler / HTTP**：`httptest` 走完整路由与中间件链路（Go 用 `package xxx_test` 避免循环依赖）；断言两层：HTTP 状态码 + 响应 JSON 的 `code`/`retryable`/`request_id` 字段。
-- **契约**：Python 与 Go 分别读取 `contracts/*.json`，校验错误码、HTTP 状态、retryable、错误体字段、SSE 事件名逐项一致；I4 兼容契约作为回归基线。
+- **契约**：Python 与 Go 分别读取 `contracts/*.json`，校验错误码、HTTP 状态、retryable、错误体字段、SSE 事件名逐项一致；I4 兼容契约作为回归基线。即使当前变更只有纯 Go 一端，也 MUST 跑 `contracts/*.json` 的 Go 契约测试；对端尚未实现时不做跨语言一致性测试，但契约维度按 Go 契约测试覆盖，不得标「不适用」。
 - **Python 异步/SSE**：用 fake clock/事件与脚本化 mock，不用真实 sleep 猜时序；`asyncio.CancelledError` 必须原样重抛并有测试。
 - **取消与超时**：传已取消的 context / 触发 deadline，断言返回取消/超时错误且不返回业务数据、不重复副作用。
 
@@ -51,7 +52,7 @@
 - 受控交错：fake 阻塞在 channel 上，测试手动放行，覆盖最坏顺序。
 - 启动期断言：超时预算、端口、配置不变量在启动校验里拒绝越界组合。
 - 数据量：分页/搜索/列表用合成数据构造大表（或 `EXPLAIN` 断言走索引），验证响应大小与深分页行为。
-- 反 flaky：固定合成 fixtures、时区 UTC、耗时留容差、脚本化 mock、不依赖真实网络与真实 LLM（`RUN_REAL_LLM=1` 默认跳过并说明）。
+- 反 flaky：固定合成 fixtures、时区 UTC、耗时留容差、脚本化 mock、不依赖真实网络与真实 LLM（`RUN_REAL_LLM=1` 默认跳过并说明）。测试目标是计数/行为而非延迟时，用即时 fake 隔离慢依赖，避免真实依赖延迟制造超时假失败；超时预算与延迟路径另开专门用例验证。
 
 ## 5. 对抗性反查清单
 

@@ -14,6 +14,7 @@
 | 代码注释、测试名、commit message 语言；文档语言 | [standards/language-conventions.md](standards/language-conventions.md) | CLAUDE.md、openspec/config.yaml |
 | 测试分层、写法、对抗性反查清单、测试矩阵、测试数据、覆盖率与门禁 | [standards/testing-standards.md](standards/testing-standards.md) | architecture.md §8.1/§9、各 change 的 `tasks.md` |
 | 开发闭环、风险分档、独立评审、证据表、逃逸 bug 回灌 | [standards/development-loop.md](standards/development-loop.md) | CLAUDE.md、README.md |
+| 活跃/归档 change 导航与关联（变更台账） | [changes/README.md](changes/README.md) | 各 change 的 `design.md`/`tasks.md` |
 | Go 启动/生命周期、中间件、响应、配置、SQL、日志、lint | [standards/go-engineering.md](standards/go-engineering.md) | architecture.md §7 |
 | Python 分层、异步/取消/并发、错误、配置、类型与 ruff | [standards/python-engineering.md](standards/python-engineering.md) | architecture.md §7 |
 | 参考应用接入方式与边界 | [reference-apps.md](reference-apps.md) | architecture.md §1.1 |
@@ -40,5 +41,5 @@
 - 规范/契约变化：先改权威文档（`docs/standards/`、`docs/contracts.md`、`architecture.md`），再在同一变更同步引用它们的入口文档（CLAUDE.md、README.md、openspec/config.yaml、change 文档）。
 - 新增文档前先查权威来源表；能补充既有权威文档的，不新建重复文档。
 - 代码与文档同一 change 提交；命令必须可执行；不写密钥、真实 PII、公司数据或未脱敏 prompt，示例只用合成数据。
-- 每个 change 的 `design.md`/`tasks.md` 必须列出同步更新的文档；归档前按 [development-loop.md](standards/development-loop.md) 核对证据与评审记录。
+- 每个 change 的 `design.md`/`tasks.md` 必须列出同步更新的文档；归档前按 [development-loop.md](standards/development-loop.md) 核对证据与评审记录，并同步更新 [changes/README.md](changes/README.md) 变更台账。
 - 文档基线检查：`make docs-check` 校验相对链接、`docs/standards/` 必需文件与契约 JSON；`make validate-spec` 校验全部 OpenSpec change。

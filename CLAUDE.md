@@ -13,6 +13,7 @@
 - 任何功能/变更先在 `openspec/changes/<change>/` 更新 `proposal.md`、`specs/`、`design.md`、`tasks.md`，再写实现。
 - 实现前读 `docs/architecture.md`、`docs/contracts.md`、当前 change 的 `design.md` 与 `tasks.md`。
 - `tasks.md` 必须在「集成验收与对抗性反查」下内联 `### 测试矩阵`（固定七行），并回答动手前三问与跨层时序三问；模板与状态规则见 [testing-standards.md §6](docs/standards/testing-standards.md#6-测试矩阵与验收索引)。
+- 每次需求/迭代必须按 [development-loop.md](docs/standards/development-loop.md) 的固定流程卡执行，归档前同步更新 [docs/changes/README.md](docs/changes/README.md) 变更台账。
 
 ## 完成定义（Definition of Done）
 
