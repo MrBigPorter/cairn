@@ -1,8 +1,6 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-CHANGES := add-tool-core add-core-loop-closure add-minimal-rag add-multiformat-rag add-long-task-deploy
-
 .PHONY: help sync fmt docs-check validate-spec
 
 help:
@@ -25,4 +23,13 @@ docs-check:
 	./scripts/docs/check-docs.sh
 
 validate-spec:
-	@set -e; for change in $(CHANGES); do echo "Validating $$change"; openspec validate "$$change" --strict; done
+	@set -e; for dir in $$(find openspec/changes -mindepth 1 -maxdepth 1 -type d ! -name archive | sort); do \
+		change=$$(basename "$$dir"); \
+		if [ ! -f "$$dir/.openspec.yaml" ] || [ ! -f "$$dir/proposal.md" ] || [ ! -f "$$dir/design.md" ] || [ ! -f "$$dir/tasks.md" ]; then \
+			echo "Skipping $$change (incomplete: missing required artifacts)"; continue; \
+		fi; \
+		if ! grep -qE '^skip_specs:[[:space:]]*true' "$$dir/.openspec.yaml" 2>/dev/null && [ -z "$$(find "$$dir/specs" -name '*.md' -print -quit 2>/dev/null)" ]; then \
+			echo "Skipping $$change (incomplete: no spec delta)"; continue; \
+		fi; \
+		echo "Validating $$change"; openspec validate "$$change" --strict; \
+	done

@@ -1,0 +1,121 @@
+# Design
+
+> 本文件按步骤增量编写。当前仅包含第 1 章：范围、JoyMini 旧设计审计与 Cairn 硬不变量；后续章节在确认后逐章补充。
+
+## Context
+
+- Cairn 定位为电商 Agent 中台，采用「Python 管大脑，Go 管外壳」：Go Gateway 是唯一外部入口与状态写者，Python 运行时负责模型、prompt、工具循环与 RAG 计算。
+- 当前决定先补齐 IM 中台能力，再接入 AI 对话、知识库与评测；IM 首版对齐 JoyMini 现有 IM 能力，但按 Cairn 的领域边界、单写者与可配置能力模型重新设计，不复制 JoyMini 的表结构和服务实现。
+- JoyMini 早期 IM 设计存在若干会放大到中台的核心问题（权限、幂等、事件丢失、已读语义、身份模型等）。这些问题必须在设计阶段固化为 Cairn 契约与不变量，避免进入实现后再返工。
+- 设计范围：IM 首版为**纯 Go**（Go Gateway + PostgreSQL + 迁移/事件/能力策略/适配器），不修改、不启动 Python 服务；Python 只在后续 AI 阶段作为可选 Agent 运行时，通过 Go 发布的契约消费消息事件，不直连 IM 数据库。
+- 参考输入：`openspec/config.yaml`、`docs/README.md`、`docs/architecture.md`、`docs/contracts.md`、`docs/database.md`、`openspec/changes/add-core-loop-closure/design.md`、`openspec/changes/add-core-loop-closure/specs/*`。
+
+## Goals / Non-Goals
+
+### Goals
+
+- 以 Cairn 的通用中台模型承载 JoyMini IM 首版全量能力：会话、成员与角色、群管理、消息、已读、实时事件、附件引用、语音信令与能力策略。
+- IM 首版由 Go 单独完成并独立可运行、可测试；Python 不参与 IM 首版的启动、构建、接口与数据链路。
+- 把 JoyMini 旧设计中的 10 类问题转化为可执行的服务端不变量与数据库兜底约束，而不是留到实现阶段再补。
+- 为后续 AI 阶段保留清晰边界：AI 只能作为可配置参与者/事件消费者接入，不侵入 IM 核心数据模型。
+
+### Non-Goals
+
+- 不实现 AI 对话、RAG/知识库、prompt、LLM 调用、LangGraph、评测、AI memory 与转人工触发逻辑。
+- 不实现完整多租户 RBAC、低代码配置后台、管理控制台 UI 与平台前端；前端在 IM 后端核心契约冻结后另起迭代。
+- 不拥有订单、物流、退款、工单、商品、拼团、支付等业务数据；业务会话只保留通用外部引用，不把业务字段写进 IM 核心表。
+- 不实现媒体存储、转码或 RTC 媒体面；平台只负责上传 token/附件引用、ICE 配置与通话信令，真实媒体走 WebRTC 或外部 RTC。
+- 首版不引入 Redis、Celery 或外部消息队列；状态、幂等与事件 outbox 以 PostgreSQL 为主，避免新增基础设施依赖。
+- 不直接复用或迁移 JoyMini 的数据库表与服务代码；兼容策略与适配层在后续章节单独设计。
+- 默认不包含转人工队列、坐席工作台与 SLA（JoyMini `admin/chat` 的 claim/queue/SLA 等能力），除非后续确认追加；默认不包含好友关系（见待确认项）。
+
+## IM First Release Scope
+
+### Capability Map
+
+| 模块 | 首版范围（JoyMini 对齐，经 Cairn 重新建模） | 后端迭代 |
+|---|---|---|
+| 平台地基与身份 | app/principal/participant 抽象；API 鉴权与 principal 解析；统一错误体/request id/结构化日志与脱敏；health/ready；PostgreSQL 迁移基线 | B1 |
+| 会话核心 | 单聊、群聊、人工客服/业务会话类型（通用外部业务引用，不拥有业务数据）；会话创建/列表/详情；消息历史分页与 seq | B2、B5 |
+| 群组与成员 | 成员与角色（OWNER/ADMIN/MEMBER）；邀请、入群审批、退群、踢人、群主转让、解散、群公告、个人禁言/全员禁言、群搜索、用户搜索 | B5 |
+| 消息主链 | 文本/图片/音频/视频/文件/位置/系统消息；发送、历史查询、会话内 seq、请求幂等；服务端成员与禁言/权限校验 | B2 |
+| 消息动作与已读 | 撤回、隐藏删除、清空历史、转发、已读/未读、群已读回执、置顶/免打扰、个人会话设置 | B6 |
+| 实时事件 | WebSocket/SSE 连接鉴权与会话房间；消息/会话/成员/已读/撤回/typing 等事件；断线重连、按 seq 重放、基础多实例投递 | B4 |
+| 附件能力 | 上传 token 发放、附件元数据与消息引用；对象存储通过适配器外接 | B7 |
+| 语音信令 | ICE 配置；通话 invite/accept/reject/cancel/ICE/end/wake-up 信令；是否允许语音由能力策略控制；媒体面不走平台 | B7 |
+| 能力策略与配置 | app + role + conversation type + feature 的开关与限制；版本/审计；服务端强制执行；人工专用、语音开关等示例 | B3 |
+| 工程基线 | 统一 error/log/trace 点、审计、迁移不可变与启动校验、生产安全闸门、单测/集成/契约/e2e 基线 | B1 起持续 |
+
+> B1–B7 为纯 Go 后端迭代切分；前端在核心契约冻结后另行排期。
+
+### Scope Boundaries and Assumptions
+
+- JoyMini 现有的会话类型（`GROUP`/`DIRECT`/`SUPPORT`/`BUSINESS`/`AI`）在 Cairn 中不按硬编码业务语义拆分；`AI` 类型与 AI 字段不进入 IM 首版，`BUSINESS` 需要时只作为通用会话类型 + 外部 `business_ref`/扩展元数据处理。
+- JoyMini 的 `ChatMessage` 消息类型中，撤回不是消息类型而是消息动作；`RECALLED` 不进 Cairn 的消息内容类型枚举。
+- 人工专用能力通过能力策略表达（例如只允许人工参与者/人工会话），不依赖 `handlerId` 魔法字符串或 Bot 复用真实用户。
+- 首版的消息发送、撤回、转发、已读与实时事件均需具备可测的服务端不变量；具体接口字段与存储细节在后续章节展开。
+
+## Go-Only Scope and Python Boundary
+
+### IM First Release (Go only)
+
+- 全部 IM 后端能力在 Go Gateway 内完成：HTTP 接口、WebSocket/SSE 推送、鉴权、能力策略判定、事务与 outbox、数据库迁移、附件 token 与语音信令适配。
+- IM 首版的构建、启动、测试与验收不依赖 Python 进程；不修改 Python 服务代码、接口、配置或容器依赖。
+- Go 是 IM 数据的唯一写者；任何外部服务（包括未来的 AI）都不得直连 IM 数据库或跨库查询。
+
+### Future AI Phase Boundary
+
+- Python 只作为后续 AI 阶段的可选 Agent 运行时：消费 Go 发布的消息/会话事件或通过 Go 契约拉取上下文，经 Go 回写结果；不直接访问 IM 数据库。
+- AI 参与者在后续阶段才引入：可有独立的 participant 类型与能力策略控制，但不向 IM 核心表添加 AI/评测/转人工字段。
+- 能力策略预留 feature 开关与角色语义，使「仅人工」「启用语音」「某 app 关闭 AI」等配置在服务端可执行；AI 首版不实现任何 LLM 依赖或模型调用。
+- 若未来 AI 需要扩展字段，通过扩展表/扩展元数据或独立服务存储解决，不修改 IM 核心消息与会话不变量。
+
+## JoyMini IM Legacy Design Audit
+
+### Evidence Table
+
+| # | 问题 | JoyMini 证据 | 影响 | 对应 Cairn 不变量 |
+|---|---|---|---|---|
+| 1 | 发消息/转发缺少成员校验 | `apps/api/src/common/chat/chat.service.ts:88-218` 的 `sendMessage` 只在已有消息时检查发送者，事务内直接更新会话/创建消息，没有检查当前用户是否为目标会话成员；`chat.service.ts:278-310` 的 `forwardMessage` 只查原消息，循环调用 `sendMessage` 且吞掉单目标异常，未校验原会话读取权与目标会话发送权 | 知道 conversationId 的任意用户可能向非成员会话发言或转发；部分成功不可观察 | I3、I6 |
+| 2 | 禁言/全员禁言只存不拦 | `apps/api/prisma/schema.prisma:1211` 定义 `Conversation.isMuteAll`，`:1451-1452` 定义 `ChatMember.mutedUntil` 并注明需在逻辑判断；`chat.service.ts:88-218` 发送链路没有检查这两个字段 | 被禁言/全员禁言期间仍可发消息，管理动作实际不生效 | I3 |
+| 3 | 会话/消息表耦合 IM、AI、业务与评测 | `schema.prisma:1200` `businessId`、`:1229-1247` `threadId/aiTitle/aiMetadata/handlerId/transferReason/transferredAt/firstResponseAt/evalRunId/evalCaseId`；`ChatMessage` 在 `:1311` `triggerMessageId`、`:1327-1331` `role/tokenCount/source` | 通用 IM 核心被单一业务的 AI/评测/客服语义污染，能力无法按 app 开关 | I2、I10 |
+| 4 | 会话行同时承担 seq 发号器、列表快照与未读来源 | `schema.prisma:1218-1224` 在 `Conversation` 保存 `lastMsgContent/Type/Time/SeqId/SenderId`；`chat.service.ts:155-171` 发送事务同时自增 `lastMsgSeqId` 与更新快照；`:191-194` 更新发送者已读；`:535` 用 `lastMsgSeqId - lastReadSeqId` 算未读；`recallMessage` `:348-355` 再改快照 | 活跃会话行锁热点；快照与消息/撤回/清空历史容易漂移；未读口径依赖快照 | I5、I8 |
+| 5 | 幂等语义不完整 | `chat.service.ts:95-106` 以客户端传入消息 `id` 查重，命中且发送者相同就直接返回旧消息，不比较请求内容/请求哈希；`:173-189` 创建与先查不原子；`forwardMessage` `:293-294` 每次生成新 `uuidv4()`，没有转发幂等 | 重试同 id 不同内容被静默吞掉；并发/转发重试产生重复或部分失败 | I6 |
+| 6 | 聊天事件没有持久化 outbox | `chat.service.ts:239-257` 在事务提交后直接 `eventEmitter.emit`，`:368`、`:483` 同样提交后发射；只有 AI 场景在 `:196-207` 同事务写 `AiTaskOutbox`（模型见 `schema.prisma:1359`） | 提交后进程崩溃或多实例环境下事件可丢失；实时事件不可重放/审计 | I7、I11 |
+| 7 | 单聊会话缺少数据库唯一约束 | `schema.prisma:1193-1257` 的 `Conversation` 没有用户对唯一键；`chat.service.ts:867-890` 的 `ensureDirectConversation` 先 `findFirst` 再 `create`，双方都设为 `OWNER`（`:884-885`）；并发请求可绕过先查 | 同一用户对产生重复单聊会话，读写分散到多条会话 | I9 |
+| 8 | 已读/未读语义不可靠 | `chat.service.ts:454-479` `markAsRead` 直接把 `lastReadSeqId` 设为 `targetSeqId`，无单调保护；`:670-673` 群聊用 `findFirst` 取任意其他成员的 `lastReadSeqId` 作为 `partnerLastReadSeqId`；`:917-924` 新成员创建未初始化读起点（schema `:1463` 默认 0）；`:418-421` 清空历史只写 `clearedSeqId`，未读计算 `:535` 未考虑该边界 | 已读可回退；新成员历史全算未读；群已读回执无意义；清空历史后未读数错误 | I8 |
+| 9 | 撤回/转发破坏消息不可变与原子性 | `chat.service.ts:328-341` 撤回原地修改 `content/type/meta` 并写入 `recalledContent`（schema `:1317-1322`）；`:278-310` 转发循环调用发送且只记录错误，没有源/目标权限校验与幂等 | 消息事实被改写，审计与事件重放语义不清；转发结果不完整、失败不可补偿 | I4、I3、I6 |
+| 10 | 角色/身份模型混乱，缺少 app 与能力策略 | `schema.prisma:1232-1233` 用 `handlerId='awaiting_human'` 魔法字符串；`chat.service.ts:884-885` 单聊双方同为 `OWNER`；`:828-832` 客服 Bot 复用真实用户并作为 `ChatMember` 加入；`ChatMember` 仅 `userId` 未区分 human/bot/agent，也没有 app 作用域与能力策略 | 无法表达 app 级身份、人工专用、Bot/Agent 参与者与可配置功能；权限规则散落且易误判 | I10、I2、I3 |
+
+### Reusable Directions
+
+- `ChatMessage` 的 `@@unique([conversationId, seqId])`（`schema.prisma:1336`）证明会话内 seq 唯一约束是正确方向，Cairn 保留并强化为不变量 I5。
+- `AiTaskOutbox`（`schema.prisma:1355-1359`、`chat.service.ts:196-207`）的「状态变更与投递任务同事务落库」方向可推广为 IM 全量事件 outbox（I7），不只服务 AI。
+- `ChatMessageHide`（`schema.prisma:1342-1353`）按用户隐藏消息的思路可保留为独立动作，但必须补成员校验、与消息不可变约束配合（I4）。
+- 撤回仅发送者、可配置时间窗等业务规则可以保留为默认策略，但实现必须从「原地改消息」改为独立动作/事件；转发应按目标返回明确结果并支持幂等。
+
+## Cairn Hard Invariants
+
+- **I1 单写者与数据所有权**：Go Gateway 独占 IM 数据库与迁移，只有 Go 进程写入 IM 状态；其他服务（含未来 Python AI）只通过契约交互，禁止直连或跨库 SQL。
+- **I2 通用核心不耦合业务/AI/评测**：IM 核心表只包含通用会话、参与者、消息、动作、事件与能力策略；业务数据用外部引用/扩展元数据表达；AI、评测、转人工字段不进入 IM 核心模型。
+- **I3 服务端强制鉴权与能力策略**：每次读写都在服务端检查 app/principal、有效成员关系、会话角色与能力策略（含禁言/全员禁言、人工专用、语音开关等），在状态写入前 fail closed；客户端参数不能绕过。
+- **I4 消息不可变，动作独立**：已落库消息的 `content/type/meta` 不再原地改写；撤回、隐藏删除、转发、已读、清空历史等作为独立动作/事件记录，原始事实保留用于审计与重放，用户侧可见性由动作规则计算。
+- **I5 会话内单调 seq 与事务内分配**：每个会话内 seq 唯一且单调递增；seq 分配与消息写入在同一事务内完成；事件携带 seq；跨会话不承诺全局顺序。
+- **I6 请求幂等原子化**：写请求使用 `Idempotency-Key`（或等价键）+ 作用域（app/principal/operation）+ 请求哈希；同键同哈希重放同一结果，同键不同哈希返回明确冲突；幂等记录与实际状态变更原子提交；转发等批量写按目标返回明确结果并支持幂等。
+- **I7 持久化事件 outbox**：状态变更与事件 outbox 在同一数据库事务落库；投递至少一次，消费者按事件 id/seq 去重；实时推送、重连与审计都从持久化事件恢复，不依赖提交后的纯内存 emit。
+- **I8 可预测的已读/未读**：已读游标单调不回退；加入位置（`joined_seq`）、清空边界与已读游标是独立概念；未读数由明确公式计算；群聊已读回执按成员读取，不能取任意其他成员代替。
+- **I9 单聊唯一性由数据库兜底**：单聊会话对规范化用户对建立数据库唯一约束；get-or-create 必须处理并发冲突；单聊/群聊角色显式定义，不再出现双方默认 `OWNER` 的语义混乱。
+- **I10 身份与角色显式化**：app、principal、participant 分离；人类、Bot、Agent、操作员等参与者类型与角色显式枚举；禁止用魔法字符串表示状态；能力策略输入来自显式字段。
+- **I11 并发与多实例安全**：正确性依赖数据库约束、行锁/事务与 outbox，不依赖单进程内存；首版不引入 Redis/MQ 等新依赖；多实例投递与重放路径纳入测试。
+- **I12 可观测、审计与脱敏**：统一 request id/trace 与统一错误体；状态变更与特权操作写审计；结构化日志不输出 token、密钥或完整消息全文；迁移/启动校验与生产安全闸门 fail fast。
+
+## Open Questions
+
+以下问题不阻塞第 1 章，但进入对应章节前需要确认：
+
+1. **好友关系**：JoyMini schema 还有 `Friend`/`FriendRequest`（`apps/api/prisma/schema.prisma:1473`、`:1492`），之前确认的 IM 首版对齐清单未包含好友体系。默认不纳入首版；若需要，请确认是否追加到 B5 或单独立项。
+2. **人工客服工作台/SLA**：默认排除转人工队列、`claim/queue/reply/close/reopen/handler` 与 SLA 接口；如果 IM 首版需要供人工坐席使用的客服工作台后端，需追加约 1 个后端迭代。
+3. **身份接入协议与平台级角色**：首版 app/principal 如何映射外部身份（API Key、JWT 或外部身份导入）；除会话内 `OWNER/ADMIN/MEMBER` 外，是否需要平台级 app admin/operator 角色与配置写权限。
+4. **附件与语音的外部依赖**：对象存储选型与上传凭证格式、STUN/TURN/ICE 配置来源及外部 RTC 提供方；首版是否只提供适配器接口与 dev/test mock，生产接入留到部署阶段。
+5. **JoyMini 兼容口径**：后续是让 JoyMini 客户端/Flutter 直接改调 Cairn 新契约，还是额外提供 JoyMini 现有接口/字段兼容层；这会影响 Step 6 的迁移设计与前端迭代。
+6. **前端承载形态**：平台自带 Web IM 客户端 + 管理控制台，还是 JoyMini Flutter 客户端适配，或两者都要；只影响后端契约冻结后的前端迭代排期。

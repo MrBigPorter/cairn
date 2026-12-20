@@ -1,0 +1,52 @@
+## Purpose
+
+骨架草案：待 IM 总设计 Step 2 对应章节确认后细化；确认前不得进入实现。本能力定义 IM 首版共用的身份、访问与运行时地基，确保后续阶段在统一的主体模型、鉴权边界、错误与日志契约、迁移纪律上扩展。
+
+## ADDED Requirements
+
+### Requirement: 应用、主体与参与者身份模型
+
+系统 SHALL 以显式类型区分 app、principal 与 participant，MUST NOT 使用魔法字符串（如 `awaiting_human`）或复用真实用户记录表达系统/Bot/人工参与者；每个受保护请求 MUST 由服务端解析并校验 principal 及其所属 app、角色与参与者身份，MUST NOT 信任请求体或客户端声明的身份字段。
+
+#### Scenario: 合法 principal 访问成功
+
+- **WHEN** 调用方携带有效凭据访问 IM 接口，且凭据对应的 app、principal 与参与者均为启用状态
+- **THEN** 服务端解析出显式 principal 与 participant，业务处理只使用服务端解析结果，忽略请求体中的伪造身份字段
+
+#### Scenario: 非法或越权身份被拒
+
+- **WHEN** 请求缺失凭据、凭据无效/过期，或 principal 试图以不属于自己的 app/participant 身份访问资源
+- **THEN** 服务端返回契约定义的 401/403 错误体，不执行任何写操作，且响应不泄露资源是否存在
+
+### Requirement: IM 运行时、迁移与生产安全基线
+
+IM Gateway SHALL 提供统一错误体、request id 生成/沿用/回写、结构化日志与脱敏、`/health` 与 `/ready`、优雅退出，以及基于 PostgreSQL 17 + golang-migrate 的 IM 迁移基线；生产环境 MUST fail-fast 拒绝缺失/不安全配置与 mock 身份提供方，日志与错误响应 MUST NOT 泄露凭据、连接串、堆栈或 PII；数据库 schema 版本与必需扩展 MUST 在启动/就绪时校验，未就绪 MUST 拒绝新业务请求。
+
+#### Scenario: 依赖可用时就绪
+
+- **WHEN** IM Gateway 启动完成且 PostgreSQL 17 连接、schema 版本与必需配置校验通过
+- **THEN** `/health` 与 `/ready` 返回 200，响应包含服务名与版本且不含敏感信息
+
+#### Scenario: 数据库不可用或迁移未完成
+
+- **WHEN** PostgreSQL 连接失败、schema 版本不匹配或迁移处于 dirty 状态
+- **THEN** `/ready` 返回 503，新业务请求返回 503 且不执行副作用，日志记录失败原因但脱敏连接串与凭据
+
+#### Scenario: 生产环境不安全配置
+
+- **WHEN** `APP_ENV=prod` 且身份提供方仍为 mock、缺少必需密钥或启用了调试输出
+- **THEN** 进程启动失败并输出不含密钥的错误摘要，不进入监听状态
+
+### Requirement: IM 纯 Go 契约与测试基线
+
+IM 首版测试 MUST 以 Go 运行并读取 `contracts/*.json` 契约测试，MUST NOT 依赖 Python 进程；并发、幂等与数据库约束测试 MUST 使用真实 PostgreSQL 17 与正式迁移，并在 `go test -race -count=1` 下运行；测试用例 MUST 自备数据、禁止包级共享可变 fixture。对端尚未实现时不做跨语言一致性测试，但契约维度仍 MUST 按 Go 契约测试覆盖。
+
+#### Scenario: 纯 Go 契约测试通过
+
+- **WHEN** IM 测试读取 `contracts/*.json` 并对 IM 错误码、HTTP 状态、retryable 与错误体字段执行 Go 契约测试
+- **THEN** 契约测试通过，且运行过程中不启动 Python 服务或依赖 Python 环境
+
+#### Scenario: 迁移与数据库约束在真实 PostgreSQL 17 验证
+
+- **WHEN** 集成测试对空库执行正式 migration 并验证约束、事务回滚与索引行为
+- **THEN** 测试在 PostgreSQL 17 上通过，并且每个用例自行准备与清理数据，不依赖执行顺序

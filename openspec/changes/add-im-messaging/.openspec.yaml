@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-21
+goal: IM B2 会话与消息主链：会话基础、消息类型、发送/历史分页、会话内 seq 与请求幂等

@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-20
+skip_specs: true
+goal: IM 总设计（范围、JoyMini 审计与硬不变量）；不承载实现，实现按 B1–B7 独立 change 管理
