@@ -1,0 +1,84 @@
+name: cairn
+
+x-cairn-app: &cairn-app
+  image: cairn-gateway:${VERSION:-0.1.0}
+  build:
+    context: ../..
+    dockerfile: deploy/docker/gateway.Dockerfile
+    args:
+      VERSION: ${VERSION:-0.1.0}
+
+services:
+  postgres:
+    image: ${DATABASE_IMAGE:-postgres:17.7@sha256:2006493727bd5277eece187319af1ef82b4cf82cf4fc1ed00da0775b646ac2a4}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cairn_gateway}
+      POSTGRES_USER: ${POSTGRES_USER:-cairn_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cairn_dev_password}
+      POSTGRES_RUNTIME_PASSWORD: ${POSTGRES_RUNTIME_PASSWORD:-cairn_dev_password}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init/01-create-runtime-role.sh:/docker-entrypoint-initdb.d/01-create-runtime-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  migrate:
+    <<: *cairn-app
+    restart: "no"
+    command: ["/usr/local/bin/migrate"]
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      SERVICE_NAME: migrate
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      GATEWAY_MIGRATION_DATABASE_URL: postgres://${POSTGRES_USER:-cairn_migrator}:${POSTGRES_PASSWORD:-cairn_dev_password}@postgres:5432/${POSTGRES_DB:-cairn_gateway}?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gateway:
+    <<: *cairn-app
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      SERVICE_NAME: gateway
+      VERSION: ${VERSION:-0.1.0}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      GATEWAY_HTTP_ADDR: ":8080"
+      GATEWAY_HTTP_READ_HEADER_TIMEOUT_SECONDS: ${GATEWAY_HTTP_READ_HEADER_TIMEOUT_SECONDS:-5}
+      GATEWAY_HTTP_READ_TIMEOUT_SECONDS: ${GATEWAY_HTTP_READ_TIMEOUT_SECONDS:-10}
+      GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS: ${GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS:-10}
+      GATEWAY_HTTP_IDLE_TIMEOUT_SECONDS: ${GATEWAY_HTTP_IDLE_TIMEOUT_SECONDS:-30}
+      GATEWAY_READINESS_TIMEOUT_SECONDS: ${GATEWAY_READINESS_TIMEOUT_SECONDS:-2}
+      GATEWAY_SHUTDOWN_TIMEOUT_SECONDS: ${GATEWAY_SHUTDOWN_TIMEOUT_SECONDS:-10}
+      GATEWAY_DATABASE_URL: postgres://cairn_runtime:${POSTGRES_RUNTIME_PASSWORD:-cairn_dev_password}@postgres:5432/${POSTGRES_DB:-cairn_gateway}?sslmode=disable
+      GATEWAY_DB_CONNECT_TIMEOUT_SECONDS: ${GATEWAY_DB_CONNECT_TIMEOUT_SECONDS:-5}
+      GATEWAY_DB_MAX_CONNS: ${GATEWAY_DB_MAX_CONNS:-10}
+      GATEWAY_DB_MIN_CONNS: ${GATEWAY_DB_MIN_CONNS:-1}
+      GATEWAY_DB_CONN_MAX_LIFETIME_SECONDS: ${GATEWAY_DB_CONN_MAX_LIFETIME_SECONDS:-300}
+      GATEWAY_DB_STATEMENT_TIMEOUT_MILLISECONDS: ${GATEWAY_DB_STATEMENT_TIMEOUT_MILLISECONDS:-5000}
+      GATEWAY_DB_LOCK_TIMEOUT_MILLISECONDS: ${GATEWAY_DB_LOCK_TIMEOUT_MILLISECONDS:-2000}
+      GATEWAY_DB_IDLE_TRANSACTION_TIMEOUT_MILLISECONDS: ${GATEWAY_DB_IDLE_TRANSACTION_TIMEOUT_MILLISECONDS:-10000}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  postgres_data:
+    name: cairn_pgdata

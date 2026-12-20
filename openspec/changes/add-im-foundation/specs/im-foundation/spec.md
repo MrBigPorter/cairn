@@ -20,21 +20,46 @@
 
 ### Requirement: IM 运行时、迁移与生产安全基线
 
-IM Gateway SHALL 提供统一错误体、request id 生成/沿用/回写、结构化日志与脱敏、`/health` 与 `/ready`、优雅退出，以及基于 PostgreSQL 17 + golang-migrate 的 IM 迁移基线；生产环境 MUST fail-fast 拒绝缺失/不安全配置与 mock 身份提供方，日志与错误响应 MUST NOT 泄露凭据、连接串、堆栈或 PII；数据库 schema 版本与必需扩展 MUST 在启动/就绪时校验，未就绪 MUST 拒绝新业务请求。
+IM Gateway SHALL 启动时在 composition root 一次加载并聚合校验配置，失败 MUST fail-fast 且脱敏；IM Profile MUST 仅依赖 Go Gateway 与 PostgreSQL 17，未启用 AI 依赖 MUST NOT 成为必填或参与就绪。Gateway SHALL 提供统一错误体、request id、脱敏结构化日志、`/health` 与 `/ready`、优雅退出和 PostgreSQL 17 + golang-migrate 迁移基线；迁移 MUST 用迁移角色独立执行，运行时 MUST NOT 自动迁移或 DDL。生产 MUST fail-fast 拒绝不安全配置、mock 身份、调试与弱密钥；日志与错误 MUST NOT 泄露凭据、DSN、堆栈或 PII；schema 版本与 dirty 状态 MUST 启动/就绪校验，未就绪 MUST 拒绝新请求且无副作用。
+
+#### Scenario: 配置缺失或非法时启动失败
+
+- **WHEN** 启动时存在缺失或非法的必填配置（例如空 `GATEWAY_DATABASE_URL` 或非法 `GATEWAY_SHUTDOWN_TIMEOUT_SECONDS`）
+- **THEN** 进程聚合报告全部配置错误、以非零码退出且不监听端口，错误摘要不含密钥值、完整 DSN 或堆栈
+
+#### Scenario: 未启用的 AI 依赖不影响 IM 启动与就绪
+
+- **WHEN** `im` profile 启动时未配置 `AGENT_BASE_URL`、`TOOL_SERVICE_BASE_URL`、`RAG_SERVICE_BASE_URL` 等 AI 上游，且 Python/AI 服务未运行
+- **THEN** Gateway 正常完成配置校验与启动；`/health` 返回 200；数据库与迁移就绪时 `/ready` 返回 200
 
 #### Scenario: 依赖可用时就绪
 
-- **WHEN** IM Gateway 启动完成且 PostgreSQL 17 连接、schema 版本与必需配置校验通过
-- **THEN** `/health` 与 `/ready` 返回 200，响应包含服务名与版本且不含敏感信息
+- **WHEN** IM Gateway 启动完成且 PostgreSQL 17 连接可用、schema 版本与二进制期望一致、迁移非 dirty，当前启用依赖均通过校验
+- **THEN** `/health` 返回 200，`/ready` 返回 200，响应包含服务名与版本且不含敏感信息
 
 #### Scenario: 数据库不可用或迁移未完成
 
-- **WHEN** PostgreSQL 连接失败、schema 版本不匹配或迁移处于 dirty 状态
-- **THEN** `/ready` 返回 503，新业务请求返回 503 且不执行副作用，日志记录失败原因但脱敏连接串与凭据
+- **WHEN** PostgreSQL 连接失败/超时、schema 版本低于或高于期望、迁移版本表缺失或迁移处于 dirty 状态
+- **THEN** `/ready` 返回 503，新业务请求返回 503 且不执行写副作用；`/health` 仍仅反映进程存活；日志记录脱敏后的失败原因，不含连接串与凭据
+
+#### Scenario: 运行时禁止隐式迁移
+
+- **WHEN** Gateway 以运行时连接启动且数据库 schema 版本落后于二进制期望
+- **THEN** Gateway 不执行迁移或任何 DDL，`/ready` 返回 503 且业务请求被拒绝并返回 503
+
+#### Scenario: 优雅退出
+
+- **WHEN** 进程收到 SIGTERM 或 SIGINT 且存在在途请求
+- **THEN** 停止接受新连接，在 `GATEWAY_SHUTDOWN_TIMEOUT_SECONDS` 预算内等待在途请求完成并关闭连接池后退出；超过预算则取消在途请求并关闭剩余资源
+
+#### Scenario: 日志与错误脱敏
+
+- **WHEN** 启动校验、就绪失败或业务请求出错需要记录日志或返回错误响应
+- **THEN** 日志和响应中不出现数据库密码、完整 DSN、token、身份凭据、堆栈或 PII，只保留配置键名/脱敏标识、服务端 request id 与安全的错误码
 
 #### Scenario: 生产环境不安全配置
 
-- **WHEN** `APP_ENV=prod` 且身份提供方仍为 mock、缺少必需密钥或启用了调试输出
+- **WHEN** `APP_ENV=prod` 且存在任一不安全项：身份提供方仍为 mock、缺少必需密钥、使用已知弱密钥或示例密钥、启用调试输出
 - **THEN** 进程启动失败并输出不含密钥的错误摘要，不进入监听状态
 
 ### Requirement: IM 纯 Go 契约与测试基线

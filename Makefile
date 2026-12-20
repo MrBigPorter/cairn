@@ -1,7 +1,16 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help sync fmt docs-check validate-spec
+ifeq ($(wildcard .env),)
+COMPOSE_ENV :=
+else
+COMPOSE_ENV := --env-file .env
+endif
+COMPOSE := docker compose $(COMPOSE_ENV) -f deploy/docker/compose.yaml
+
+.PHONY: help sync fmt docs-check validate-spec \
+	up-db stop-db build-gateway migrate migrate-local serve-gateway up-gateway stop-gateway \
+	test-go test-integration test
 
 help:
 	@echo "cairn make targets"
@@ -10,6 +19,19 @@ help:
 	@echo "  make fmt              Format and lint Python code with ruff"
 	@echo "  make docs-check       Check relative links, standards files, contract JSON"
 	@echo "  make validate-spec    Validate all OpenSpec changes (--strict)"
+	@echo ""
+	@echo "IM profile (Go gateway + PostgreSQL 17)"
+	@echo "  make up-db            Start PostgreSQL 17 and wait for health"
+	@echo "  make stop-db          Stop PostgreSQL 17 (keeps data volume)"
+	@echo "  make build-gateway    Build gateway/migrate container image"
+	@echo "  make migrate          Run migrations in a one-shot container"
+	@echo "  make migrate-local    Run migrations with local go toolchain (sources .env if present)"
+	@echo "  make serve-gateway    Run gateway locally with go run (sources .env if present)"
+	@echo "  make up-gateway       Build, migrate, and start gateway container (waits for health)"
+	@echo "  make stop-gateway     Stop gateway container"
+	@echo "  make test-go          Run all Go tests (integration tests skip without TEST_DATABASE_URL)"
+	@echo "  make test-integration Run PostgreSQL integration tests (requires TEST_DATABASE_URL)"
+	@echo "  make test             Run full Go suite (fails when TEST_DATABASE_URL is unset)"
 	@echo ""
 	@echo "Planned quality gates (I5 task 6.3): make check, make check-matrix, make check-tests, make check-report, make verify"
 
@@ -33,3 +55,46 @@ validate-spec:
 		fi; \
 		echo "Validating $$change"; openspec validate "$$change" --strict; \
 	done
+
+up-db:
+	$(COMPOSE) up -d --wait postgres
+
+stop-db:
+	$(COMPOSE) stop postgres
+
+build-gateway:
+	$(COMPOSE) build migrate
+
+migrate: build-gateway
+	$(COMPOSE) run --rm migrate
+
+migrate-local:
+	@set -euo pipefail; \
+	if [ -f .env ]; then set -a; source .env; set +a; fi; \
+	cd go && go run ./cmd/migrate
+
+serve-gateway:
+	@set -euo pipefail; \
+	if [ -f .env ]; then set -a; source .env; set +a; fi; \
+	cd go && go run ./cmd/gateway
+
+up-gateway: build-gateway
+	$(COMPOSE) up -d --wait gateway
+
+stop-gateway:
+	$(COMPOSE) stop gateway
+
+test-go:
+	cd go && go test -race -count=1 ./...
+
+test-integration:
+	@if [ -z "$${TEST_DATABASE_URL:-}" ]; then \
+		echo "TEST_DATABASE_URL is required for make test-integration" >&2; exit 1; \
+	fi
+	cd go && go test -race -count=1 ./test/integration
+
+test:
+	@if [ -z "$${TEST_DATABASE_URL:-}" ]; then \
+		echo "TEST_DATABASE_URL is required for make test" >&2; exit 1; \
+	fi
+	cd go && go test -race -count=1 ./...

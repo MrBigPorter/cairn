@@ -1,6 +1,6 @@
 # Design
 
-> 本文件按步骤增量编写。当前仅包含第 1 章：范围、JoyMini 旧设计审计与 Cairn 硬不变量；后续章节在确认后逐章补充。
+> 本文件按步骤增量编写。当前包含第 1 章（范围、JoyMini 旧设计审计与 Cairn 硬不变量）与第 2 章（环境、部署拓扑、配置分层与 AI 扩展边界）；后续章节在确认后逐章补充。
 
 ## Context
 
@@ -119,3 +119,72 @@
 4. **附件与语音的外部依赖**：对象存储选型与上传凭证格式、STUN/TURN/ICE 配置来源及外部 RTC 提供方；首版是否只提供适配器接口与 dev/test mock，生产接入留到部署阶段。
 5. **JoyMini 兼容口径**：后续是让 JoyMini 客户端/Flutter 直接改调 Cairn 新契约，还是额外提供 JoyMini 现有接口/字段兼容层；这会影响 Step 6 的迁移设计与前端迭代。
 6. **前端承载形态**：平台自带 Web IM 客户端 + 管理控制台，还是 JoyMini Flutter 客户端适配，或两者都要；只影响后端契约冻结后的前端迭代排期。
+
+## Environment, Layering and AI Extension Boundary
+
+### Platform Conformity Constraints
+
+- **能力中台，不是业务后台**：IM 是 Cairn 的通用平台能力；参考应用和业务系统不进入部署拓扑、不拥有 IM 表，只以 app、principal、会话类型、能力策略和外部业务引用接入。
+- **app/principal 为一等边界**：受保护请求先解析 app 与 principal；成员、角色和功能开关按 app + 会话类型 + feature 在服务端判定；不得把 JoyMini 的特定业务语义、魔法字符串或业务字段写进 IM 核心表、环境名或配置键。
+- **业务策略不放进环境变量**：`APP_ENV` 和部署 profile 只描述运行环境与启动角色；按 app 的功能开关（语音、仅人工、未来是否允许 AI 参与）存数据库能力策略并写审计（B3），环境变量只承载进程注册、资源上限和基础设施绑定。
+- **契约优先、供应商可替换**：对外 HTTP/事件/错误遵循版本化契约；对象存储、语音 ICE/RTC、身份来源等外部依赖通过端口/适配器接入，dev/test 使用确定性替身，domain 不依赖具体供应商。
+- **模块化单体，保留拆分缝**：IM 首版是 Go `gateway` 内的独立能力模块，拥有自己的分层和表集，只通过显式端口与其他模块交互；未来可以沿同一边界拆分，而不改变外部契约或数据所有权。
+- **交付物不绑定单一应用**：IM 首版必须能独立构建、启动和测试；任何参考应用或未来 AI 接入都是可选扩展，不能成为 IM 主链的强制依赖。
+
+### Environment Dimensions and Deployment Profiles
+
+环境由两个正交维度组成，不得混用：
+
+| 维度 | 取值 | 作用 |
+|---|---|---|
+| `APP_ENV` | `dev` / `test` / `staging` / `prod` | 控制安全严格度、mock 许可、日志形态、seed/reset 与生产闸门；沿用 [architecture.md](../../../docs/architecture.md) §6.1 的环境矩阵 |
+| 部署 profile | `im`（首版）；后续可选 `ai` | 控制实际启动哪些运行角色；profile 不改变 `APP_ENV` 的安全语义，`APP_ENV` 也不能用来开关模块 |
+
+- **IM profile（首版）**：仅启动 Go `gateway` 与 PostgreSQL 17。不启动、不构建、不依赖 Python、LLM/embedding 服务、models profile、R2、toolservice、ragservice，也不引入 Redis、Celery 或消息队列。
+- **AI profile（后续可选）**：按需叠加独立的 Python `agent` 及所需服务；其配置、密钥和就绪检查与 IM 隔离。未启用 AI profile 时，IM 不读取、不校验 `AGENT_BASE_URL`、`TOOL_SERVICE_BASE_URL`、`RAG_SERVICE_BASE_URL` 等 AI 上游配置，这些配置缺失不能使 IM `/ready` 失败。
+- **参考应用不是部署单元**：业务接入不新增平台进程，不持有数据库表；只通过 app/principal、能力策略和外部业务引用使用 IM 能力。
+
+### Runtime Topology and Data Ownership
+
+- **部署形态**：IM 是 `gateway` 内的独立能力模块（模块化单体），沿用单一外部入口与单一写者；首版不新增独立 `imservice` 进程或第二个外部入口。模块边界必须清晰，为后续拆分保留缝。
+- **数据归属**：IM 数据归 `gateway`，使用 PostgreSQL 17 数据库 `cairn_gateway`，迁移目录为 `go/migrations/gateway/`。IM 表集由 IM 模块独占；其他模块不得直接读写或跨表 JOIN。迁移角色负责 DDL，运行时角色只有必要 DML 权限，生产禁用 AutoMigrate。
+- **通用核心约束**：IM 核心表不出现 AI、评测、转人工或业务字段；未来 AI 不持有 `cairn_gateway` 凭据，也不允许跨库或直连查询。
+- **IM 数据库镜像**：IM 不依赖 pgvector、`pg_textsearch` 或中文分词扩展，IM profile 使用官方 PostgreSQL 17 镜像并锁定具体 tag/digest；RAG/AI profile 再按 ADR 0000 使用带扩展的自定义 PostgreSQL 17 镜像，不把扩展依赖提前塞进 IM。
+- **环境拓扑**：
+  - `dev`：本地最小 compose 启动 PostgreSQL 17 与 `gateway`，使用合成数据；不启动 Python/AI 服务。
+  - `test`：每个测试套件使用独立 PostgreSQL 17 容器或测试库，不共享 schema；配置由测试直接注入，不依赖进程环境变量。
+  - `staging`：类生产部署、禁止 mock、独立合成数据，用于迁移、就绪与安全闸门验证。
+  - `prod`：使用同一不可变镜像、非 root 运行；迁移作为前置步骤并具备已验证备份/恢复点；仅 `gateway` 经受控入口对外，数据库不直接暴露；禁止 seed/reset/清理脚本。未来 AI 服务只作为内部可选单元，缺失时 IM 仍正常运行。
+- **依赖与就绪**：`/health` 只表示进程存活，不检查外部依赖；`/ready` 只检查当前 profile 已启用依赖（数据库连接、迁移版本与 dirty 状态、必要配置），返回 200/503 且不泄露连接串、密钥或内部细节。
+
+### Configuration Layers and Ownership
+
+- **加载与优先级**：沿用 [ADR 0000](../../../docs/adr/0000-tech-stack.md) §2.5——Go 使用显式 `viper.New()` + 逐键 `BindEnv`，优先级为默认值 < 非密钥可选文件 < 本地开发 `.env` < 进程环境；密钥在生产只从环境/密钥注入。配置在 composition root 一次性加载为强类型对象并校验，使用错误聚合一次报告全部非法项并 fail-fast；测试直接注入配置，禁止包级可变单例或 import 时读环境变量。
+- **命名空间与归属**：
+  - 通用：`APP_ENV`、`SERVICE_NAME`、`VERSION`、`LOG_LEVEL` 等；
+  - Gateway 进程：`GATEWAY_*`（监听地址、数据库连接、连接池、超时、优雅退出等）；
+  - IM 能力：`IM_*`（仅资源上限与连接/超时等进程级参数；具体键由对应阶段规格冻结后登记）；
+  - 未来 AI：`AGENT_*`、`LLM_*`、`EMBEDDING_*` 等只由 Python composition root 读取。模型 API key 不注入 IM 进程，数据库凭据不注入 Python 进程。
+- **权威变量表**：IM profile 的完整变量、默认值/合成值、必填性与密钥标记以 [docs/environment.md](../../../docs/environment.md) 为准；本章不重复列出键清单，避免双份维护。
+- **安全闸门**：`APP_ENV=prod` 时禁止 mock、debug 和弱密钥；缺少必填配置或配置非法时启动失败并输出脱敏摘要；日志与错误响应不包含 DSN、token、密码、完整消息正文或堆栈。业务能力开关不得通过环境变量覆盖数据库能力策略。
+
+### Code Layering and Composition
+
+- **依赖方向**：严格遵循 `handler → service → domain ← repository/infrastructure`，另有只放通用能力的 `platform` 和显式装配的 composition root（`go/cmd/gateway/main.go`）。
+- **IM 映射**：沿用 `go/internal/gateway/{handler,service,domain,repository,client}`——handler 只做协议解析、校验 DTO、提取请求上下文和响应编码；service 负责用例、事务边界、幂等、能力策略调用与事件编排；domain 保持实体、规则、端口和领域错误，不依赖框架/DB/IO；repository 负责 SQL、迁移辅助与 outbox；infra 适配数据库、对象存储、ICE、时钟/ID 等外部依赖。
+- **环境差异只在装配层**：dev/test 替身与真实适配器均由 composition root 按配置选择；domain/service 不判断 `APP_ENV`，不 import AI 模块或模型 SDK。
+- **模块边界**：IM 模块只通过明确的端口与平台包、外部适配器交互；SQL 仅存在于 repository/infrastructure；跨模块不共享可变状态、不建立共享表写入路径。
+
+### AI Phase Extension Path
+
+- **阶段隔离**：IM 首版纯 Go，构建、启动、测试与验收不依赖 Python；未来 AI 作为独立可选运行单元（`ai` profile）加入。
+- **交互契约**：AI 消费 Go 发布的持久化事件 outbox，或经 Go API/契约拉取上下文；所有状态回写必须经 Go API/契约完成。AI 不得直连 IM 数据库，事件消费者必须按事件 id/seq 幂等去重。
+- **故障隔离**：AI 不可用、超时或未部署不得阻塞 IM 的发送、历史、已读与实时主链；写路径不得同步依赖 AI，必要的同步调用必须有超时与降级，不能把 AI 变成 IM 的强依赖。
+- **扩展位置**：AI、评测等专用数据通过扩展表、扩展元数据或独立服务保存；AI 参与者类型、角色语义与能力策略开关在 B3 能力策略中预留并由服务端强制；不向 IM 核心表添加 AI/评测/转人工字段。
+- **测试边界**：IM 测试不启动 Python；跨服务契约测试另立范围并读取共享契约 fixture，不与 IM 纯 Go 测试混在一起。
+
+### Non-Goals and Deferred Items
+
+- 首版不引入 Redis、外部消息队列、Celery、K8s/Helm、配置中心或自动发布平台。
+- 不在本章定义具体表结构、接口字段、迁移 SQL 或实现任务；这些在各阶段 change 的行为规格与实施任务中展开。
+- 不创建或修改实现文件；环境搭建与代码实现须在本章及 B1 对应设计确认后进行。

@@ -11,6 +11,8 @@
 | 数据库设计：表/迁移/版本、索引矩阵、任务租约、可观测性、备份恢复与回退 | [database.md](database.md) | architecture.md §4、各 change 的 `design.md` |
 | 接口、请求头、错误码、SSE 事件、兼容规则 | [contracts.md](contracts.md) + [contracts/error-codes.json](../contracts/error-codes.json)、[contracts/sse-events.json](../contracts/sse-events.json) | architecture.md §4.3、各 change 的 `specs/` |
 | 命名、目录、文件、模块、迁移、环境变量、文档路径 | [standards/naming-conventions.md](standards/naming-conventions.md) | architecture.md §7.2、各 change 的目录映射 |
+| 环境矩阵、IM profile 环境变量权威表、密钥规则、端口与卷 | [environment.md](environment.md) | architecture.md §6.1、各 change 的 `design.md` |
+| 开发指南、make 目标、本地启动与调试 | [development.md](development.md) | README.md、CLAUDE.md |
 | 代码注释、测试名、commit message 语言；文档语言 | [standards/language-conventions.md](standards/language-conventions.md) | CLAUDE.md、openspec/config.yaml |
 | 测试分层、写法、对抗性反查清单、测试矩阵、测试数据、覆盖率与门禁 | [standards/testing-standards.md](standards/testing-standards.md) | architecture.md §8.1/§9、各 change 的 `tasks.md` |
 | 开发闭环、风险分档、独立评审、证据表、逃逸 bug 回灌 | [standards/development-loop.md](standards/development-loop.md) | CLAUDE.md、README.md |
@@ -28,8 +30,6 @@
 
 以下文档尚不存在，按 [architecture.md §8](architecture.md#8-文档体系与测试文档标准规划) 的职责创建；创建时必须遵循上表权威关系，不复制规范全文：
 
-- `development.md`：开发指南、make 目标、调试与新增功能 checklist。
-- `environment.md`：环境矩阵、环境变量权威表、密钥规则、端口/卷与生产安全闸门。
 - `operations.md`：部署/启停/health/日志/指标/发布回滚/容量/故障目录/演练矩阵。
 - `security.md`：信任边界、鉴权、工具安全、注入、PII、容器与发布检查。
 - `testing.md`：测试指南与命令索引、缺陷等级、报告入口；规范性规则引用 [testing-standards.md](standards/testing-standards.md)。
