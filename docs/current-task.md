@@ -1,29 +1,28 @@
 # 当前任务
 
-> 更新时间：2026-12-22（IM B2 设计已确认；0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2 类型/校验/端口已落地；Go 目录规则收敛、IM domain 文件重排与全仓架构门禁已落地；迁移核心约束/授权 hunk、类型化 meta 契约与架构门禁待评审）
+> 更新时间：2026-12-22（IM B2 设计已确认；0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2 类型/校验/端口已落地；Go 目录规则收敛、IM domain 文件重排与全仓架构门禁已落地并归档；迁移核心约束/授权 hunk 与类型化 meta 契约待人工审查）
 > 本文件只记录“现在做到哪、下一步做什么”；详细规格以 OpenSpec change 为准，不在此复述。
 
 ## 当前阶段
 
 - **已完成**：IM B1 `add-im-foundation` 已归档为 [2026-12-21-add-im-foundation](../openspec/changes/archive/2026-12-21-add-im-foundation/tasks.md)，主 spec 为 [openspec/specs/im-foundation/spec.md](../openspec/specs/im-foundation/spec.md)。
 - **下一步迭代**：IM B2（总设计 change：`add-im-core`）
-- **OpenSpec change**：`add-im-messaging`（并行：`add-go-architecture-gates`）
+- **OpenSpec change**：`add-im-messaging`（`add-go-architecture-gates` 已归档）
 - **规格入口**：[openspec/changes/add-im-messaging/tasks.md](../openspec/changes/add-im-messaging/tasks.md)
 - **设计入口**：[openspec/changes/add-im-messaging/design.md](../openspec/changes/add-im-messaging/design.md)
-- **架构门禁入口**：[openspec/changes/add-go-architecture-gates/tasks.md](../openspec/changes/add-go-architecture-gates/tasks.md)
-- **状态**：🟨 B2 实施中：`0003_im_messaging_baseline` 迁移与真实 PostgreSQL 17 迁移/权限测试（含约束、失败注入与 dirty 恢复）、`domain/im` tasks 3.1/3.2（枚举/外部引用/严格 payload/meta 校验/中性端口/类型化错误）已落地并通过全量 `go test -race -count=1 ./...`；`add-go-architecture-gates` 已实施完成（过渡期目录规则、IM domain 按聚合/概念重排、`go/test/architecture` 门禁与 `make arch-check`）；迁移核心约束/授权 hunk、类型化 meta 契约与架构门禁待评审；其余 `[AI写]` 细节与 `[人写]` 核心按 tasks.md 推进。
+- **架构门禁入口**：[openspec/changes/archive/2026-12-22-add-go-architecture-gates/tasks.md](../openspec/changes/archive/2026-12-22-add-go-architecture-gates/tasks.md)
+- **状态**：🟨 B2 实施中：`0003_im_messaging_baseline` 迁移与真实 PostgreSQL 17 迁移/权限测试（含约束、失败注入与 dirty 恢复）、`domain/im` tasks 3.1/3.2（枚举/外部引用/严格 payload/meta 校验/中性端口/类型化错误）已落地并通过全量 `go test -race -count=1 ./...`；`add-go-architecture-gates` 已实施完成并归档（过渡期目录规则、IM domain 按聚合/概念重排、`go/test/architecture` 门禁与 `make arch-check`）；迁移核心约束/授权 hunk 与类型化 meta 契约待人工审查；其余 `[AI写]` 细节与 `[人写]` 核心按 tasks.md 推进。
 
 ## 下一步
 
 - [ ] 人工审查 `0003_im_messaging_baseline.up.sql` 核心约束/授权 hunk 与 `domain/im` 类型化 meta 契约；审查通过后勾选 tasks.md 2.1
-- [ ] 确认 `add-go-architecture-gates` 复验结果（独立评审 1 阻塞/2 重要/5 建议均已修复）并归档
 - [ ] 按 tasks.md 进入第 4/5 节：`[人写]` 仓储/服务核心与 `[AI写]` 查询/通用创建/适配器细节分工推进
 - [ ] 人工确认 `add-platform-architecture` 架构冻结文档；确认后另立迁移 change 按 `internal/platform` + `internal/modules` + `internal/apps` 一次整体搬迁现有 gateway 模块
 - [ ] 后续按路线图推进 B3–B7 与 I5–I8 核心链路
 
 ## 最近完成
 
-- 2026-12-22：`add-go-architecture-gates` 落地并通过独立评审修复复验：过渡期 gateway 遗留路径白名单与迁移时一次整体搬迁规则统一（含命名规范 §2/§3.1 对齐）；`domain/im` 源文件/测试按聚合/概念重排且行为不变；`go/test/architecture` 全仓门禁覆盖泛名源/测试文件、测试配对、domain 仅标准库、全目录白名单、同模块双目录并存、缺失根目录/解析错误传播与 B1 精确路径基线例外；`make arch-check` 已加入并通过；全量 `go test -race -count=1 ./...`（25 包 ok + 1 包无测试文件）、`make docs-check`、`make validate-spec`、OpenSpec strict 校验与 `git diff --check` 通过。
+- 2026-12-22：`add-go-architecture-gates` 落地并通过独立评审修复复验：过渡期 gateway 遗留路径白名单与迁移时一次整体搬迁规则统一（含命名规范 §2/§3.1 对齐）；`domain/im` 源文件/测试按聚合/概念重排且行为不变；`go/test/architecture` 全仓门禁覆盖泛名源/测试文件、测试配对、domain 仅标准库、全目录白名单、同模块双目录并存、缺失根目录/解析错误传播与 B1 精确路径基线例外；`make arch-check` 已加入并通过；全量 `go test -race -count=1 ./...`（25 包 ok + 1 包无测试文件）、`make docs-check`、`make validate-spec`、OpenSpec strict 校验与 `git diff --check` 通过；已归档为 [2026-12-22-add-go-architecture-gates](../openspec/changes/archive/2026-12-22-add-go-architecture-gates/tasks.md)。
 - 2026-12-22：B2 `domain/im` tasks 3.1/3.2（`[AI写]`）落地：会话/消息/角色/错误枚举，外部引用组合规则，7 类严格类型化 content/meta 校验与 64 KiB/2048 B/8 KiB/SYSTEM 内部路径，UUIDv7/Clock/`SendPolicy`/`MessageEventRecorder` 中性端口与类型化错误；`go test -race -count=1 ./...` 全量通过（待独立评审）。
 - 2026-12-22：`0003_im_messaging_baseline` 迁移与真实 PostgreSQL 17 迁移/权限测试落地并通过全量 `go test -race -count=1 ./...`（核心约束/授权 hunk 待人工审查）。
 - 2026-12-21：`add-im-foundation` 评审修复提交 `25ab152`；全量 `go test -race -count=1 ./...` 25 包通过（24 ok + 1 无测试文件）；`openspec archive add-im-foundation --yes` 归档为 `2026-12-21-add-im-foundation`，创建主 spec `openspec/specs/im-foundation/spec.md`；[测试报告](test-reports/2026-12-21-add-im-foundation.md) 同步归档路径。

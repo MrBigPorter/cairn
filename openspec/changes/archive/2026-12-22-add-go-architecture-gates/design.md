@@ -2,7 +2,7 @@
 
 ## Context
 
-[add-platform-architecture](../add-platform-architecture/design.md) 已冻结目标目录树 `internal/platform` + `internal/modules/<capability>` + `internal/apps/<process>`，并约定现有 `internal/gateway` 实现由后续独立迁移 change 承接。但 [go-engineering.md](../../../docs/standards/go-engineering.md) 同时写着「新代码按目标结构落位」，与 B2 继续在 `internal/gateway` 落地 domain/service/repository/handler 的现状冲突。命名规范对 domain 文件的聚合/概念规则也只靠人工评审，本次 `domain/im` 已出现按语法种类归堆和孤儿测试文件。
+[add-platform-architecture](../../add-platform-architecture/design.md) 已冻结目标目录树 `internal/platform` + `internal/modules/<capability>` + `internal/apps/<process>`，并约定现有 `internal/gateway` 实现由后续独立迁移 change 承接。但 [go-engineering.md](../../../../docs/standards/go-engineering.md) 同时写着「新代码按目标结构落位」，与 B2 继续在 `internal/gateway` 落地 domain/service/repository/handler 的现状冲突。命名规范对 domain 文件的聚合/概念规则也只靠人工评审，本次 `domain/im` 已出现按语法种类归堆和孤儿测试文件。
 
 ## Decisions
 

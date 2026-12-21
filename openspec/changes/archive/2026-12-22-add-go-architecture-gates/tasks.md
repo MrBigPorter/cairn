@@ -1,6 +1,6 @@
 # Tasks
 
-> 状态：实施完成，独立评审 findings 已全部修复并复验，待归档；本 change 只涉及规则文档、不变行为文件重排与架构测试。所有实现任务为 `[AI写]`，完成后按独立评审协议复核。
+> 状态：已归档（2026-12-22）；实施完成，独立评审 findings 已全部修复并复验；本 change 只涉及规则文档、不变行为文件重排与架构测试。所有实现任务为 `[AI写]`，完成后按独立评审协议复核。
 
 ## 1. 规则收敛
 
@@ -48,8 +48,8 @@
 
 | 需求/风险 | 证据（测试名或命令） | 最近结果 | 谁验的 |
 |---|---|---|---|
-| domain/im 重排不改变行为 | `cd go && go test -race -count=1 ./...`（带真实 PostgreSQL 17） | 2026-12-22：独立评审修复后复验，25 包 ok + 1 包无测试文件，全量通过（含 `domain/im`、`test/architecture`、`test/integration`）；未发现行为/导出 API 回归 | AI 实现 + fresh 独立评审（findings 已修复，待归档确认） |
-| 架构门禁检查与反例 | `cd go && go test -race -count=1 ./test/architecture`、`make arch-check` | 2026-12-22：独立评审修复（泛名测试绕过、同模块双目录、无 Go 目录、容器直放 Go 文件、解析错误）后复验，正例、反例、目标目录与基线例外测试全部通过 | AI 实现 + fresh 独立评审（findings 已修复，待归档确认） |
-| 规则文档与 OpenSpec 合法 | `make docs-check`、`make validate-spec` | 2026-12-22：过渡期表述已统一，`docs-check: OK`，全部 change 校验通过 | AI 实现 + fresh 独立评审（findings 已修复，待归档确认） |
+| domain/im 重排不改变行为 | `cd go && go test -race -count=1 ./...`（带真实 PostgreSQL 17） | 2026-12-22：独立评审修复后复验，25 包 ok + 1 包无测试文件，全量通过（含 `domain/im`、`test/architecture`、`test/integration`）；未发现行为/导出 API 回归 | AI 实现 + fresh 独立评审（findings 已修复，已归档） |
+| 架构门禁检查与反例 | `cd go && go test -race -count=1 ./test/architecture`、`make arch-check` | 2026-12-22：独立评审修复（泛名测试绕过、同模块双目录、无 Go 目录、容器直放 Go 文件、解析错误）后复验，正例、反例、目标目录与基线例外测试全部通过 | AI 实现 + fresh 独立评审（findings 已修复，已归档） |
+| 规则文档与 OpenSpec 合法 | `make docs-check`、`make validate-spec` | 2026-12-22：过渡期表述已统一，`docs-check: OK`，全部 change 校验通过 | AI 实现 + fresh 独立评审（findings 已修复，已归档） |
 | 本 change 结构合法 | `openspec validate add-go-architecture-gates --strict` | 2026-12-22：valid（`skip_specs: true`） | AI 实现 + fresh 独立评审 |
 | 无空白/冲突标记 | `git diff --check` | 2026-12-22：无输出，通过 | AI 实现 + fresh 独立评审 |
