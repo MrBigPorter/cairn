@@ -1,6 +1,6 @@
 # 当前任务
 
-> 更新时间：2026-12-21（IM B1 已提交并归档；下一步进入 B2 设计补全）
+> 更新时间：2026-12-22（IM B2 设计已确认；0003 迁移与真实 PostgreSQL 17 迁移/权限测试已落地，核心约束/授权 hunk 待人工审查）
 > 本文件只记录“现在做到哪、下一步做什么”；详细规格以 OpenSpec change 为准，不在此复述。
 
 ## 当前阶段
@@ -10,12 +10,12 @@
 - **OpenSpec change**：`add-im-messaging`
 - **规格入口**：[openspec/changes/add-im-messaging/tasks.md](../openspec/changes/add-im-messaging/tasks.md)
 - **设计入口**：[openspec/changes/add-im-messaging/design.md](../openspec/changes/add-im-messaging/design.md)
-- **状态**：🟨 B2 为骨架草案，待补 IM 总设计对应章节、细化 design/spec/tasks，并按 [development-loop.md §3.1](standards/development-loop.md#31-核心手写细节代写) 标注 `[人写]` / `[AI写]` 分工后经人确认。
+- **状态**：🟨 B2 实施中：`0003_im_messaging_baseline` 迁移与真实 PostgreSQL 17 迁移/权限测试（含约束、失败注入与 dirty 恢复）已落地并通过全量 `go test -race -count=1 ./...`；核心约束/授权 hunk 待人工审查；其余 `[AI写]` 细节与 `[人写]` 核心按 tasks.md 推进。
 
 ## 下一步
 
-- [ ] 补全 IM 总设计 B2 对应章节（会话模型、消息存储、seq、幂等、分页）并经人确认
-- [ ] 依据确认后的设计细化 `add-im-messaging` 的 design/spec/tasks 与七维测试矩阵，补充 `[人写]` 核心 / `[AI写]` 细节分工表并经人确认
+- [ ] 人工审查 `0003_im_messaging_baseline.up.sql` 核心约束/授权 hunk；审查通过后勾选 tasks.md 2.1
+- [ ] 继续 tasks 3.1 领域模型与端口（`[AI写]`）；`[人写]` 核心任务由人实现
 - [ ] 人工确认 `add-platform-architecture` 架构冻结文档；确认后另立迁移 change 按 `internal/platform` + `internal/modules` + `internal/apps` 渐进迁移现有 Go 代码
 - [ ] 后续按路线图推进 B3–B7 与 I5–I8 核心链路
 

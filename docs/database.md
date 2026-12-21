@@ -19,7 +19,7 @@
 | 模块 | 拥有服务 / 数据库 | 迁移目录 | 表范围（当前或规划） |
 |---|---|---|---|
 | `identity` | gateway / `cairn_gateway` | `go/migrations/gateway/` | `apps`、`api_keys`、`app_identity_sources`、`accounts`、`external_identities`、`principals`（平台身份与访问控制） |
-| `im` | gateway / `cairn_gateway` | `go/migrations/gateway/` | `participants` 及 B2–B7 会话/消息/成员/策略/outbox 表 |
+| `im` | gateway / `cairn_gateway` | `go/migrations/gateway/` | `participants`、`conversations`、`conversation_members`、`conversation_sequences`、`messages`、`message_idempotency`（B2）；B3–B7 策略/outbox/群生命周期/动作已读/附件表待后续登记 |
 | `conversation` | gateway / `cairn_gateway` | `go/migrations/gateway/` | 规划 I6：会话状态、审批、转人工、流式状态 |
 | `task` | 对应拥有服务（gateway/toolservice/ragservice） | 对应 `go/migrations/<service>/` | 规划 I8：长任务、进度、租约 |
 | `audit` | 各服务自有 | 对应 `go/migrations/<service>/` | 各服务 `audit_events` 审计表（append-only） |

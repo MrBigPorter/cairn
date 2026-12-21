@@ -6,7 +6,7 @@ IM 首版需要一份跨阶段共享的总设计，沉淀范围、JoyMini 旧设
 
 ## What Changes
 
-- 维护 IM 总设计文档 [design.md](design.md)，按步骤逐章补充；当前包含第 1 章：范围、JoyMini 旧设计审计与 Cairn 硬不变量。
+- 维护 IM 总设计文档 [design.md](design.md)，按步骤逐章补充；当前包含第 1 章：范围、JoyMini 旧设计审计与 Cairn 硬不变量，以及第 2–4 章草案（环境分层与 AI 扩展边界、身份与鉴权边界、B2 会话与消息主链边界；第 4 章待人工确认）。
 - 不承载实现代码、阶段行为规格或实现任务；阶段实现由以下独立 change 管理：
   - B1 平台地基与身份：[add-im-foundation](../archive/2026-12-21-add-im-foundation/proposal.md)
   - B2 会话与消息主链：[add-im-messaging](../add-im-messaging/proposal.md)
