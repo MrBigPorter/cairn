@@ -1,11 +1,11 @@
 # Design
 
-> 环境、运行时、数据库、身份模型与鉴权测试基线已按 IM 总设计第 2、3 章与 [docs/environment.md](../../../docs/environment.md) 补充；本轮只固化设计与契约，身份/鉴权实现任务保持未勾选，确认后按 tasks.md 第 5 节实施。
+> 环境、运行时、数据库、身份模型与鉴权测试基线已按 IM 总设计第 2、3 章与 [docs/environment.md](../../../../docs/environment.md) 补充；本轮只固化设计与契约，身份/鉴权实现任务保持未勾选，确认后按 tasks.md 第 5 节实施。
 
 ## Context
 
 - 变更范围与导航见 [proposal.md](proposal.md)；行为规格见 [specs/im-foundation/spec.md](specs/im-foundation/spec.md)。
-- 共享约束见 IM 总设计第 1 章（硬不变量）、第 2 章（环境与分层）与第 3 章（身份模型与鉴权边界）：[../add-im-core/design.md](../add-im-core/design.md)。
+- 共享约束见 IM 总设计第 1 章（硬不变量）、第 2 章（环境与分层）与第 3 章（身份模型与鉴权边界）：[../add-im-core/design.md](../../add-im-core/design.md)。
 - IM 首版为纯 Go；Go 是唯一外部入口与数据写者；不修改、不启动 Python 服务。
 - B1 身份方向：JoyMini 等业务后端继续负责用户登录；业务后端用带命名 API Key 向 Cairn 换票；Cairn 幂等映射平台账号、外部身份与 app principal，仅在请求 `im` scope 时创建 IM participant 投影，并签发短期平台访问令牌。平台身份层、token 与身份来源端口跨 IM/未来 AI 共用；app 是接入平台/租户边界，同一平台多个后端共享 app、使用多把 API Key。Cairn 暂不实现登录/OTP/OAuth，但保留 `accounts`、`app_identity_sources` 与 `IdentityAssertionVerifier` 端口供未来统一登录扩展。
 
@@ -43,7 +43,7 @@
 
 - 平台身份与 IM 归属 `gateway`：PostgreSQL 17 数据库 `cairn_gateway`，迁移目录 `go/migrations/gateway/`；平台身份表集（`apps`、`api_keys`、`app_identity_sources`、`accounts`、`external_identities`、`principals`）由平台身份模块独占，IM 表集（`participants` 及后续 IM 表）由 IM 模块独占；各模块只写自己的表、不跨表 JOIN，通过端口协作；未来 AI 不持有该库凭据。
 - 角色分离：`cairn_migrator` 负责迁移/DDL（owner），`cairn_runtime` 仅拥有必要 DML/序列权限、无 DDL、非超级用户；运行时禁止 GORM AutoMigrate 与其他隐式 DDL。
-- 迁移前置于服务启动，使用 `GATEWAY_MIGRATION_DATABASE_URL`，仅迁移步骤读取；运行时只使用 `GATEWAY_DATABASE_URL`。迁移文件合并后不可修改，采用 forward-only + expand-contract；破坏性变更需备份/恢复点和独立评审，细节沿用 [database.md](../../../docs/database.md) §2。
+- 迁移前置于服务启动，使用 `GATEWAY_MIGRATION_DATABASE_URL`，仅迁移步骤读取；运行时只使用 `GATEWAY_DATABASE_URL`。迁移文件合并后不可修改，采用 forward-only + expand-contract；破坏性变更需备份/恢复点和独立评审，细节沿用 [database.md](../../../../docs/database.md) §2。
 - 启动校验：配置合法后建立带超时/池上限的连接池，检查数据库连接、schema 版本与 dirty 状态；IM profile 不要求 pgvector/`pg_textsearch` 等扩展，仅在启用对应能力的 profile 中检查扩展。版本不匹配、dirty 或连接失败时不进入就绪，`/ready` 返回 503 且不执行写副作用。
 - `/health` 仅报告进程存活；`/ready` 检查当前 profile 的数据库连接、迁移版本/dirty 与必要配置，不检查未启用的 AI/工具/RAG 依赖；响应不暴露 DSN、凭据或堆栈。
 
@@ -90,7 +90,7 @@
 
 - `APP_ENV` 只控制 `dev`/`test`/`staging`/`prod` 的安全严格度；部署 `im` profile 只启动 Go `gateway` + PostgreSQL 17，不启动、不构建、不依赖 Python、LLM/embedding、models、R2、toolservice、ragservice、Redis/MQ。
 - 配置在 composition root 一次性强类型加载；优先级为默认值 < 非密钥可选文件 < 本地开发 `.env` < 进程环境；生产密钥只从环境/受控注入读取；错误聚合 fail-fast。测试直接注入配置，不依赖进程环境。
-- 命名空间：通用 `APP_ENV`/`SERVICE_NAME`/`VERSION`/`LOG_LEVEL`；进程 `GATEWAY_*`（`GATEWAY_HTTP_ADDR`、`GATEWAY_DATABASE_URL`、`GATEWAY_MIGRATION_DATABASE_URL`、`GATEWAY_SHUTDOWN_TIMEOUT_SECONDS` 等）；平台级身份与鉴权 `AUTH_*`（Go gateway 独占读取，IM 与未来 AI 共用同一套配置和令牌语义）；IM 能力 `IM_*` 只承载进程资源参数，不承载鉴权键。完整变量表与默认值以 [docs/environment.md](../../../docs/environment.md) 为准，不在此复制。
+- 命名空间：通用 `APP_ENV`/`SERVICE_NAME`/`VERSION`/`LOG_LEVEL`；进程 `GATEWAY_*`（`GATEWAY_HTTP_ADDR`、`GATEWAY_DATABASE_URL`、`GATEWAY_MIGRATION_DATABASE_URL`、`GATEWAY_SHUTDOWN_TIMEOUT_SECONDS` 等）；平台级身份与鉴权 `AUTH_*`（Go gateway 独占读取，IM 与未来 AI 共用同一套配置和令牌语义）；IM 能力 `IM_*` 只承载进程资源参数，不承载鉴权键。完整变量表与默认值以 [docs/environment.md](../../../../docs/environment.md) 为准，不在此复制。
 - **平台级身份配置键设计（实现任务 5.1 与 `docs/environment.md`、`.env.example`、config 校验同一变更登记；本轮不修改 `.env`/`.env.example`）**：
   - `AUTH_TOKEN_SIGNING_KEY`：平台访问令牌 HMAC-SHA256 签名密钥，密钥类配置；`staging/prod` 必须显式注入且长度 ≥ 32 字节；`dev/test` 允许合成值或测试注入；prod 闸门拒绝缺失、已知弱密钥、默认密钥与示例密钥。
   - `AUTH_TOKEN_SIGNING_KEY_ID`：当前签名密钥的 `kid`，写入 token header 并与验签密钥表对应；非空、规范化且不得与 previous keys 中的 `kid` 重复；`staging/prod` 必须显式注入，`dev/test` 允许测试注入或非敏感默认值。

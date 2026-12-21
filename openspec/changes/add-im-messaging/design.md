@@ -6,7 +6,7 @@
 
 - 变更范围见 [proposal.md](proposal.md)；行为骨架见 [specs/im-messaging/spec.md](specs/im-messaging/spec.md)。
 - 共享约束见 IM 总设计第 1 章：[../add-im-core/design.md](../add-im-core/design.md)，尤其 I1–I12。
-- 前置阶段：[../add-im-foundation/design.md](../add-im-foundation/design.md) 的身份、运行时与迁移基线。
+- 前置阶段：[../archive/2026-12-21-add-im-foundation/design.md](../archive/2026-12-21-add-im-foundation/design.md) 的身份、运行时与迁移基线。
 
 ## Goals / Non-Goals
 

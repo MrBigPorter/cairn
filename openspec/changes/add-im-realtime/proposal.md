@@ -36,4 +36,4 @@ JoyMini 旧设计缺少 IM 专用的持久事件 outbox，实时推送在事务�
 ## References
 
 - IM 总设计第 1 章：[../add-im-core/design.md](../add-im-core/design.md)
-- 前置阶段：[../add-im-foundation/proposal.md](../add-im-foundation/proposal.md)、[../add-im-messaging/proposal.md](../add-im-messaging/proposal.md)
+- 前置阶段：[../archive/2026-12-21-add-im-foundation/proposal.md](../archive/2026-12-21-add-im-foundation/proposal.md)、[../add-im-messaging/proposal.md](../add-im-messaging/proposal.md)

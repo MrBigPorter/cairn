@@ -36,4 +36,4 @@ JoyMini 旧设计把人工专用、Bot/语音等能力靠硬编码与身份魔�
 ## References
 
 - IM 总设计第 1 章：[../add-im-core/design.md](../add-im-core/design.md)
-- 依赖阶段：[../add-im-foundation/proposal.md](../add-im-foundation/proposal.md)、[../add-im-messaging/proposal.md](../add-im-messaging/proposal.md)
+- 依赖阶段：[../archive/2026-12-21-add-im-foundation/proposal.md](../archive/2026-12-21-add-im-foundation/proposal.md)、[../add-im-messaging/proposal.md](../add-im-messaging/proposal.md)

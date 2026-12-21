@@ -7,11 +7,11 @@
 | 变更 | `add-im-foundation`（capability `im-foundation`） |
 | 阶段 | IM B1：平台地基、身份模型、鉴权、环境/运行时与迁移基线 |
 | 仓库/分支 | `cairn` / `docs/im-identity-normalization` |
-| 实现提交 | `ffdba94`（`feat(im): implement platform identity and token auth foundation`）；独立评审后的修复在工作区（14 个既有代码/脚本/测试文件、新增 1 个测试文件、1 处文档修正，待提交） |
+| 实现提交 | `ffdba94`（`feat(im): implement platform identity and token auth foundation`）；评审修复提交 `25ab152`（`fix(im): address B1 review findings and record verification`）；归档 `2026-12-21-add-im-foundation` |
 | 测试日期 | 2026-12-21 |
 | 执行人 | AI（Claude Code） |
 | 独立评审 | fresh reviewer（AI），审查 `b02acbe..ffdba94`，0 阻塞 / 12 建议 |
-| 依据 | [proposal](../../openspec/changes/add-im-foundation/proposal.md)、[spec](../../openspec/changes/add-im-foundation/specs/im-foundation/spec.md)、[design](../../openspec/changes/add-im-foundation/design.md)、[tasks](../../openspec/changes/add-im-foundation/tasks.md) |
+| 依据 | [proposal](../../openspec/changes/archive/2026-12-21-add-im-foundation/proposal.md)、[spec](../../openspec/changes/archive/2026-12-21-add-im-foundation/specs/im-foundation/spec.md)、[design](../../openspec/changes/archive/2026-12-21-add-im-foundation/design.md)、[tasks](../../openspec/changes/archive/2026-12-21-add-im-foundation/tasks.md) |
 
 ## 2. 测试范围与依据
 
@@ -22,7 +22,7 @@
 
 ## 3. 测试计划摘要
 
-按 [design.md](../../openspec/changes/add-im-foundation/design.md) D5 与 [tasks.md](../../openspec/changes/add-im-foundation/tasks.md) 第 4 节执行：
+按 [design.md](../../openspec/changes/archive/2026-12-21-add-im-foundation/design.md) D5 与 [tasks.md](../../openspec/changes/archive/2026-12-21-add-im-foundation/tasks.md) 第 4 节执行：
 
 1. **正例**：换票成功/幂等、同 app 多命名 Key 共享、跨 app 隔离、合法令牌访问与伪造头覆盖、替代 verifier 与受控扩展 scope、无 `im` 不投影 participant、受控发放/轮换/撤销、生产强配置启动。
 2. **反例**：非法/撤销/缺失 API Key、非法字段与未知 scope、越权 scope、未登记来源、非子集 scope、畸形/缺失/过期/禁用身份令牌、缺 scope/跨 app/冒用、凭据混用与 query 凭据、超大请求体 413、非法迁移角色/权限。
@@ -103,7 +103,7 @@
 | IM 纯 Go 契约与测试基线 | 纯 Go 契约测试通过 | `TestErrorCodes_ContractMatchesRuntimeSpecs`、`TestErrorFor_MapsIdentityErrorsToContractCodes`、`TestDomainPackagesStayFrameworkAndModuleIndependent` | 通过 |
 | IM 纯 Go 契约与测试基线 | 迁移与数据库约束在真实 PostgreSQL 17 验证 | `TestIdentityMigration_CreatesSchemaConstraintsAndRuntimeGrants`、`TestIdentityMigration_DownAndReapply`、`TestIdentityMigration_FailureLeavesNoPartialIdentitySchema`、`TestIdentityProvisioningRepository_RejectsDuplicatesAndMissingRecords`、`TestIdentityRepository_ConcurrentExchangeCreatesSingleIdentityRows`、`TestGatewayMigrations_ApplyProbeRollbackAndReapply`、`TestMigrateUp_FailureLeavesNoPartialSchemaAndBlocksReadiness` | 通过 |
 
-**需求覆盖**：6/6 Requirement 均有映射；spec 中全部 Scenario 均映射到真实测试（数据量维度按 B1 范围标注不适用，原因见 [tasks.md](../../openspec/changes/add-im-foundation/tasks.md) 矩阵）。
+**需求覆盖**：6/6 Requirement 均有映射；spec 中全部 Scenario 均映射到真实测试（数据量维度按 B1 范围标注不适用，原因见 [tasks.md](../../openspec/changes/archive/2026-12-21-add-im-foundation/tasks.md) 矩阵）。
 
 ## 7. 四类场景与演练结果
 
@@ -160,7 +160,7 @@
 
 ## 10. 风险/结论/签署
 
-- **结论**：`add-im-foundation` 第 1–5 节任务完成；本地与真实 PostgreSQL 17 验证通过；独立评审无阻塞 finding，建议人工复核后合并并归档，归档时同步主 specs。
+- **结论**：`add-im-foundation` 第 1–5 节任务完成；本地与真实 PostgreSQL 17 验证通过；独立评审无阻塞 finding；2026-12-21 经用户确认提交并归档为 `2026-12-21-add-im-foundation`，主 spec 已同步到 `openspec/specs/im-foundation/spec.md`。
 - **残余风险**：
   - B2 必须实际挂载 `ProtectedAuth` 并在真实受保护业务路由上复用内部传播头与 scope 校验；本阶段只验证到测试路由与进程级公开接口。
   - 生产部署、密钥管理（KMS/Secret Manager）与多实例滚动发布未在真实环境演练；本轮仅验证配置闸门与多实例同配置验签/轮换单测。
@@ -171,15 +171,15 @@
 |---|---|---|---|
 | 开发与测试执行 | AI（Claude Code） | 实现与本地验证完成，提交人工复核 | 2026-12-21 |
 | 独立评审 | fresh reviewer（AI） | 0 阻塞 / 12 建议，处置见第 8 章 | 2026-12-21 |
-| 用户/负责人验收 | 待签署 | 待人工复核、合并与归档 | — |
+| 用户/负责人验收 | 用户 | 确认提交并归档 | 2026-12-21 |
 
 ## 11. 附件与证据
 
 - 本报告：[docs/test-reports/2026-12-21-add-im-foundation.md](2026-12-21-add-im-foundation.md)
-- 任务清单、七维矩阵与证据表：[openspec/changes/add-im-foundation/tasks.md](../../openspec/changes/add-im-foundation/tasks.md)
-- 规格与场景：[openspec/changes/add-im-foundation/specs/im-foundation/spec.md](../../openspec/changes/add-im-foundation/specs/im-foundation/spec.md)
-- 设计与 D5 测试计划：[openspec/changes/add-im-foundation/design.md](../../openspec/changes/add-im-foundation/design.md)
+- 任务清单、七维矩阵与证据表：[openspec/changes/add-im-foundation/tasks.md](../../openspec/changes/archive/2026-12-21-add-im-foundation/tasks.md)
+- 规格与场景：[openspec/changes/add-im-foundation/specs/im-foundation/spec.md](../../openspec/changes/archive/2026-12-21-add-im-foundation/specs/im-foundation/spec.md)
+- 设计与 D5 测试计划：[openspec/changes/add-im-foundation/design.md](../../openspec/changes/archive/2026-12-21-add-im-foundation/design.md)
 - 环境、发放/换票/轮换说明与冒烟证据：[docs/development.md](../development.md)「身份与鉴权冒烟证据」
 - 契约核对：[docs/contracts.md](../contracts.md)（平台访问令牌、内部传播头、401/403/413、脱敏审计字段）
-- 实现提交：`ffdba94`；评审修复位于当前分支工作区（14 个既有代码/脚本/测试文件、新增 `go/internal/gateway/transport/credentials_test.go`、1 处文档修正），待用户确认后提交。
+- 实现提交：`ffdba94`；评审修复提交：`25ab152`（14 个既有代码/脚本/测试文件、新增 `go/internal/gateway/transport/credentials_test.go`、文档修正与测试报告）；归档：`openspec/changes/archive/2026-12-21-add-im-foundation/`，主 spec：`openspec/specs/im-foundation/spec.md`。
 - 原始测试输出：2026-12-21 终端执行结果（第 5 章摘要）；未单独保存日志文件，自动化报告统计脚本尚未落地。

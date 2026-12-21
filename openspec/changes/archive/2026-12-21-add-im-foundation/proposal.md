@@ -32,9 +32,9 @@ IM 首版从零实现，B1 必须先建立所有后续阶段共用的平台地�
 
 - `go/`：新增或扩展 IM Gateway 的身份、鉴权、运行时与迁移基础；不改变既有契约行为。
 - `docs/`、`contracts/`：按对应设计章节同步错误、环境、数据库、测试与运维文档。
-- 契约与兼容：遵循 [architecture.md](../../../docs/architecture.md)、[contracts.md](../../../docs/contracts.md)、[database.md](../../../docs/database.md)，不破坏 I4/I5 既有契约。
+- 契约与兼容：遵循 [architecture.md](../../../../docs/architecture.md)、[contracts.md](../../../../docs/contracts.md)、[database.md](../../../../docs/database.md)，不破坏 I4/I5 既有契约。
 
 ## References
 
-- IM 总设计第 1 章：[../add-im-core/design.md](../add-im-core/design.md)（范围、JoyMini 审计与硬不变量 I1–I12）
-- 规范：[testing-standards.md](../../../docs/standards/testing-standards.md)、[development-loop.md](../../../docs/standards/development-loop.md)
+- IM 总设计第 1 章：[../add-im-core/design.md](../../add-im-core/design.md)（范围、JoyMini 审计与硬不变量 I1–I12）
+- 规范：[testing-standards.md](../../../../docs/standards/testing-standards.md)、[development-loop.md](../../../../docs/standards/development-loop.md)
