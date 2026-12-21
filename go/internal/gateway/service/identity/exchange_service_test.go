@@ -90,18 +90,20 @@ type externalKey struct {
 }
 
 type fakeIdentityRepo struct {
-	apps           map[string]identitydomain.App
-	accounts       map[string]identitydomain.Account
-	externals      map[externalKey]identitydomain.ExternalIdentity
-	principals     map[string]identitydomain.Principal // appID|accountID
-	appErr         error
-	ensureAcctErr  error
-	ensurePrincErr error
-	nextAccount    int
-	nextPrincipal  int
-	nextExternal   int
-	ensureAcctCall int
-	ensurePrinCall int
+	apps             map[string]identitydomain.App
+	accounts         map[string]identitydomain.Account
+	externals        map[externalKey]identitydomain.ExternalIdentity
+	principals       map[string]identitydomain.Principal // appID|accountID
+	appErr           error
+	appCalls         int
+	disableAppOnCall int
+	ensureAcctErr    error
+	ensurePrincErr   error
+	nextAccount      int
+	nextPrincipal    int
+	nextExternal     int
+	ensureAcctCall   int
+	ensurePrinCall   int
 }
 
 func newFakeIdentityRepo() *fakeIdentityRepo {
@@ -134,10 +136,14 @@ func (r *fakeIdentityRepo) seedDisabledPrincipal(appID, accountID string) identi
 }
 
 func (r *fakeIdentityRepo) FindAppByID(_ context.Context, appID string) (identitydomain.App, bool, error) {
+	r.appCalls++
 	if r.appErr != nil {
 		return identitydomain.App{}, false, r.appErr
 	}
 	app, ok := r.apps[appID]
+	if ok && r.disableAppOnCall > 0 && r.appCalls >= r.disableAppOnCall {
+		app.Status = identitydomain.StatusDisabled
+	}
 	return app, ok, nil
 }
 
@@ -700,6 +706,22 @@ func TestExchangeService_RejectsInvalidAndInactiveCredentials(t *testing.T) {
 		}
 		if len(h.identities.accounts) != 0 || h.transactor.calls != 0 || len(h.keys.touches) != 0 {
 			t.Fatalf("disabled app wrote state")
+		}
+	})
+
+	t.Run("app disabled after pre-transaction lookup", func(t *testing.T) {
+		h, key := seedStandardHarness(t, nil)
+		h.identities.disableAppOnCall = 2
+		_, err := h.service.Exchange(context.Background(), validExchangeInput(key))
+		if !errors.Is(err, identitydomain.ErrCredentialDisabled) {
+			t.Fatalf("Exchange() error = %v, want ErrCredentialDisabled", err)
+		}
+		if h.identities.appCalls < 2 {
+			t.Fatalf("app lookups = %d, want at least 2 (inside transaction recheck)", h.identities.appCalls)
+		}
+		if h.identities.ensureAcctCall != 0 || len(h.participants.calls) != 0 || len(h.keys.touches) != 0 {
+			t.Fatalf("disabled app inside transaction wrote state: accounts=%d participants=%d touches=%d",
+				h.identities.ensureAcctCall, len(h.participants.calls), len(h.keys.touches))
 		}
 	})
 

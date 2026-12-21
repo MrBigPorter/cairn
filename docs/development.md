@@ -177,5 +177,5 @@ make validate-spec
 | `up-db` 报端口已分配 | 本机已有 PostgreSQL 占用映射端口；在本地 `.env` 修改 `POSTGRES_HOST_PORT` 并同步数据库 URL 端口 |
 | `/ready` 返回 503 | 查看 gateway 日志中的脱敏失败原因；确认 `make up-db` healthy 且已执行 `make migrate`，并核对迁移版本与 dirty 状态 |
 | `make test-integration` / `make test` 报缺少 `TEST_DATABASE_URL` | 这是预期门禁行为；先启动本地数据库，在 `.env` 或命令环境中设置 `TEST_DATABASE_URL` |
-| 容器日志出现 `migrations_applied schema_version=1` | 迁移已成功执行；重复执行不产生新版本 |
+| 容器日志出现 `migrations_applied schema_version=2` | 迁移已成功执行；重复执行不产生新版本 |
 | 需要清理本地数据 | 没有自动 reset 目标；确认可丢弃后手动移除 `cairn` compose 项目的数据卷，或使用独立测试库 |

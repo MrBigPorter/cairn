@@ -5,6 +5,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"os"
@@ -253,10 +254,10 @@ func buildViper(keys []string, defaults map[string]any, opts Options) (*viper.Vi
 
 	effectiveAppEnv := "dev"
 	if value, ok := combined["app_env"]; ok {
-		effectiveAppEnv = fmt.Sprint(value)
+		effectiveAppEnv = strings.TrimSpace(fmt.Sprint(value))
 	}
 	if value, ok := os.LookupEnv("APP_ENV"); ok {
-		effectiveAppEnv = value
+		effectiveAppEnv = strings.TrimSpace(value)
 	}
 
 	if opts.DotEnvFile != "" && effectiveAppEnv != "prod" && effectiveAppEnv != "staging" {
@@ -688,7 +689,31 @@ func isWeakSigningKey(key string) bool {
 	case "password", "secret", "postgres", "cairn", "token-signing-key":
 		return true
 	}
-	return false
+	return isLowEntropyKey(key)
+}
+
+// isLowEntropyKey rejects keys that meet the byte-length floor but are built
+// from a tiny alphabet, repeated single characters, or digits alone.
+func isLowEntropyKey(key string) bool {
+	counts := make(map[rune]int)
+	runes := []rune(key)
+	hasLetter := false
+	for _, r := range runes {
+		counts[r]++
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			hasLetter = true
+		}
+	}
+	if !hasLetter || len(counts) < 8 {
+		return true
+	}
+	total := float64(len(runes))
+	entropy := 0.0
+	for _, count := range counts {
+		p := float64(count) / total
+		entropy -= p * math.Log2(p)
+	}
+	return entropy < 3.0
 }
 
 func isWeakSigningKeyID(id string) bool {
@@ -696,8 +721,16 @@ func isWeakSigningKeyID(id string) bool {
 	if lower == defaultSigningKeyID || lower == "" {
 		return true
 	}
-	for _, fragment := range []string{"example", "changeme", "default", "dev"} {
+	for _, fragment := range []string{"example", "changeme", "default", "not_for_production", "not-for-production"} {
 		if strings.Contains(lower, fragment) {
+			return true
+		}
+	}
+	for _, token := range strings.FieldsFunc(lower, func(r rune) bool {
+		return r == '-' || r == '_' || r == '.'
+	}) {
+		switch token {
+		case "dev", "development":
 			return true
 		}
 	}

@@ -1,6 +1,8 @@
 package transport
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"strings"
@@ -62,5 +64,23 @@ func looksLikeCredential(value string) bool {
 	if strings.HasPrefix(strings.ToLower(value), "bearer ") {
 		return true
 	}
-	return jwtLikePattern.MatchString(value)
+	if !jwtLikePattern.MatchString(value) {
+		return false
+	}
+	// Only treat three dot-separated segments as a token when the first
+	// segment is a JWT header; ordinary dotted values such as versions or
+	// dates must not be rejected as credentials.
+	headerSegment, _, _ := strings.Cut(value, ".")
+	rawHeader, err := base64.RawURLEncoding.DecodeString(headerSegment)
+	if err != nil {
+		return false
+	}
+	var header struct {
+		Alg string `json:"alg"`
+		Typ string `json:"typ"`
+	}
+	if err := json.Unmarshal(rawHeader, &header); err != nil {
+		return false
+	}
+	return header.Alg != "" || header.Typ == "JWT"
 }

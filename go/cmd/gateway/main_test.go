@@ -100,10 +100,13 @@ func TestBuildServerOptions_MountsTokenExchangeAndProtectedAuth(t *testing.T) {
 // Type: negative
 func TestBuildServerOptions_RejectsInvalidAuthConfigurationWithoutLeakingSecrets(t *testing.T) {
 	cfg := testGatewayConfig()
-	cfg.Auth.SigningKey = ""
+	cfg.Auth.SigningKey = "short-TEST_SECRET_MARKER"
 	_, err := buildServerOptions(cfg, nil)
 	if err == nil {
 		t.Fatal("buildServerOptions() error = nil, want invalid auth configuration error")
+	}
+	if !strings.Contains(err.Error(), "signing key") {
+		t.Fatalf("buildServerOptions() error = %v, want signing key validation failure", err)
 	}
 	if strings.Contains(err.Error(), "TEST_SECRET_MARKER") {
 		t.Fatalf("buildServerOptions() error leaked secret: %v", err)

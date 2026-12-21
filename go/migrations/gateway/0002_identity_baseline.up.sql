@@ -136,19 +136,31 @@ CREATE TABLE participants (
 CREATE INDEX idx_participants_app_status ON participants (app_id, status);
 
 -- The runtime role gets DML only. Migrations remain owned by the migrator role.
+-- DELETE is limited to accounts (concurrent-exchange cleanup); every other
+-- identity table is append/update only so audit-bearing rows cannot be erased.
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cairn_runtime') THEN
-        EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-            public.apps,
-            public.api_keys,
-            public.app_identity_sources,
-            public.accounts,
-            public.external_identities,
-            public.principals,
-            public.participants
-            TO cairn_runtime';
-        EXECUTE 'REVOKE CREATE ON SCHEMA public FROM cairn_runtime';
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cairn_runtime') THEN
+        RAISE EXCEPTION 'cairn_runtime role is required before applying identity baseline migration';
     END IF;
+    EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE
+        public.apps,
+        public.api_keys,
+        public.app_identity_sources,
+        public.accounts,
+        public.external_identities,
+        public.principals,
+        public.participants
+        TO cairn_runtime';
+    EXECUTE 'GRANT DELETE ON TABLE public.accounts TO cairn_runtime';
+    EXECUTE 'REVOKE DELETE ON TABLE
+        public.apps,
+        public.api_keys,
+        public.app_identity_sources,
+        public.external_identities,
+        public.principals,
+        public.participants
+        FROM cairn_runtime';
+    EXECUTE 'REVOKE CREATE ON SCHEMA public FROM cairn_runtime';
 END
 $$;

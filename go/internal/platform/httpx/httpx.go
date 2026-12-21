@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"sort"
 	"sync"
 
@@ -17,6 +18,10 @@ import (
 )
 
 var configureOnce sync.Once
+
+// MaxJSONBodyBytes caps JSON request bodies decoded through BindJSON so a
+// single request cannot exhaust memory; larger payloads map to PAYLOAD_TOO_LARGE.
+const MaxJSONBodyBytes = 1 << 20
 
 // Configure applies process-wide Gin settings once: release mode (so route
 // tables are never printed and GIN_MODE is not trusted) and strict JSON decoding
@@ -54,6 +59,7 @@ func NewEngine() *gin.Engine {
 func BindJSON[T any](c *gin.Context) (T, error) {
 	Configure()
 	var req T
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxJSONBodyBytes)
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&req); err != nil {
@@ -61,7 +67,7 @@ func BindJSON[T any](c *gin.Context) (T, error) {
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return req, apperror.New(apperror.CodeInvalidRequest)
+		return req, bindError(err)
 	}
 	if binding.Validator != nil {
 		if err := binding.Validator.ValidateStruct(&req); err != nil {
@@ -72,6 +78,10 @@ func BindJSON[T any](c *gin.Context) (T, error) {
 }
 
 func bindError(err error) error {
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		return apperror.New(apperror.CodePayloadTooLarge)
+	}
 	appErr := apperror.New(apperror.CodeInvalidRequest)
 	var validationErrs validator.ValidationErrors
 	if errors.As(err, &validationErrs) && len(validationErrs) > 0 {

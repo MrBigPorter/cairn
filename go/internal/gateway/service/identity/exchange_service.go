@@ -211,6 +211,18 @@ func (s *ExchangeService) Exchange(ctx context.Context, input ExchangeInput) (Ex
 	}
 
 	txErr := s.transactor.WithinTransaction(ctx, func(txCtx context.Context) error {
+		// Re-check app status inside the transaction so an app disabled while
+		// the assertion verifier was running cannot still commit a token.
+		txApp, found, err := s.identities.FindAppByID(txCtx, app.ID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return fmt.Errorf("%w: app not found", identitydomain.ErrInvalidCredential)
+		}
+		if !txApp.Active() || txApp.ID != app.ID {
+			return fmt.Errorf("%w: app is not active", identitydomain.ErrCredentialDisabled)
+		}
 		account, external, err := s.identities.EnsureAccountForExternalIdentity(txCtx, identitydomain.ExternalIdentityInput{
 			Provider: assertion.Provider,
 			Issuer:   assertion.Issuer,

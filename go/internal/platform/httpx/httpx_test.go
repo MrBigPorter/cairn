@@ -168,3 +168,28 @@ func TestEngine_NoRouteReturnsUnifiedEnvelope(t *testing.T) {
 		t.Fatalf("unexpected envelope: %v", body)
 	}
 }
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: negative
+func TestBindJSON_RejectsOversizedPayloadWithPayloadTooLarge(t *testing.T) {
+	engine := newTestEngine()
+	body := `{"name":"` + strings.Repeat("a", httpx.MaxJSONBodyBytes) + `","count":1}`
+	req := httptest.NewRequest(http.MethodPost, "/bind", strings.NewReader(body))
+	req.Header.Set("X-Request-Id", "req-bind-413")
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), strings.Repeat("a", 64)) {
+		t.Fatal("413 response leaked request body content")
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if payload["code"] != "PAYLOAD_TOO_LARGE" || payload["request_id"] != "req-bind-413" {
+		t.Fatalf("unexpected envelope: %v", payload)
+	}
+}

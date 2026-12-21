@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -292,5 +294,78 @@ func TestLoad_ProductionAcceptStrongAuthConfiguration(t *testing.T) {
 
 	if _, err := Load(Options{}); err != nil {
 		t.Fatalf("Load() error = %v", err)
+	}
+}
+
+// Req: 身份来源扩展与生产安全闸门
+// Type: adversarial
+func TestLoad_TrimsAppEnvBeforeProductionDotEnvGate(t *testing.T) {
+	clearConfigEnv(t)
+	dir := t.TempDir()
+	dotEnvFile := filepath.Join(dir, ".env")
+	if err := os.WriteFile(dotEnvFile, []byte("LOG_LEVEL=debug\n"), 0o600); err != nil {
+		t.Fatalf("write dotenv file: %v", err)
+	}
+	t.Setenv("APP_ENV", " prod ")
+	t.Setenv("GATEWAY_DATABASE_URL", "postgres://cairn_runtime:StrongProdPassw0rd_2026@db.internal:5432/cairn_gateway?sslmode=require")
+	setValidProdAuthEnv(t)
+
+	cfg, err := Load(Options{DotEnvFile: dotEnvFile})
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.LogLevel != "info" {
+		t.Fatalf("prod env with surrounding whitespace loaded dotenv LOG_LEVEL=%q, want info", cfg.LogLevel)
+	}
+}
+
+// Req: 身份来源扩展与生产安全闸门
+// Type: adversarial
+func TestLoad_ProductionRejectsLowEntropySigningKeys(t *testing.T) {
+	tests := []struct {
+		name string
+		key  string
+	}{
+		{name: "single repeated character", key: strings.Repeat("a", 40)},
+		{name: "numeric sequence", key: strings.Repeat("0123456789", 4)},
+		{name: "short repeated pattern", key: strings.Repeat("ab", 20)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearConfigEnv(t)
+			t.Setenv("APP_ENV", "prod")
+			t.Setenv("LOG_LEVEL", "info")
+			t.Setenv("GATEWAY_DATABASE_URL", "postgres://cairn_runtime:StrongProdPassw0rd_2026@db.internal:5432/cairn_gateway?sslmode=require")
+			setValidProdAuthEnv(t)
+			t.Setenv("AUTH_TOKEN_SIGNING_KEY", tt.key)
+			_, err := Load(Options{})
+			if err == nil {
+				t.Fatal("Load() succeeded with low-entropy signing key")
+			}
+			if !strings.Contains(err.Error(), "AUTH_TOKEN_SIGNING_KEY") {
+				t.Fatalf("error %q does not mention AUTH_TOKEN_SIGNING_KEY", err.Error())
+			}
+			if strings.Contains(err.Error(), tt.key) {
+				t.Fatalf("error leaked signing key: %s", err.Error())
+			}
+		})
+	}
+}
+
+// Req: 身份来源扩展与生产安全闸门
+// Type: positive
+func TestLoad_ProductionAcceptsExplicitKeyIDContainingDevPrefix(t *testing.T) {
+	for _, kid := range []string{"device-2026", "developer-1"} {
+		t.Run(kid, func(t *testing.T) {
+			clearConfigEnv(t)
+			t.Setenv("APP_ENV", "prod")
+			t.Setenv("LOG_LEVEL", "info")
+			t.Setenv("GATEWAY_DATABASE_URL", "postgres://cairn_runtime:StrongProdPassw0rd_2026@db.internal:5432/cairn_gateway?sslmode=require")
+			setValidProdAuthEnv(t)
+			t.Setenv("AUTH_TOKEN_SIGNING_KEY_ID", kid)
+			if _, err := Load(Options{}); err != nil {
+				t.Fatalf("Load() rejected explicit production kid %q: %v", kid, err)
+			}
+		})
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math"
+	"regexp"
 	"strings"
 	"time"
 
@@ -17,12 +19,17 @@ import (
 )
 
 const (
-	tokenIssuerName = "cairn"
-	tokenAudience   = "cairn-api"
-	tokenTypeJWT    = "JWT"
-	algorithmHS256  = "HS256"
-	jtiByteLength   = 16
+	tokenIssuerName  = "cairn"
+	tokenAudience    = "cairn-api"
+	tokenTypeJWT     = "JWT"
+	algorithmHS256   = "HS256"
+	jtiByteLength    = 16
+	minSigningKeyLen = 32
+	minTokenTTL      = 60 * time.Second
+	maxTokenTTL      = 3600 * time.Second
 )
+
+var signingKeyIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // Config holds the signing and verification configuration for an Issuer.
 type Config struct {
@@ -61,23 +68,23 @@ type jwtClaims struct {
 
 // New constructs a token Issuer and validates its signing configuration.
 func New(cfg Config) (*Issuer, error) {
-	if cfg.SigningKey == "" {
-		return nil, fmt.Errorf("token: signing key is required")
+	if err := validateSigningKey(cfg.SigningKey); err != nil {
+		return nil, fmt.Errorf("token: signing key %w", err)
 	}
-	if cfg.SigningKeyID == "" {
-		return nil, fmt.Errorf("token: signing key id is required")
+	if err := validateSigningKeyID(cfg.SigningKeyID); err != nil {
+		return nil, fmt.Errorf("token: signing key id %w", err)
 	}
-	if cfg.TTL < time.Second || cfg.TTL%time.Second != 0 {
-		return nil, fmt.Errorf("token: ttl must be a positive whole number of seconds")
+	if cfg.TTL < minTokenTTL || cfg.TTL > maxTokenTTL || cfg.TTL%time.Second != 0 {
+		return nil, fmt.Errorf("token: ttl must be a whole number of seconds between %d and %d", int(minTokenTTL/time.Second), int(maxTokenTTL/time.Second))
 	}
 	verifyKeys := make(map[string][]byte, 1+len(cfg.PreviousVerifyKeys))
 	verifyKeys[cfg.SigningKeyID] = []byte(cfg.SigningKey)
 	for kid, key := range cfg.PreviousVerifyKeys {
-		if kid == "" {
-			return nil, fmt.Errorf("token: previous verify key id is required")
+		if err := validateSigningKeyID(kid); err != nil {
+			return nil, fmt.Errorf("token: previous verify key id %w", err)
 		}
-		if key == "" {
-			return nil, fmt.Errorf("token: previous verify key is required")
+		if err := validateSigningKey(key); err != nil {
+			return nil, fmt.Errorf("token: previous verify key %w", err)
 		}
 		if _, exists := verifyKeys[kid]; exists {
 			return nil, fmt.Errorf("token: duplicate kid %q across signing and previous keys", kid)
@@ -94,6 +101,78 @@ func New(cfg Config) (*Issuer, error) {
 		ttl:          cfg.TTL,
 		clock:        clock,
 	}, nil
+}
+
+func validateSigningKey(key string) error {
+	if key == "" {
+		return fmt.Errorf("is required")
+	}
+	if strings.TrimSpace(key) != key {
+		return fmt.Errorf("must not have leading or trailing whitespace")
+	}
+	if len(key) < minSigningKeyLen {
+		return fmt.Errorf("must be at least %d bytes", minSigningKeyLen)
+	}
+	lower := strings.ToLower(key)
+	for _, fragment := range []string{"example", "changeme", "change-me", "default", "dev_only", "dev-only", "not_for_production", "cairn_dev"} {
+		if strings.Contains(lower, fragment) {
+			return fmt.Errorf("must be an explicit strong key")
+		}
+	}
+	switch lower {
+	case "password", "secret", "postgres", "cairn", "token-signing-key":
+		return fmt.Errorf("must be an explicit strong key")
+	}
+	if isLowEntropyKey(key) {
+		return fmt.Errorf("must be an explicit strong key")
+	}
+	return nil
+}
+
+func isLowEntropyKey(key string) bool {
+	counts := make(map[rune]int)
+	runes := []rune(key)
+	hasLetter := false
+	for _, r := range runes {
+		counts[r]++
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			hasLetter = true
+		}
+	}
+	if !hasLetter || len(counts) < 8 {
+		return true
+	}
+	total := float64(len(runes))
+	entropy := 0.0
+	for _, count := range counts {
+		p := float64(count) / total
+		entropy -= p * math.Log2(p)
+	}
+	return entropy < 3.0
+}
+
+func validateSigningKeyID(id string) error {
+	if id == "" {
+		return fmt.Errorf("is required")
+	}
+	if !signingKeyIDPattern.MatchString(id) {
+		return fmt.Errorf("must be a normalized identifier")
+	}
+	lower := strings.ToLower(id)
+	for _, fragment := range []string{"example", "changeme", "default", "not_for_production", "not-for-production"} {
+		if strings.Contains(lower, fragment) {
+			return fmt.Errorf("must not be a weak or example identifier")
+		}
+	}
+	for _, token := range strings.FieldsFunc(lower, func(r rune) bool {
+		return r == '-' || r == '_' || r == '.'
+	}) {
+		switch token {
+		case "dev", "development":
+			return fmt.Errorf("must not be a weak or example identifier")
+		}
+	}
+	return nil
 }
 
 // Issue signs a new platform access token for the given app and principal.

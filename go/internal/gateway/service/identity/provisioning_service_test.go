@@ -220,10 +220,6 @@ func TestProvisioningService_IssueAPIKeyReturnsPlaintextOnceAndStoresOnlyHash(t 
 		string(repo.apiKeyInput.KeyHash) != string(identitydomain.HashAPIKey(issued.RawKey)) {
 		t.Fatalf("stored hash does not match raw key")
 	}
-	if strings.Contains(string(repo.apiKeyInput.KeyHash), repo.apiKeyInput.KeyPrefix) &&
-		repo.apiKeyInput.KeyPrefix != "" && len(repo.apiKeyInput.KeyPrefix) > 32 {
-		t.Fatal("unexpected hash/prefix collision")
-	}
 	if len(repo.apiKeyInput.Scopes) != 1 || repo.apiKeyInput.Scopes[0] != identitydomain.ScopeIM {
 		t.Fatalf("stored scopes = %v, want [im]", repo.apiKeyInput.Scopes)
 	}

@@ -341,11 +341,25 @@ func TestTokenIssuer_RejectsInvalidConfigurationAndIssueInput(t *testing.T) {
 		cfg  token.Config
 	}{
 		{name: "empty signing key", cfg: token.Config{SigningKey: "", SigningKeyID: "k1", TTL: time.Minute}},
+		{name: "short signing key", cfg: token.Config{SigningKey: "short-key", SigningKeyID: "k1", TTL: time.Minute}},
+		{name: "whitespace signing key", cfg: token.Config{SigningKey: " " + testKey1, SigningKeyID: "k1", TTL: time.Minute}},
+		{name: "low-entropy repeated signing key", cfg: token.Config{SigningKey: strings.Repeat("a", 40), SigningKeyID: "k1", TTL: time.Minute}},
+		{name: "low-entropy numeric signing key", cfg: token.Config{SigningKey: strings.Repeat("0123456789", 4), SigningKeyID: "k1", TTL: time.Minute}},
 		{name: "empty kid", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "", TTL: time.Minute}},
+		{name: "invalid kid", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "bad kid", TTL: time.Minute}},
+		{name: "weak dev kid", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "dev-1", TTL: time.Minute}},
+		{name: "weak example kid", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "example-1", TTL: time.Minute}},
 		{name: "zero ttl", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", TTL: 0}},
+		{name: "ttl below minimum", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", TTL: 59 * time.Second}},
+		{name: "ttl above maximum", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", TTL: 3601 * time.Second}},
+		{name: "ttl fractional seconds", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", TTL: 90 * time.Second / 2}},
 		{name: "conflicting previous kid", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", PreviousVerifyKeys: map[string]string{"k1": testKey2}, TTL: time.Minute}},
 		{name: "empty previous key", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", PreviousVerifyKeys: map[string]string{"k0": ""}, TTL: time.Minute}},
+		{name: "short previous key", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", PreviousVerifyKeys: map[string]string{"k0": "short-key"}, TTL: time.Minute}},
+		{name: "low-entropy previous key", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", PreviousVerifyKeys: map[string]string{"k0": strings.Repeat("a", 40)}, TTL: time.Minute}},
 		{name: "empty previous kid", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", PreviousVerifyKeys: map[string]string{"": testKey2}, TTL: time.Minute}},
+		{name: "invalid previous kid", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", PreviousVerifyKeys: map[string]string{"bad kid": testKey2}, TTL: time.Minute}},
+		{name: "weak previous kid", cfg: token.Config{SigningKey: testKey1, SigningKeyID: "k1", PreviousVerifyKeys: map[string]string{"dev-1": testKey2}, TTL: time.Minute}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

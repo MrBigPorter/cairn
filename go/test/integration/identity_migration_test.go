@@ -220,8 +220,12 @@ func TestIdentityMigration_CreatesSchemaConstraintsAndRuntimeGrants(t *testing.T
 			Scan(&canSelect, &canInsert, &canUpdate, &canDelete); err != nil {
 			t.Fatalf("check runtime privileges on %s: %v", table, err)
 		}
-		if !canSelect || !canInsert || !canUpdate || !canDelete {
-			t.Errorf("runtime DML privileges on %s = select:%v insert:%v update:%v delete:%v", table, canSelect, canInsert, canUpdate, canDelete)
+		if !canSelect || !canInsert || !canUpdate {
+			t.Errorf("runtime DML privileges on %s = select:%v insert:%v update:%v", table, canSelect, canInsert, canUpdate)
+		}
+		wantDelete := table == "accounts"
+		if canDelete != wantDelete {
+			t.Errorf("runtime DELETE privilege on %s = %v, want %v", table, canDelete, wantDelete)
 		}
 	}
 	var schemaCreate bool
