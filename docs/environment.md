@@ -34,6 +34,7 @@
 |---|---|---|
 | 通用 | 所有运行角色 | `APP_ENV`、`SERVICE_NAME`、`VERSION`、`LOG_LEVEL` 等 |
 | `GATEWAY_*` | Go gateway 进程 | 监听地址、数据库连接、连接池、超时与优雅退出等 |
+| `AUTH_*` | Go gateway 平台身份与鉴权（IM 与后续 AI 共用） | 平台访问令牌签名密钥/密钥标识/轮换验签密钥、令牌 TTL 与仅 dev/test 的 mock 身份开关；由 Go gateway 独占读取，具体键在 B1 身份实现任务 5.1 与 `.env.example`/配置校验同批登记；鉴权键不放入 `IM_*`，也不以单一环境变量枚举接入平台或身份提供方 |
 | `IM_*` | IM 能力模块 | 仅进程级资源上限与连接/超时等参数；具体业务规则按对应阶段规格冻结后登记，不作为能力策略开关 |
 | `AGENT_*` / `LLM_*` / `EMBEDDING_*` / `RERANK_*` / `VISION_*` 等 | Python AI 运行时（后续 `ai` profile） | 只由 Python composition root 读取；模型 API key 不得注入 gateway，数据库凭据不得注入 Python |
 | `R2_*` / `MODELS_*` 等 | 后续 AI/RAG 服务 | 仅未来 `ai` profile；IM 不读取、不校验 |
@@ -118,7 +119,7 @@
 - **`/ready`**：检查当前 profile 已启用的依赖——数据库连接、迁移版本/非 dirty 状态、必要配置；任一失败返回 503 且不执行副作用。IM-only 模式下不得把未启用的 AI/工具/RAG 服务纳入检查。
 - **启动校验**：非法或缺失的必填配置在一次错误聚合中报告并 fail-fast；运行时角色无法连接数据库或数据库不可用时拒绝进入就绪状态。
 - **生产安全闸门（`APP_ENV=prod`）**：
-  - 禁止 `debug` 日志、mock/示例身份提供方、示例数据库密码和未设置的必要密钥；
+  - 禁止 `debug` 日志、mock 身份（含 `AUTH_MOCK_IDENTITY_ENABLED=true`）、示例数据库密码和未设置的必要密钥；
   - 镜像使用固定 tag/digest、非 root、`.dockerignore` 排除 `.env`/`.git`/敏感目录；
   - 迁移先备份并保留恢复点；禁止 seed/reset/清理脚本进入生产；
   - 错误响应与日志不得包含 DSN、密码、token、完整消息正文或内部堆栈；只记录脱敏摘要和 `request_id`/`error_code` 等固定字段；

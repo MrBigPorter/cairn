@@ -1,6 +1,6 @@
 # Design
 
-> 本文件按步骤增量编写。当前包含第 1 章（范围、JoyMini 旧设计审计与 Cairn 硬不变量）与第 2 章（环境、部署拓扑、配置分层与 AI 扩展边界）；后续章节在确认后逐章补充。
+> 本文件按步骤增量编写。当前包含第 1 章（范围、JoyMini 旧设计审计与 Cairn 硬不变量）、第 2 章（环境、部署拓扑、配置分层与 AI 扩展边界）与第 3 章（身份模型与鉴权边界，B1）；后续章节在确认后逐章补充。
 
 ## Context
 
@@ -35,7 +35,7 @@
 
 | 模块 | 首版范围（JoyMini 对齐，经 Cairn 重新建模） | 后端迭代 |
 |---|---|---|
-| 平台地基与身份 | app/principal/participant 抽象；API 鉴权与 principal 解析；统一错误体/request id/结构化日志与脱敏；health/ready；PostgreSQL 迁移基线 | B1 |
+| 平台地基与身份 | 平台级 app/account/external identity/principal 与访问令牌；IM 仅拥有 participant 投影；API Key 换票、鉴权与范围校验；统一错误体/request id/结构化日志与脱敏；health/ready；PostgreSQL 迁移基线 | B1 |
 | 会话核心 | 单聊、群聊、人工客服/业务会话类型（通用外部业务引用，不拥有业务数据）；会话创建/列表/详情；消息历史分页与 seq | B2、B5 |
 | 群组与成员 | 成员与角色（OWNER/ADMIN/MEMBER）；邀请、入群审批、退群、踢人、群主转让、解散、群公告、个人禁言/全员禁言、群搜索、用户搜索 | B5 |
 | 消息主链 | 文本/图片/音频/视频/文件/位置/系统消息；发送、历史查询、会话内 seq、请求幂等；服务端成员与禁言/权限校验 | B2 |
@@ -115,7 +115,7 @@
 
 1. **好友关系**：JoyMini schema 还有 `Friend`/`FriendRequest`（`apps/api/prisma/schema.prisma:1473`、`:1492`），之前确认的 IM 首版对齐清单未包含好友体系。默认不纳入首版；若需要，请确认是否追加到 B5 或单独立项。
 2. **人工客服工作台/SLA**：默认排除转人工队列、`claim/queue/reply/close/reopen/handler` 与 SLA 接口；如果 IM 首版需要供人工坐席使用的客服工作台后端，需追加约 1 个后端迭代。
-3. **身份接入协议与平台级角色**：首版 app/principal 如何映射外部身份（API Key、JWT 或外部身份导入）；除会话内 `OWNER/ADMIN/MEMBER` 外，是否需要平台级 app admin/operator 角色与配置写权限。
+3. **身份接入协议与平台级角色**：已确认首版由业务后端负责用户登录，使用 App API Key 通过 Cairn 换票接口换取带 `im` scope 的短期平台访问令牌；平台账号、外部身份、principal、token 与身份来源端口属于跨 IM/AI 的平台身份层，未来可接 Cairn 统一登录；`app` 是接入平台/租户边界，同一平台多个后端共享 app 并通过多把 API Key 接入；不同业务平台使用不同 app；IM 仅拥有 participant 投影。B1 只做最小权限与受控 API Key，不做平台级角色表/完整 RBAC 与管理后台；平台级 app admin/operator 角色与配置写权限留待后续能力策略/管理迭代（见 [Identity Model and Auth Boundary](#identity-model-and-auth-boundary)）。
 4. **附件与语音的外部依赖**：对象存储选型与上传凭证格式、STUN/TURN/ICE 配置来源及外部 RTC 提供方；首版是否只提供适配器接口与 dev/test mock，生产接入留到部署阶段。
 5. **JoyMini 兼容口径**：后续是让 JoyMini 客户端/Flutter 直接改调 Cairn 新契约，还是额外提供 JoyMini 现有接口/字段兼容层；这会影响 Step 6 的迁移设计与前端迭代。
 6. **前端承载形态**：平台自带 Web IM 客户端 + 管理控制台，还是 JoyMini Flutter 客户端适配，或两者都要；只影响后端契约冻结后的前端迭代排期。
@@ -188,3 +188,84 @@
 - 首版不引入 Redis、外部消息队列、Celery、K8s/Helm、配置中心或自动发布平台。
 - 不在本章定义具体表结构、接口字段、迁移 SQL 或实现任务；这些在各阶段 change 的行为规格与实施任务中展开。
 - 不创建或修改实现文件；环境搭建与代码实现须在本章及 B1 对应设计确认后进行。
+
+## Identity Model and Auth Boundary
+
+### Design Decisions
+
+- **平台身份而非 IM 登录**：登录/账号是跨 IM 与未来 AI 共用的平台能力，不能命名为 IM 专属登录或 IM 专属鉴权配置。B1 不实现 Cairn 登录、OTP 或 OAuth；业务后端（如 JoyMini）继续负责用户登录后，使用 App API Key 调用 Cairn 换票接口，换取带 `im` scope 的短期**平台访问令牌**。
+- **app 是接入平台/租户边界**：一个业务平台对应一个 `app`（例如 JoyMini）；同一平台的多个后端/渠道（客户端后端、管理端后端）共享该 app，使用各自命名的多把 API Key 接入并在同一 app 内共享 principal 与 IM participant。不同业务平台使用不同 app，数据与主体隔离。B1 不新建 platform/tenant 父表，未来如需组织层可在 app 之上增量扩展。
+- **身份来源与能力域分离**：`(provider, issuer, subject)` 标识外部身份来源，`scope` 标识平台能力域（B1 为 `im`，未来 AI 为 `ai`）。平台身份层保留 `accounts`、`external_identities`、`principals` 与可替换的身份来源验证端口；IM 只拥有 `participants` 投影。
+- **B1 最小闭环**：落地 app/多 API Key、app 身份来源白名单、account、external identity、principal、`im` scope 的 participant 投影与短期平台访问令牌；不做平台级角色表、完整 RBAC、管理后台与前端。会话角色 `OWNER/ADMIN/MEMBER` 由 B2/B5 定义，能力策略由 B3 定义。
+- **服务端解析身份**：受保护请求由服务端从平台访问令牌解析 `app + principal`，IM 请求再由 IM 模块解析启用状态 participant；业务层 MUST 只使用服务端解析结果，不信任请求体、查询参数或客户端自定义身份头。
+
+### Terms and Boundaries
+
+| 概念 | 定义 | 关键边界 |
+|---|---|---|
+| `app` | 接入 Cairn 的业务平台/租户隔离边界 | `code` 唯一；数据、principal、participant 与能力策略按 app 隔离 |
+| API Key | app 下某个后端/渠道的服务端凭据 | 同一 app 可有多把命名 key；只存前缀 + 哈希；支持轮换/撤销；不把后端拆成多个 app |
+| 身份来源 | `(provider, issuer, subject)` 外部身份命名空间 | `provider`/`issuer` 区分平台与内部 ID 空间；`subject` 为该命名空间内稳定标识 |
+| `scope` | 平台能力域，如 `im`，未来 `ai` | 不是接入平台；API Key 的允许 scopes 限制可换取的 token scopes |
+| `account` | 跨 app 共用的全局账号容器 | 不存登录凭据或业务字段；同一外部身份唯一映射一个 account |
+| `principal` | app 作用域可鉴权身份 | 关联 account（非人类/纯服务身份可空）；类型与状态显式枚举 |
+| `participant` | IM 能力域对 principal 的参与者投影 | B1 一对一；仅在请求 `im` scope 时创建/复用；不存业务字段 |
+
+### Identity Layers and Data Model
+
+| 概念/表 | 作用域 | B1 职责 | 关键约束 |
+|---|---|---|---|
+| `apps` | 平台接入层 | 接入平台边界与状态 | `code` 唯一 slug；`status` 仅 `ACTIVE/DISABLED` |
+| `api_keys` | app | 后端/渠道换票凭据 | 仅存 `key_prefix + key_hash`；同 app 多把命名 key 可轮换/撤销；`scopes` 为允许的能力域子集，B1 仅 `im`；不存明文 |
+| `app_identity_sources` | app | 允许该 app 断言的外部身份命名空间 | `(app_id, provider, issuer)` 唯一；未登记命名空间的断言返回 403 |
+| `accounts` | 平台 | 跨应用共用的全局账号容器 | B1 不存登录凭据或 JoyMini 业务字段；状态显式枚举 |
+| `external_identities` | 平台 | 外部身份到 account 的唯一映射 | `(provider, issuer, subject)` 唯一；`provider`/`issuer` 规范化小写 slug；`subject` 保真保存并校验长度/控制字符/首尾空白 |
+| `principals` | app | app 作用域可鉴权身份 | `principal_type`（`HUMAN/BOT/AGENT/OPERATOR/SERVICE`）与状态显式枚举；可选最小展示资料 `display_name`/`avatar_url`；account-backed 按 `(app_id, account_id) WHERE account_id IS NOT NULL` 唯一；`HUMAN/OPERATOR` 必须关联 account |
+| `participants` | app/IM | 进入 IM 会话的参与者投影 | 与 principal 在 B1 一对一；显式 `participant_type` 与状态；不存展示字段或业务属性 |
+
+- 同一外部身份重复换票 MUST 幂等复用同一 account、app principal 与（`im` scope 时的）participant，并由数据库唯一约束兜底并发；同一 account 在不同 app 下映射为不同 principals，互不越权。
+- API Key 格式约定 `cairn_ak_<prefix>_<secret>`，服务端只存唯一前缀与 SHA-256 哈希，按前缀定位后恒定时间比较；明文只在受控发放时展示一次。
+- 所有类型、状态与错误语义使用显式枚举/常量与数据库约束，禁止魔法字符串与 `handlerId` 哨兵。
+- B1 不建登录凭据表、验证码表、OAuth 绑定表与会话表；这些属于未来统一登录扩展，不影响当前平台身份表结构。
+
+### Platform Identity and IM Ownership
+
+- **平台身份模块**拥有 `apps`、`api_keys`、`app_identity_sources`、`accounts`、`external_identities`、`principals`、身份来源端口、令牌签发/校验与鉴权中间件。
+- **IM 模块**拥有 `participants` 与后续 IM 表；换票请求含 `im` scope 时，平台身份服务通过 IM 提供的参与者投影端口在同一事务内创建/复用 participant；平台身份模块不直接读写 IM 表，IM 模块不直接读写平台身份表，禁止跨模块 JOIN。
+- B1 两者都在 Go gateway 进程与 `cairn_gateway` 数据库中，保持逻辑模块、迁移与写入所有权清晰。未来 Python AI 不持有数据库凭据或签名密钥，只通过 Go gateway 的公开契约/事件使用同一平台身份与 token（未来 `ai` scope），不直接访问 IM 或平台身份表。
+
+### Credential Exchange and Token Semantics
+
+- **换票入口**：`POST /v1/auth/token` 仅接受业务后端携带的 `X-API-Key`，请求体包含 `provider`、`issuer`、`subject`、`principal_type`、`scopes`（B1 为 `["im"]`）与可选最小 `profile`；不携带 `participant_type` 等 IM 专属字段。
+- **换票校验**：API Key 必须存在、启用、哈希匹配且所属 app 启用；请求的 `(provider, issuer)` 必须在 `app_identity_sources` 中已登记，否则 403；请求 scopes 必须非空、合法且为 key 允许 scopes 的子集。成功时单事务幂等 upsert account、external identity、principal，并在含 `im` scope 时创建 participant；任一失败整事务回滚。
+- **平台访问令牌**：短时效签名 JWT，B1 固定 HMAC-SHA256（仅允许该算法），claims 为 `iss=cairn`、`aud=cairn-api`、`sub=<principal_id>`、`app_id`、`scopes`、`jti`、`iat`、`exp`，header 带 `kid`；不含 `participant_id`、外部 subject、展示资料或业务字段。默认 TTL 900 秒（允许 60–3600），不签发 refresh token；过期后客户端经业务后端重新换票。
+- **凭据边界**：业务接口只接受 `Authorization: Bearer <平台访问令牌>`；换票接口只接受 `X-API-Key`；任何凭据不得从 URL/query 参数读取或写入日志。token 使用平台级配置密钥签名，生产禁止弱密钥/默认密钥与 mock 身份。
+- **配置命名空间**：身份配置统一使用平台级 `AUTH_*`（`AUTH_TOKEN_SIGNING_KEY`、`AUTH_TOKEN_SIGNING_KEY_ID`、可选 `AUTH_TOKEN_PREVIOUS_VERIFY_KEYS`、`AUTH_TOKEN_TTL_SECONDS`、`AUTH_MOCK_IDENTITY_ENABLED`），不使用 `IM_*` 鉴权前缀，也不使用单一 provider 环境变量枚举多平台/多身份来源；具体登记见 `add-im-foundation` D4 与 `docs/environment.md`。
+- **身份来源端口**：定义 `IdentityAssertionVerifier` 端口，统一产出已验证断言 `{provider, issuer, subject, principal_type, profile}`，再交给同一账号解析、principal 投影与令牌签发服务。B1 实现「已认证 app API Key 信任的业务后端断言」适配器与仅 dev/test 的 mock；未来手机号验证码/OAuth/密码等严格只新增登录入口与验证适配器，复用同一 token/principal 与按 scope 的 participant 投影链路。
+
+### Authentication Flow and Authorization Boundary
+
+- 中间件顺序只沿用 `docs/architecture.md` 的固定顺序：`recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler`，不另立一套；既有 ReadinessGate 作为认证前的就绪门禁保留。`/health`、`/ready` 不要求身份；换票路由使用 API Key 验证，受保护业务路由在 auth 阶段使用平台访问令牌。
+- 平台访问令牌鉴权 MUST 先验证签名、算法白名单、`iss`/`aud`、`kid`（含轮换期 previous verify key）与时间窗口，再按 `app_id + sub` 查库确认 app 与 principal 启用状态；IM 路由还必须检查 token 含 `im` scope，并按 `(app_id, principal_id)` 解析启用状态 participant。token 声明不是权限真相源，数据库状态与后续能力策略/角色校验为准。
+- 认证与授权分离：缺失/非法/过期/篡改/错误算法/未知 `kid`/撤销凭据或禁用 app/principal/participant 返回 `401 UNAUTHORIZED`；合法身份跨 app、scope 不足、API Key 未允许该 scope、断言未登记身份来源、冒用其他主体或后续权限不足返回 `403 FORBIDDEN`；请求格式/类型/未知字段非法返回 `400 INVALID_REQUEST`；数据库不可用按就绪闸门返回 `503 SERVICE_UNAVAILABLE`；401/403 均不执行写副作用且不泄露资源或账号是否存在。
+- Gateway 鉴权后以 `X-App-Id`、`X-Principal-Id`、`X-Principal-Type`、`X-Scopes` 向内部服务传播身份上下文，必须覆盖或拒绝外部传入的同名头；不再设置与 app 边界重复的旧租户头。业务层可用这些服务端解析字段，但不得据此绕过 service 层资源级授权。
+- 鉴权只落地身份上下文注入与拒绝；成员、会话角色、能力策略等资源级授权在后续阶段 service 层执行，B1 不散落业务权限规则。
+
+### JoyMini Identity Mapping
+
+- JoyMini `User.id` → `(provider=joymini, issuer=user, subject=<User.id>)`，`principal_type=HUMAN`；JoyMini `AdminUser.id` → `(provider=joymini, issuer=admin, subject=<AdminUser.id>)`，`principal_type=OPERATOR`。两个 ID 空间使用不同 issuer，绝不混用。
+- JoyMini `User.isRobot=true` 账号与 `SupportChannel` 绑定的虚拟 Bot → `provider=joymini`、独立 `bot` issuer 下的稳定 subject，`principal_type=BOT`；Bot/操作员不复用真实用户记录，也不使用 `awaiting_human` 等魔法值。IM participant 的显式 `participant_type` 与 principal 类型一致（B1）。
+- JoyMini 客户端后端与管理端后端各持独立命名 API Key（如 `joymini-client`、`joymini-admin`），但同属 `app=joymini`，因此用户与客服/管理员共享同一 app 的 principal 空间，可进入同一会话；其他业务平台注册为独立 app。
+- 业务后端负责声明外部身份与主体类型；Cairn 只按已认证 App API Key 与 app 身份来源白名单信任该声明并做最小字段校验，不直连 JoyMini 数据库校验，不复制 JoyMini 业务用户表。
+
+### Future Unified Login and AI Extension
+
+- 登录/账号中心是跨平台能力，但 B1 不实现 Cairn 登录接口。未来新增平台登录能力时，新增凭据/验证码/OAuth 绑定与登录会话表，新增 `IdentityAssertionVerifier` 适配器（如 `(cairn, phone, ...)`、OAuth issuer），复用现有 account/principal/participant 与平台访问令牌签发，不重构 IM 鉴权中间件或 IM 身份表。
+- 未来 AI 能力使用相同平台身份、principal 与 token，增加 `ai` scope 与相应 API Key 允许 scopes；AI 不依赖 participant，也不持有 Go 数据库或签名密钥；`app_identity_sources` 可扩展到 `(cairn, phone)` 等共享身份来源。
+- `accounts` 已为跨应用账号预留；同一账号关联多个 app principal 的能力保留扩展位。跨 provider 身份合并/找回密码等账号治理在对应平台身份迭代定义。
+
+### Non-Goals and Deferred Items
+
+- 不做 Cairn 登录、OTP、OAuth、密码、风控、登录会话、找回密码；不做平台级 RBAC/管理后台/前端。
+- 不做跨 provider 自动账号合并、跨应用权限中心、平台/租户父表与 API Key 配额/限流；不迁移 JoyMini 用户业务数据。
+- 本章不定义具体表 DDL、接口字段与测试任务；由 `add-im-foundation` 的 design/spec/tasks 承接。

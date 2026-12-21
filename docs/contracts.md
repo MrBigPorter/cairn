@@ -54,11 +54,15 @@
 | 头 | 方向 | 规则 |
 |---|---|---|
 | `X-Request-Id` | 外部 → Go → Python/toolservice | 可选；缺省由 Go 生成 8 字节随机数的 16 位 hex；响应头与错误体回写；全链路日志沿用同一值 |
+| `Authorization` | 客户端 → Gateway（受保护业务接口） | 业务接口只接受 `Bearer <平台访问令牌>`，并按接口所需 `scope` 授权（B1 为 `im`）；令牌由业务后端通过换票接口换取，短时效，过期后重新换票；不得放 URL/query，也不得用于换票接口 |
+| `X-API-Key` | 业务后端 → Gateway（换票接口） | 仅 `POST /v1/auth/token` 使用；格式约定 `cairn_ak_<prefix>_<secret>`，服务端仅存唯一前缀与 SHA-256 哈希并恒定时间比较；同一 app 可有多把命名 key 用于轮换/撤销；不得用于业务接口或 URL/query |
 | `X-Session-Id` | Gateway → Python/内部 | 有会话时携带；由服务端校验归属，客户端不能借此越权 |
 | `X-Deadline` | Go → 下游 | 可选，Unix 毫秒时间戳（UTC）；下游计算剩余预算，剩 0 或过期时不再发起新工作并返回 `UPSTREAM_TIMEOUT`/`CANCELLED`；格式非法返回 `INVALID_REQUEST` |
 | `X-Idempotency-Key` | 客户端/Go → toolservice、任务 API | 对工具执行/任务提交的重试必须沿用同一个 key；同一 key 重放返回同一结果且不重复产生副作用；与已有不同请求冲突返回 `CONFLICT` |
-| `X-Principal-Id` / `X-Tenant-Id` | 仅 Gateway → 内部服务 | 由可信网关鉴权后写入/覆盖；外部传入必须被剥离或拒绝；内部服务不得信任外部直传 |
+| `X-App-Id` / `X-Principal-Id` / `X-Principal-Type` / `X-Scopes` | 仅 Gateway → 内部服务 | 由可信网关鉴权后按服务端解析结果写入/覆盖；外部传入同名头必须被剥离或拒绝；内部服务不得信任外部直传 |
 | `X-Request-Timeout-Ms` / 服务配置 | Gateway 入口 | 网关超时由配置与请求 deadline 共同决定，取更小者 |
+
+- 平台身份凭据约定：`X-API-Key` 仅用于换票，`Authorization: Bearer <平台访问令牌>` 仅用于受保护业务接口，两者不得混用；换票请求携带 `provider`、`issuer`、`subject`、`principal_type`、`scopes`（B1 为 `["im"]`）与可选最小 `profile`，app 只能断言 `app_identity_sources` 登记的命名空间；受保护请求的身份由服务端从平台访问令牌验签/`kid`/时间窗并回查启用状态与 scope，业务层必须忽略请求体/自定义头伪造的身份字段；令牌只作认证凭据，数据库状态与 scope 作授权依据；换票响应设置 `Cache-Control: no-store`。
 
 ### 统一错误分类与错误体
 
@@ -70,8 +74,8 @@
 | code | HTTP | retryable | 用户可见 message | 典型场景 |
 |---|---|---|---|---|
 | `INVALID_REQUEST` | 400 | false | 请求参数不合法 | JSON/字段校验失败、工具参数 schema 不符、deadline 格式非法 |
-| `UNAUTHORIZED` | 401 | false | 未通过身份验证 | 缺失/错误 Bearer token |
-| `FORBIDDEN` | 403 | false | 无权执行该操作 | 工具级权限不足、访问他人 session/文档 |
+| `UNAUTHORIZED` | 401 | false | 未通过身份验证 | 缺失/非法/过期/篡改/未知 `kid` 平台访问令牌、无效/撤销 API Key、禁用 app/principal/participant；不区分具体原因、不泄露账号是否存在 |
+| `FORBIDDEN` | 403 | false | 无权执行该操作 | 合法令牌缺少接口所需 scope、app 断言未登记的身份来源命名空间、请求 scopes 非 API Key 允许子集、跨 app 或冒用 principal/participant、工具级权限不足、访问他人 session/文档；不泄露资源是否存在 |
 | `NOT_FOUND` | 404 | false | 资源不存在 | 未知路径、未知工具名、不存在 session/approval/task/document |
 | `METHOD_NOT_ALLOWED` | 405 | false | 请求方法不支持 | 非 POST 访问 `/v1/chat`、`/v1/tools/{name}` |
 | `CONFLICT` | 409 | false | 资源状态冲突 | 幂等键冲突、session 回合锁冲突、重复审批/状态不允许 |
@@ -107,7 +111,8 @@
 
 - 统一结构化字段：`ts/level/service/req_id/session_id/event/upstream/status/duration_ms/error_code/attempt`（无值可省略，不写空串）。
 - 统一事件名：`request_start`、`upstream_start`、`upstream_end`、`tool_start`、`tool_end`、`stream_end`、`error`；I6 可扩展 `approval_*`、`turn_*` 等，但不得改名既有事件。
-- 禁止记录 API key、密码、token、完整 prompt、完整工具参数中的敏感内容、PII、真实业务数据；工具参数仅记摘要/脱敏字段；错误日志内部可带 cause/stack，响应体绝不可带。
+- 平台身份审计事件 `identity_token_exchange`/`identity_auth_failed` 使用 `ts/level/service/req_id/event/result/app_id/api_key_id/principal_id/participant_id/principal_type/provider/issuer/scopes/error_code/duration_ms`（无值省略），不记录外部 subject、展示资料或密钥。
+- 禁止记录 API key、平台访问令牌、密码、token、签名、`Authorization`/`X-API-Key` 请求头、外部身份 subject、昵称/头像/展示资料/最小 profile、请求体原文、完整 prompt、完整工具参数中的敏感内容、PII、真实业务数据；工具参数仅记摘要/脱敏字段；错误日志内部可带 cause/stack，响应体绝不可带。
 - 工具调用、审批决策、会话/任务状态变更写审计事件（谁、何时、对什么、结果、req_id/session_id/task_id），不记录敏感正文。
 - 测试必须断言同一个 `req_id` 贯穿 Go 网关、Python、toolservice 日志，且日志/响应中不存在测试密钥与 PII 标记。
 

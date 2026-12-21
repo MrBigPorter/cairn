@@ -59,7 +59,7 @@
 | 会话与消息生命周期 | session/messages 持久化（Go PostgreSQL 17 + GORM/pgx）、状态机 `streaming/done/cancelled/error`、`seq` 顺序、请求幂等、session 回合锁、取消落库 | Redis session、跨实例锁、消息编辑/重生成 | 为什么顺序与幂等必须服务端保证；单写者 | I6 | ⬜ |
 | 人在回路（HITL） | 敏感工具审批：暂停、持久化审批状态、批准恢复/拒绝返回、token 单次有效与过期；转人工暂停/恢复 | 多级审批、策略引擎、外部工单/IM 集成 | 长事务暂停恢复、审批 token 安全、取消语义 | I6 | ⬜ |
 | 护栏与预算 | Prompt/输出校验、循环上限、token/费用/超时预算、预算超限安全终止与记账 | 策略引擎、内容审核、自适应预算 | 预算如何做“先扣后调”、超限如何优雅失败 | I6 | ⬜ |
-| 身份、权限与隐私 | 可信网关透传 principal/tenant、工具级授权、PII/密钥脱敏、最小输出检查、内部服务不暴露 | RBAC/多租户、OIDC、字段级权限、WAF、审计合规 | 信任边界、principal 不能由客户端伪造 | I5–I7 | ⬜ |
+| 身份、权限与隐私 | 可信网关鉴权并透传 app/principal（app 即平台/租户隔离边界）、工具级授权、PII/密钥脱敏、最小输出检查、内部服务不暴露 | RBAC/多租户、OIDC、字段级权限、WAF、审计合规 | 信任边界、principal 不能由客户端伪造 | I5–I7 | ⬜ |
 | 流式可靠性 | SSE heartbeat、空闲超时、事件顺序、逐事件 flush、结束/断开处理、开始后不重试 | 断线重连、事件回放、多路复用 | SSE 在代理/超时/断开场景的坑 | I4 契约基础 / I6 / I8 | ⬜ |
 | 可观测与审计 | 结构化日志字段与事件名、`req_id` 跨服务串联、每步 trace、最小指标、工具/审批/会话审计 | OTel/Langfuse、Prometheus/Grafana、Loki/ELK | 如何用一个 req_id 排查跨语言链路 | I5–I6 | ⬜ |
 | 评测 | 固定数据集 + 断言 + `make eval` 报告；工具循环/预算/拒答等场景；mock 可重复，真实 LLM 可选 | LLM-as-judge、线上回放、评测平台 | 评测先保证可重复和可追踪，而非追求“大而全” | I6 | ⬜ |
@@ -96,7 +96,7 @@
 
 完整契约见 [contracts.md](contracts.md)，摘要：
 
-- 请求头：`X-Request-Id`、`X-Session-Id`、`X-Deadline`、`X-Idempotency-Key`；内部 principal/tenant 头仅由可信网关写入。
+- 请求头：`X-Request-Id`、`X-Session-Id`、`X-Deadline`、`X-Idempotency-Key`；内部 `X-App-Id`/`X-Principal-Id`/`X-Principal-Type`/`X-Scopes` 头仅由可信网关鉴权后写入/覆盖（app 即租户隔离边界），外部同名头剥离或拒绝。
 - 错误体：`{code, message, request_id, retryable, details?}`；错误码表与 `contracts/error-codes.json` 一致；流前用 HTTP JSON，流后用 SSE `error`。
 - 超时/取消：Go 用 `context.WithTimeout(r.Context(), timeout)`；Python 取消工具任务、关闭上游并重抛 `CancelledError`；流开始后不重试。
 - 重试/降级：仅瞬时错误（超时/连接失败/429/5xx）且未超过 deadline 时指数退避；4xx 不重试；工具失败结构化回填，不中断循环。
