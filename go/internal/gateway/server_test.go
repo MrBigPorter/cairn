@@ -17,6 +17,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	identitydomain "github.com/MrBigPorter/cairn/go/internal/gateway/domain/identity"
+	serviceidentity "github.com/MrBigPorter/cairn/go/internal/gateway/service/identity"
 	"github.com/MrBigPorter/cairn/go/internal/platform/config"
 	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
 )
@@ -364,6 +366,210 @@ func TestNewServer_WiresMiddlewareInFixedOrder(t *testing.T) {
 			t.Fatalf("GET /health status = %d, want 200 while not ready", healthRec.Code)
 		}
 	})
+}
+
+type stubTokenExchanger struct {
+	calls  int
+	result serviceidentity.ExchangeResult
+	err    error
+}
+
+func (s *stubTokenExchanger) Exchange(context.Context, serviceidentity.ExchangeInput) (serviceidentity.ExchangeResult, error) {
+	s.calls++
+	return s.result, s.err
+}
+
+// Req: 受保护接口鉴权与凭据安全
+// Type: positive
+func TestNewServerWithOptions_MountsTokenAndProtectedRoutesBehindGlobalChain(t *testing.T) {
+	var logs bytes.Buffer
+	logger, err := logging.New(logging.Options{Level: "debug", Format: "json", Service: "gateway", Output: &logs})
+	if err != nil {
+		t.Fatalf("logging.New() error = %v", err)
+	}
+	exchanger := &stubTokenExchanger{result: serviceidentity.ExchangeResult{
+		Token: identitydomain.IssuedToken{
+			AccessToken: "issued-access-token",
+			TokenType:   identitydomain.TokenTypeBearer,
+			ExpiresIn:   900,
+			Scopes:      []string{identitydomain.ScopeIM},
+		},
+	}}
+	authCalls := 0
+	auth := func(c *gin.Context) {
+		authCalls++
+		if c.GetHeader("Authorization") == "" {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		c.Next()
+	}
+	protectedCalls := 0
+	srv, err := NewServerWithOptions(testConfig(), logger, probeFunc(func(context.Context) error { return nil }), nil, ServerOptions{
+		TokenExchanger: exchanger,
+		ProtectedAuth:  auth,
+		ProtectedRoutes: []func(*gin.RouterGroup){
+			func(group *gin.RouterGroup) {
+				group.GET("/v1/protected", func(c *gin.Context) {
+					protectedCalls++
+					c.Status(http.StatusOK)
+				})
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewServerWithOptions() error = %v", err)
+	}
+	engine, ok := srv.Handler().(*gin.Engine)
+	if !ok {
+		t.Fatalf("Server.Handler() type = %T, want *gin.Engine", srv.Handler())
+	}
+
+	for _, path := range []string{"/health", "/ready"} {
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", path, rec.Code)
+		}
+	}
+	if authCalls != 0 || protectedCalls != 0 {
+		t.Fatalf("probe routes invoked auth/protected handler: auth=%d protected=%d", authCalls, protectedCalls)
+	}
+
+	tokenBody := `{"provider":"joymini","issuer":"user","subject":"user-1","principal_type":"HUMAN","scopes":["im"]}`
+	tokenReq := httptest.NewRequest(http.MethodPost, "/v1/auth/token", strings.NewReader(tokenBody))
+	tokenReq.Header.Set("Content-Type", "application/json")
+	tokenReq.Header.Set("X-API-Key", "cairn_ak_test_prefix_"+strings.Repeat("s", 32))
+	tokenReq.Header.Set("X-Request-Id", "req-token-boundary")
+	tokenRec := httptest.NewRecorder()
+	engine.ServeHTTP(tokenRec, tokenReq)
+	if tokenRec.Code != http.StatusOK {
+		t.Fatalf("POST /v1/auth/token status = %d, want 200; body=%s", tokenRec.Code, tokenRec.Body.String())
+	}
+	if exchanger.calls != 1 || authCalls != 0 || protectedCalls != 0 {
+		t.Fatalf("token route calls = exchanger:%d auth:%d protected:%d, want 1/0/0", exchanger.calls, authCalls, protectedCalls)
+	}
+
+	bearerReq := httptest.NewRequest(http.MethodPost, "/v1/auth/token", strings.NewReader(tokenBody))
+	bearerReq.Header.Set("Content-Type", "application/json")
+	bearerReq.Header.Set("Authorization", "Bearer platform-token")
+	bearerRec := httptest.NewRecorder()
+	engine.ServeHTTP(bearerRec, bearerReq)
+	if bearerRec.Code != http.StatusUnauthorized {
+		t.Fatalf("token route with Bearer status = %d, want 401", bearerRec.Code)
+	}
+	if exchanger.calls != 1 || authCalls != 0 {
+		t.Fatalf("token route with Bearer calls = exchanger:%d auth:%d, want 1/0", exchanger.calls, authCalls)
+	}
+
+	missingAuthReq := httptest.NewRequest(http.MethodGet, "/v1/protected", nil)
+	missingAuthRec := httptest.NewRecorder()
+	engine.ServeHTTP(missingAuthRec, missingAuthReq)
+	if missingAuthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /v1/protected without auth status = %d, want 401", missingAuthRec.Code)
+	}
+	if authCalls != 1 || protectedCalls != 0 {
+		t.Fatalf("protected route missing auth calls = auth:%d handler:%d, want 1/0", authCalls, protectedCalls)
+	}
+
+	protectedReq := httptest.NewRequest(http.MethodGet, "/v1/protected", nil)
+	protectedReq.Header.Set("Authorization", "Bearer platform-token")
+	protectedReq.Header.Set("X-Request-Id", "req-protected-boundary")
+	protectedRec := httptest.NewRecorder()
+	engine.ServeHTTP(protectedRec, protectedReq)
+	if protectedRec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/protected status = %d, want 200", protectedRec.Code)
+	}
+	if authCalls != 2 || protectedCalls != 1 {
+		t.Fatalf("protected route calls = auth:%d handler:%d, want 2/1", authCalls, protectedCalls)
+	}
+	if protectedRec.Header().Get("X-Request-Id") != "req-protected-boundary" {
+		t.Fatalf("protected X-Request-Id = %q", protectedRec.Header().Get("X-Request-Id"))
+	}
+	if findLogLine(logs.String(), `"msg":"request_completed"`, `"req_id":"req-protected-boundary"`) == "" {
+		t.Fatalf("missing request_completed log for protected route: %s", logs.String())
+	}
+}
+
+// Req: 受保护接口鉴权与凭据安全
+// Type: negative
+func TestNewServerWithOptions_ReadinessGateRunsBeforeAuthentication(t *testing.T) {
+	exchanger := &stubTokenExchanger{}
+	authCalls := 0
+	auth := func(c *gin.Context) {
+		authCalls++
+		c.Next()
+	}
+	protectedCalls := 0
+	srv, err := NewServerWithOptions(testConfig(), testLogger(t), probeFunc(func(context.Context) error {
+		return errors.New("database down")
+	}), nil, ServerOptions{
+		TokenExchanger: exchanger,
+		ProtectedAuth:  auth,
+		ProtectedRoutes: []func(*gin.RouterGroup){
+			func(group *gin.RouterGroup) {
+				group.GET("/v1/protected", func(c *gin.Context) {
+					protectedCalls++
+					c.Status(http.StatusOK)
+				})
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewServerWithOptions() error = %v", err)
+	}
+	engine, ok := srv.Handler().(*gin.Engine)
+	if !ok {
+		t.Fatalf("Server.Handler() type = %T, want *gin.Engine", srv.Handler())
+	}
+
+	protectedReq := httptest.NewRequest(http.MethodGet, "/v1/protected", nil)
+	protectedReq.Header.Set("Authorization", "Bearer platform-token")
+	protectedReq.Header.Set("X-Request-Id", "req-not-ready-protected")
+	protectedRec := httptest.NewRecorder()
+	engine.ServeHTTP(protectedRec, protectedReq)
+	if protectedRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /v1/protected while not ready status = %d, want 503", protectedRec.Code)
+	}
+	var envelope map[string]any
+	if err := json.Unmarshal(protectedRec.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("not-ready response is not JSON: %v", err)
+	}
+	if envelope["code"] != "SERVICE_UNAVAILABLE" || envelope["request_id"] != "req-not-ready-protected" {
+		t.Fatalf("not-ready envelope = %v", envelope)
+	}
+	if authCalls != 0 || protectedCalls != 0 {
+		t.Fatalf("not-ready protected request ran auth/handler: auth=%d handler=%d", authCalls, protectedCalls)
+	}
+
+	tokenReq := httptest.NewRequest(http.MethodPost, "/v1/auth/token", strings.NewReader(`{}`))
+	tokenReq.Header.Set("X-API-Key", "cairn_ak_test_prefix_"+strings.Repeat("s", 32))
+	tokenRec := httptest.NewRecorder()
+	engine.ServeHTTP(tokenRec, tokenReq)
+	if tokenRec.Code != http.StatusServiceUnavailable || exchanger.calls != 0 {
+		t.Fatalf("token route while not ready = status:%d exchangerCalls:%d, want 503/0", tokenRec.Code, exchanger.calls)
+	}
+
+	healthRec := httptest.NewRecorder()
+	engine.ServeHTTP(healthRec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if healthRec.Code != http.StatusOK {
+		t.Fatalf("GET /health while not ready status = %d, want 200", healthRec.Code)
+	}
+}
+
+// Req: 受保护接口鉴权与凭据安全
+// Type: negative
+func TestNewServerWithOptions_RejectsProtectedRoutesWithoutAuth(t *testing.T) {
+	_, err := NewServerWithOptions(testConfig(), testLogger(t), probeFunc(func(context.Context) error { return nil }), nil, ServerOptions{
+		ProtectedRoutes: []func(*gin.RouterGroup){
+			func(group *gin.RouterGroup) {
+				group.GET("/v1/protected", func(c *gin.Context) { c.Status(http.StatusOK) })
+			},
+		},
+	})
+	if err == nil {
+		t.Fatal("NewServerWithOptions() error = nil, want validation error")
+	}
 }
 
 func findLogLine(logs string, substrings ...string) string {

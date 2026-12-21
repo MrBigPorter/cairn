@@ -31,6 +31,11 @@ var configEnvKeys = []string{
 	"GATEWAY_DB_LOCK_TIMEOUT_MILLISECONDS",
 	"GATEWAY_DB_IDLE_TRANSACTION_TIMEOUT_MILLISECONDS",
 	"GATEWAY_SHUTDOWN_TIMEOUT_SECONDS",
+	"AUTH_TOKEN_SIGNING_KEY",
+	"AUTH_TOKEN_SIGNING_KEY_ID",
+	"AUTH_TOKEN_PREVIOUS_VERIFY_KEYS",
+	"AUTH_TOKEN_TTL_SECONDS",
+	"AUTH_MOCK_IDENTITY_ENABLED",
 	"AGENT_BASE_URL",
 	"TOOL_SERVICE_BASE_URL",
 	"RAG_SERVICE_BASE_URL",
@@ -217,6 +222,7 @@ func TestLoad_ProductionSkipsDotEnvLayer(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	t.Setenv("LOG_LEVEL", "info")
 	t.Setenv("GATEWAY_DATABASE_URL", "postgres://cairn_runtime:StrongProdPassw0rd_2026@db.internal:5432/cairn_gateway?sslmode=require")
+	setValidProdAuthEnv(t)
 
 	cfg, err := Load(Options{DotEnvFile: dotEnvFile})
 	if err != nil {
@@ -282,6 +288,7 @@ func TestLoad_ProductionRejectsUnsafeConfiguration(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clearConfigEnv(t)
+			setValidProdAuthEnv(t)
 			for key, value := range tt.env {
 				t.Setenv(key, value)
 			}
@@ -308,6 +315,7 @@ func TestLoad_ProductionAcceptsStrongConfiguration(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	t.Setenv("LOG_LEVEL", "info")
 	t.Setenv("GATEWAY_DATABASE_URL", "postgres://cairn_runtime:StrongProdPassw0rd_2026@db.internal:5432/cairn_gateway?sslmode=require")
+	setValidProdAuthEnv(t)
 
 	cfg, err := Load(Options{})
 	if err != nil {
@@ -397,6 +405,7 @@ func TestLoad_EnforcesTimeoutAndPoolInvariants(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clearConfigEnv(t)
+			setValidProdAuthEnv(t)
 			for key, value := range tt.env {
 				t.Setenv(key, value)
 			}

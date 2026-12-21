@@ -51,7 +51,7 @@
 | `LOG_LEVEL` | `info` | 是 | 否 | `prod` 禁止 debug 级别 |
 | `GATEWAY_HTTP_ADDR` | `:8080` | 是 | 否 | gateway HTTP 监听地址；容器内固定端口，宿主映射另行配置 |
 | `GATEWAY_DATABASE_URL` | `postgres://cairn_runtime:cairn_dev_password@127.0.0.1:5432/cairn_gateway?sslmode=disable` | 是 | 是（含凭据） | 运行时角色连接；prod 必须由环境/密钥注入且不得使用 dev 默认值 |
-| `GATEWAY_MIGRATION_DATABASE_URL` | `postgres://cairn_migrator:cairn_dev_password@127.0.0.1:5432/cairn_gateway?sslmode=disable` | 迁移步骤必填 | 是（含凭据） | 仅迁移命令使用；gateway 运行进程不得读取或持有该凭据 |
+| `GATEWAY_MIGRATION_DATABASE_URL` | `postgres://cairn_migrator:cairn_dev_password@127.0.0.1:5432/cairn_gateway?sslmode=disable` | 迁移步骤必填 | 是（含凭据） | 仅迁移命令与受控 `identityctl` 运维命令使用；gateway 运行进程不得读取或持有该凭据 |
 | `GATEWAY_HTTP_READ_HEADER_TIMEOUT_SECONDS` | `5` | 是 | 否 | HTTP 请求头读取超时（秒） |
 | `GATEWAY_HTTP_READ_TIMEOUT_SECONDS` | `10` | 是 | 否 | HTTP 请求读取超时（秒） |
 | `GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS` | `10` | 是 | 否 | HTTP 响应写入超时（秒）；必须 ≥ `GATEWAY_READINESS_TIMEOUT_SECONDS` 且 ≤ `GATEWAY_SHUTDOWN_TIMEOUT_SECONDS` |
@@ -67,6 +67,20 @@
 | `GATEWAY_DB_IDLE_TRANSACTION_TIMEOUT_MILLISECONDS` | `10000` | 是 | 否 | 会话级 `idle_in_transaction_session_timeout`（毫秒） |
 
 - 所有超时与连接池数值必须大于 0（最小连接数至少为 1），并按上表预算不变量校验；聚合错误只报键名，不回显 URL 或密码。
+
+### 3.1.1 平台级身份与鉴权（`AUTH_*`，gateway 独占读取）
+
+| 键名 | 默认值 / 合成值 | 必填 | 密钥 | 所属 / 说明 |
+|---|---|---|---|---|
+| `AUTH_TOKEN_SIGNING_KEY` | `cairn_dev_only_token_signing_key_not_for_production_2026` | staging/prod 显式必填 | 是 | 平台访问令牌 HMAC-SHA256 签名密钥；长度 ≥32 字节；dev/test 可用合成默认值或测试注入，staging/prod 拒绝缺失、弱密钥、默认值与示例值 |
+| `AUTH_TOKEN_SIGNING_KEY_ID` | `dev-1` | staging/prod 显式必填 | 否 | 当前签名 `kid`，非空规范化标识（字母数字开头，可含 `.` `_` `-`，≤64 字符）；不得与 previous keys 的 `kid` 冲突；staging/prod 拒绝 dev/示例默认标识 |
+| `AUTH_TOKEN_PREVIOUS_VERIFY_KEYS` | 空 | 否 | 是（含密钥） | 可选逗号分隔 `kid:key` 列表，仅用于轮换窗口验签旧 token，绝不用于签发；每项密钥 ≥32 字节，`kid` 合法且不重复、不与当前 `kid` 冲突；staging/prod 拒绝弱/默认/示例密钥 |
+| `AUTH_TOKEN_TTL_SECONDS` | `900` | 是 | 否 | 平台访问令牌有效期（秒），范围 `60`–`3600`；无 refresh token |
+| `AUTH_MOCK_IDENTITY_ENABLED` | `false` | 是 | 否 | 仅 `dev`/`test` 可显式开启的 mock 身份来源适配器开关；`staging`/`prod` 必须为 `false`，`true` 时启动失败 |
+
+- API Key 不是环境变量：`app`、`app_identity_sources` 与 API Key（仅 `key_prefix` + SHA-256 `key_hash`、scopes）存数据库，由受控运维 CLI `go run ./cmd/identityctl` 创建；不写入迁移、启动 seed 或 `.env.example` 示例真实值。
+- 多平台与多身份来源通过数据库 app/API Key/`app_identity_sources` 和适配器区分，不用单个环境变量枚举；后续 `ai` scope 复用同一 `AUTH_*` 配置与平台访问令牌。
+- 校验错误只包含键名与非法原因，不回显签名密钥、previous keys、Key ID 以外的密钥值；`AUTH_*` 只由 gateway composition root 读取。
 - `IM_*` 命名空间由 B2–B7 按阶段冻结具体键后登记；B1 不预设消息/附件等多阶段业务上限。
 
 ### 3.2 PostgreSQL 17（本地 compose 与测试）

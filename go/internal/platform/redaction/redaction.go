@@ -32,6 +32,11 @@ func Sanitize(input string, secrets ...string) string {
 // IsSensitiveKey reports whether a structured log field name may carry secrets.
 func IsSensitiveKey(key string) bool {
 	lower := strings.ToLower(key)
+	// Safe audit identifiers contain "api_key" only as a prefix; they identify
+	// the key record without carrying credential material.
+	if lower == "api_key_id" {
+		return false
+	}
 	for _, fragment := range []string{
 		"password",
 		"passwd",

@@ -9,11 +9,22 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/MrBigPorter/cairn/go/internal/gateway/handler"
+	identityhandler "github.com/MrBigPorter/cairn/go/internal/gateway/handler/identity"
 	"github.com/MrBigPorter/cairn/go/internal/platform/config"
 	"github.com/MrBigPorter/cairn/go/internal/platform/httpx"
 	"github.com/MrBigPorter/cairn/go/internal/platform/middleware"
 )
+
+// ServerOptions configures optional routes composed after the global middleware
+// chain. Protected routes are always mounted behind ProtectedAuth.
+type ServerOptions struct {
+	TokenExchanger  identityhandler.TokenExchanger
+	ProtectedAuth   gin.HandlerFunc
+	ProtectedRoutes []func(*gin.RouterGroup)
+}
 
 // Server owns the gateway HTTP listener and lifecycle.
 type Server struct {
@@ -27,6 +38,18 @@ type Server struct {
 
 // NewServer composes middleware, probe handlers, and HTTP server timeouts.
 func NewServer(cfg config.Config, logger *slog.Logger, probe middleware.ReadinessChecker, closeResources func()) *Server {
+	server, _ := NewServerWithOptions(cfg, logger, probe, closeResources, ServerOptions{})
+	return server
+}
+
+// NewServerWithOptions composes the gateway server with optional token
+// exchange and protected route groups. The global middleware chain (including
+// the readiness gate) is registered once before any routes; protected routes
+// are mounted behind opts.ProtectedAuth.
+func NewServerWithOptions(cfg config.Config, logger *slog.Logger, probe middleware.ReadinessChecker, closeResources func(), opts ServerOptions) (*Server, error) {
+	if len(opts.ProtectedRoutes) > 0 && opts.ProtectedAuth == nil {
+		return nil, errors.New("gateway: protected routes require authentication middleware")
+	}
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -38,6 +61,17 @@ func NewServer(cfg config.Config, logger *slog.Logger, probe middleware.Readines
 		middleware.ReadinessGate(logger, probe, cfg.ReadinessTimeout),
 	)
 	handler.NewHealthHandler(cfg.ServiceName, cfg.Version, probe, cfg.ReadinessTimeout).Register(router)
+	if opts.TokenExchanger != nil {
+		identityhandler.NewTokenHandler(opts.TokenExchanger).Register(router)
+	}
+	if len(opts.ProtectedRoutes) > 0 {
+		protected := router.Group("", opts.ProtectedAuth)
+		for _, register := range opts.ProtectedRoutes {
+			if register != nil {
+				register(protected)
+			}
+		}
+	}
 	httpHandler := http.Handler(router)
 	httpServer := &http.Server{
 		Addr:              cfg.HTTP.Addr,
@@ -54,7 +88,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, probe middleware.Readines
 		httpServer:     httpServer,
 		handler:        httpHandler,
 		closeResources: closeResources,
-	}
+	}, nil
 }
 
 // Handler returns the composed HTTP handler.

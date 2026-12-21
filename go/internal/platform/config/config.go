@@ -17,8 +17,14 @@ import (
 )
 
 const (
-	defaultDatabaseURL = "postgres://cairn_runtime:cairn_dev_password@127.0.0.1:5432/cairn_gateway?sslmode=disable"
-	defaultMigrateURL  = "postgres://cairn_migrator:cairn_dev_password@127.0.0.1:5432/cairn_gateway?sslmode=disable"
+	defaultDatabaseURL     = "postgres://cairn_runtime:cairn_dev_password@127.0.0.1:5432/cairn_gateway?sslmode=disable"
+	defaultMigrateURL      = "postgres://cairn_migrator:cairn_dev_password@127.0.0.1:5432/cairn_gateway?sslmode=disable"
+	defaultSigningKey      = "cairn_dev_only_token_signing_key_not_for_production_2026"
+	defaultSigningKeyID    = "dev-1"
+	minSigningKeyBytes     = 32
+	defaultTokenTTLSeconds = 900
+	minTokenTTLSeconds     = 60
+	maxTokenTTLSeconds     = 3600
 )
 
 // Options selects optional lower-precedence configuration files. Process
@@ -49,6 +55,15 @@ type DatabaseConfig struct {
 	IdleTransactionTimeout time.Duration
 }
 
+// AuthConfig holds platform-level identity and access token settings.
+type AuthConfig struct {
+	SigningKey          string
+	SigningKeyID        string
+	PreviousVerifyKeys  map[string]string
+	TokenTTL            time.Duration
+	MockIdentityEnabled bool
+}
+
 // Config is the validated runtime configuration for the gateway process.
 type Config struct {
 	AppEnv             string
@@ -57,6 +72,7 @@ type Config struct {
 	LogLevel           string
 	HTTP               HTTPConfig
 	Database           DatabaseConfig
+	Auth               AuthConfig
 	ReadinessTimeout   time.Duration
 	ShutdownTimeout    time.Duration
 	databasePassword   string
@@ -91,7 +107,16 @@ func (c MigrationConfig) LogFormat() string {
 
 // SecretValues returns configured secret values for log redaction.
 func (c Config) SecretValues() []string {
-	return secretValues(c.Database.URL, c.databasePassword, c.databasePasswordOK)
+	values := secretValues(c.Database.URL, c.databasePassword, c.databasePasswordOK)
+	if c.Auth.SigningKey != "" {
+		values = append(values, c.Auth.SigningKey)
+	}
+	for _, key := range c.Auth.PreviousVerifyKeys {
+		if key != "" {
+			values = append(values, key)
+		}
+	}
+	return values
 }
 
 // SecretValues returns configured secret values for log redaction.
@@ -152,6 +177,11 @@ var gatewayKeys = []string{
 	"GATEWAY_DB_LOCK_TIMEOUT_MILLISECONDS",
 	"GATEWAY_DB_IDLE_TRANSACTION_TIMEOUT_MILLISECONDS",
 	"GATEWAY_SHUTDOWN_TIMEOUT_SECONDS",
+	"AUTH_TOKEN_SIGNING_KEY",
+	"AUTH_TOKEN_SIGNING_KEY_ID",
+	"AUTH_TOKEN_PREVIOUS_VERIFY_KEYS",
+	"AUTH_TOKEN_TTL_SECONDS",
+	"AUTH_MOCK_IDENTITY_ENABLED",
 }
 
 var migrationKeys = []string{
@@ -179,6 +209,11 @@ func gatewayDefaults() map[string]any {
 		"GATEWAY_DB_LOCK_TIMEOUT_MILLISECONDS":             2000,
 		"GATEWAY_DB_IDLE_TRANSACTION_TIMEOUT_MILLISECONDS": 10000,
 		"GATEWAY_SHUTDOWN_TIMEOUT_SECONDS":                 10,
+		"AUTH_TOKEN_SIGNING_KEY":                           defaultSigningKey,
+		"AUTH_TOKEN_SIGNING_KEY_ID":                        defaultSigningKeyID,
+		"AUTH_TOKEN_PREVIOUS_VERIFY_KEYS":                  "",
+		"AUTH_TOKEN_TTL_SECONDS":                           defaultTokenTTLSeconds,
+		"AUTH_MOCK_IDENTITY_ENABLED":                       false,
 	} {
 		defaults[key] = value
 	}
@@ -256,6 +291,7 @@ func Load(opts Options) (Config, error) {
 		Version:     strings.TrimSpace(v.GetString("VERSION")),
 		LogLevel:    strings.ToLower(strings.TrimSpace(v.GetString("LOG_LEVEL"))),
 	}
+	cfg.Auth = parseAuthConfig(v)
 
 	if !isValidAppEnv(cfg.AppEnv) {
 		errs = append(errs, newFieldError("APP_ENV", "must be one of dev, test, staging, prod"))
@@ -346,6 +382,9 @@ func Load(opts Options) (Config, error) {
 			errs = append(errs, newFieldError("GATEWAY_DB_MAX_CONNS", "must be greater than or equal to GATEWAY_DB_MIN_CONNS"))
 		}
 	}
+
+	authErrs := loadAuthConfig(v, cfg.AppEnv)
+	errs = append(errs, authErrs...)
 
 	cfg.Database.URL = strings.TrimSpace(v.GetString("GATEWAY_DATABASE_URL"))
 	password, passwordOK, urlErr := validateDatabaseURL("GATEWAY_DATABASE_URL", cfg.Database.URL)
@@ -491,4 +530,192 @@ func isWeakPassword(password string) bool {
 	default:
 		return false
 	}
+}
+
+func parseAuthConfig(v *viper.Viper) AuthConfig {
+	return AuthConfig{
+		SigningKey:          v.GetString("AUTH_TOKEN_SIGNING_KEY"),
+		SigningKeyID:        strings.TrimSpace(v.GetString("AUTH_TOKEN_SIGNING_KEY_ID")),
+		PreviousVerifyKeys:  parsePreviousVerifyKeys(v.GetString("AUTH_TOKEN_PREVIOUS_VERIFY_KEYS")),
+		TokenTTL:            time.Duration(atoiOrDefault(v.GetString("AUTH_TOKEN_TTL_SECONDS"), defaultTokenTTLSeconds)) * time.Second,
+		MockIdentityEnabled: parseBoolOrDefault(v.GetString("AUTH_MOCK_IDENTITY_ENABLED"), false),
+	}
+}
+
+// loadAuthConfig validates parsed auth values and returns aggregated field errors
+// that name keys only, never secret values.
+func loadAuthConfig(v *viper.Viper, appEnv string) []error {
+	var errs []error
+	strict := appEnv == "staging" || appEnv == "prod"
+
+	signingKey := v.GetString("AUTH_TOKEN_SIGNING_KEY")
+	if err := validateSigningKey("AUTH_TOKEN_SIGNING_KEY", signingKey); err != nil {
+		errs = append(errs, err)
+	} else if strict && isWeakSigningKey(signingKey) {
+		errs = append(errs, newFieldError("AUTH_TOKEN_SIGNING_KEY", "must be a strong explicit key in staging/prod"))
+	}
+
+	keyID := strings.TrimSpace(v.GetString("AUTH_TOKEN_SIGNING_KEY_ID"))
+	if keyID == "" {
+		errs = append(errs, newFieldError("AUTH_TOKEN_SIGNING_KEY_ID", "must not be empty"))
+	} else if !isValidSigningKeyID(keyID) {
+		errs = append(errs, newFieldError("AUTH_TOKEN_SIGNING_KEY_ID", "must be a normalized identifier"))
+	} else if strict && isWeakSigningKeyID(keyID) {
+		errs = append(errs, newFieldError("AUTH_TOKEN_SIGNING_KEY_ID", "must be explicit and not a dev/example identifier in staging/prod"))
+	}
+
+	rawPrevious := v.GetString("AUTH_TOKEN_PREVIOUS_VERIFY_KEYS")
+	if strings.TrimSpace(rawPrevious) != "" {
+		previous, err := parsePreviousVerifyKeysStrict(rawPrevious)
+		if err != nil {
+			errs = append(errs, newFieldError("AUTH_TOKEN_PREVIOUS_VERIFY_KEYS", err.Error()))
+		} else {
+			if keyID != "" && isValidSigningKeyID(keyID) {
+				if _, conflict := previous[keyID]; conflict {
+					errs = append(errs, newFieldError("AUTH_TOKEN_PREVIOUS_VERIFY_KEYS", "must not contain a key id that conflicts with AUTH_TOKEN_SIGNING_KEY_ID"))
+				}
+			}
+			if strict {
+				for _, key := range previous {
+					if isWeakSigningKey(key) {
+						errs = append(errs, newFieldError("AUTH_TOKEN_PREVIOUS_VERIFY_KEYS", "must contain only strong explicit keys in staging/prod"))
+						break
+					}
+				}
+			}
+		}
+	}
+
+	ttlRaw := strings.TrimSpace(v.GetString("AUTH_TOKEN_TTL_SECONDS"))
+	ttl, err := strconv.Atoi(ttlRaw)
+	if err != nil {
+		errs = append(errs, newFieldError("AUTH_TOKEN_TTL_SECONDS", "must be an integer"))
+	} else if ttl < minTokenTTLSeconds || ttl > maxTokenTTLSeconds {
+		errs = append(errs, newFieldError("AUTH_TOKEN_TTL_SECONDS", "must be between 60 and 3600"))
+	}
+
+	mockRaw := strings.TrimSpace(v.GetString("AUTH_MOCK_IDENTITY_ENABLED"))
+	mock, err := strconv.ParseBool(mockRaw)
+	if err != nil {
+		errs = append(errs, newFieldError("AUTH_MOCK_IDENTITY_ENABLED", "must be a boolean"))
+	} else if strict && mock {
+		errs = append(errs, newFieldError("AUTH_MOCK_IDENTITY_ENABLED", "must be false in staging/prod"))
+	}
+	return errs
+}
+
+func validateSigningKey(keyColumn, key string) error {
+	if key == "" {
+		return newFieldError(keyColumn, "must not be empty")
+	}
+	if strings.TrimSpace(key) != key {
+		return newFieldError(keyColumn, "must not have leading or trailing whitespace")
+	}
+	if len(key) < minSigningKeyBytes {
+		return newFieldError(keyColumn, "must be at least 32 bytes")
+	}
+	return nil
+}
+
+func isValidSigningKeyID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for i, r := range id {
+		if i == 0 {
+			if !(r >= 'a' && r <= 'z') && !(r >= 'A' && r <= 'Z') && !(r >= '0' && r <= '9') {
+				return false
+			}
+			continue
+		}
+		if !(r >= 'a' && r <= 'z') && !(r >= 'A' && r <= 'Z') && !(r >= '0' && r <= '9') && r != '.' && r != '_' && r != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func parsePreviousVerifyKeys(raw string) map[string]string {
+	parsed, err := parsePreviousVerifyKeysStrict(raw)
+	if err != nil {
+		return nil
+	}
+	return parsed
+}
+
+func parsePreviousVerifyKeysStrict(raw string) (map[string]string, error) {
+	result := map[string]string{}
+	if strings.TrimSpace(raw) == "" {
+		return result, nil
+	}
+	seen := map[string]bool{}
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		kid, key, ok := strings.Cut(entry, ":")
+		if !ok {
+			return nil, errors.New("must be a comma-separated list of kid:key entries")
+		}
+		kid = strings.TrimSpace(kid)
+		if !isValidSigningKeyID(kid) {
+			return nil, errors.New("must contain a valid kid for each entry")
+		}
+		if err := validateSigningKey("AUTH_TOKEN_PREVIOUS_VERIFY_KEYS", key); err != nil {
+			return nil, errors.New("must contain a key of at least 32 bytes for each entry")
+		}
+		if seen[kid] {
+			return nil, errors.New("must not contain duplicate kid entries")
+		}
+		seen[kid] = true
+		result[kid] = key
+	}
+	return result, nil
+}
+
+func isWeakSigningKey(key string) bool {
+	if key == "" || key == defaultSigningKey {
+		return true
+	}
+	lower := strings.ToLower(key)
+	for _, fragment := range []string{"example", "changeme", "change-me", "default", "dev_only", "dev-only", "not_for_production", "cairn_dev"} {
+		if strings.Contains(lower, fragment) {
+			return true
+		}
+	}
+	switch lower {
+	case "password", "secret", "postgres", "cairn", "token-signing-key":
+		return true
+	}
+	return false
+}
+
+func isWeakSigningKeyID(id string) bool {
+	lower := strings.ToLower(strings.TrimSpace(id))
+	if lower == defaultSigningKeyID || lower == "" {
+		return true
+	}
+	for _, fragment := range []string{"example", "changeme", "default", "dev"} {
+		if strings.Contains(lower, fragment) {
+			return true
+		}
+	}
+	return false
+}
+
+func atoiOrDefault(raw string, fallback int) int {
+	value, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil {
+		return fallback
+	}
+	return value
+}
+
+func parseBoolOrDefault(raw string, fallback bool) bool {
+	value, err := strconv.ParseBool(strings.TrimSpace(raw))
+	if err != nil {
+		return fallback
+	}
+	return value
 }

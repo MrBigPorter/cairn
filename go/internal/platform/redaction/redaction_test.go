@@ -33,7 +33,10 @@ func TestIsSensitiveKey(t *testing.T) {
 			t.Errorf("IsSensitiveKey(%q) = false, want true", key)
 		}
 	}
-	notSensitive := []string{"request_id", "status", "service", "duration_ms", "error_code", "version"}
+	notSensitive := []string{
+		"request_id", "status", "service", "duration_ms", "error_code", "version",
+		"api_key_id", "app_id", "principal_id", "participant_id", "principal_type", "provider", "issuer", "scopes",
+	}
 	for _, key := range notSensitive {
 		if IsSensitiveKey(key) {
 			t.Errorf("IsSensitiveKey(%q) = true, want false", key)

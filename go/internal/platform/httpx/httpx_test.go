@@ -78,6 +78,8 @@ func TestBindJSON_RejectsUnknownAndMalformedPayloads(t *testing.T) {
 		{name: "empty body", body: ``},
 		{name: "validation errors", body: `{"name":"` + secretMarker + `","count":0}`, wantFields: []string{"Count", "Name"}},
 		{name: "too long name", body: `{"name":"abcdefghijk","count":1}`, wantFields: []string{"Name"}},
+		{name: "trailing second value", body: `{"name":"alice","count":2} {"name":"bob","count":3}`},
+		{name: "trailing garbage", body: `{"name":"alice","count":2} garbage`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -2,11 +2,14 @@
 package httpx
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"sort"
 	"sync"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 
 	"github.com/MrBigPorter/cairn/go/internal/platform/apperror"
@@ -51,8 +54,19 @@ func NewEngine() *gin.Engine {
 func BindJSON[T any](c *gin.Context) (T, error) {
 	Configure()
 	var req T
-	if err := c.ShouldBindJSON(&req); err != nil {
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
 		return req, bindError(err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return req, apperror.New(apperror.CodeInvalidRequest)
+	}
+	if binding.Validator != nil {
+		if err := binding.Validator.ValidateStruct(&req); err != nil {
+			return req, bindError(err)
+		}
 	}
 	return req, nil
 }
