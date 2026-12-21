@@ -92,6 +92,16 @@ func expectRuntimeSQLFailureCode(t *testing.T, pool *pgxpool.Pool, name, wantCod
 	})
 }
 
+func constraintExists(t *testing.T, pool *pgxpool.Pool, name string) bool {
+	t.Helper()
+	var exists bool
+	if err := pool.QueryRow(context.Background(),
+		`SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = $1)`, name).Scan(&exists); err != nil {
+		t.Fatalf("check constraint %s: %v", name, err)
+	}
+	return exists
+}
+
 func tableColumnNames(t *testing.T, pool *pgxpool.Pool, table string) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `SELECT column_name
@@ -143,12 +153,16 @@ func TestIMB2MigrationUpDownUp(t *testing.T) {
 			t.Fatalf("table %s contains %d seeded rows, want 0", table, got)
 		}
 	}
+	if !constraintExists(t, pool, "participants_id_app_uq") {
+		t.Fatal("missing participants_id_app_uq constraint after up")
+	}
 	for _, index := range []string{
 		"conversations_app_id_id_uq",
 		"uq_conversations_active_direct",
 		"idx_conversation_members_app_participant",
 		"idx_conversation_sequences_app_activity",
 		"messages_conversation_seq_uq",
+		"messages_app_id_id_uq",
 		"message_idempotency_message_id_uq",
 	} {
 		var exists bool
@@ -179,6 +193,9 @@ func TestIMB2MigrationUpDownUp(t *testing.T) {
 			t.Fatalf("IM down migration removed identity table %s", table)
 		}
 	}
+	if constraintExists(t, pool, "participants_id_app_uq") {
+		t.Fatal("down migration left participants_id_app_uq constraint behind")
+	}
 
 	if err := database.MigrateUp(dbURL, gatewaymigrations.Files); err != nil {
 		t.Fatalf("MigrateUp() after down error = %v", err)
@@ -189,6 +206,9 @@ func TestIMB2MigrationUpDownUp(t *testing.T) {
 			t.Fatalf("re-up migration did not recreate table %s", table)
 		}
 	}
+	if !constraintExists(t, pool, "participants_id_app_uq") {
+		t.Fatal("re-up migration did not recreate participants_id_app_uq constraint")
+	}
 }
 
 // Req: 会话基础与单聊唯一性; 消息发送、分页与不可变存储; 消息请求幂等
@@ -196,9 +216,10 @@ func TestIMB2MigrationUpDownUp(t *testing.T) {
 func TestIMB2MigrationConstraints(t *testing.T) {
 	_, pool := setupIMB2MigrationDatabase(t)
 	appID, actors := createMessagingActors(t, pool, "msga", 3)
-	secondAppID, _ := createMessagingActors(t, pool, "msgb", 1)
+	secondAppID, secondActors := createMessagingActors(t, pool, "msgb", 1)
 
 	p0, p1, p2 := actors[0].ParticipantID, actors[1].ParticipantID, actors[2].ParticipantID
+	secondParticipantID := secondActors[0].ParticipantID
 	directA, directB := p0, p1
 	if directA > directB {
 		directA, directB = directB, directA
@@ -226,8 +247,20 @@ func TestIMB2MigrationConstraints(t *testing.T) {
 		(app_id, type, status, created_by_participant_id) VALUES ($1::uuid, 'GROUP', 'CLOSED', $2::uuid)`, appID, p0)
 	expectSQLFailureCode(t, pool, "conversation name too long", "23514", `INSERT INTO conversations
 		(app_id, type, name, created_by_participant_id) VALUES ($1::uuid, 'GROUP', repeat('n', 129), $2::uuid)`, appID, p0)
+	expectSQLFailureCode(t, pool, "conversation name with control character", "23514", `INSERT INTO conversations
+		(app_id, type, name, created_by_participant_id) VALUES ($1::uuid, 'GROUP', E'Team\nRoom', $2::uuid)`, appID, p0)
 	expectSQLFailureCode(t, pool, "unknown creator participant", "23503", `INSERT INTO conversations
 		(app_id, type, created_by_participant_id) VALUES ($1::uuid, 'GROUP', gen_random_uuid())`, appID)
+	expectSQLFailureCode(t, pool, "creator participant from another app", "23503", `INSERT INTO conversations
+		(app_id, type, created_by_participant_id) VALUES ($1::uuid, 'GROUP', $2::uuid)`,
+		appID, secondParticipantID)
+	crossA, crossB := secondParticipantID, p0
+	if crossA > crossB {
+		crossA, crossB = crossB, crossA
+	}
+	expectSQLFailureCode(t, pool, "direct participant from another app", "23503", `INSERT INTO conversations
+		(app_id, type, direct_a_participant_id, direct_b_participant_id, created_by_participant_id)
+		VALUES ($1::uuid, 'DIRECT', $2::uuid, $3::uuid, $4::uuid)`, appID, crossA, crossB, p0)
 
 	execSQL(t, pool, `UPDATE conversations SET status = 'ARCHIVED' WHERE id = $1::uuid`, directID)
 	activeDirectID := queryID(t, pool, `INSERT INTO conversations
@@ -277,6 +310,18 @@ func TestIMB2MigrationConstraints(t *testing.T) {
 	expectSQLFailureCode(t, pool, "member app mismatch", "23503", `INSERT INTO conversation_members
 		(conversation_id, participant_id, app_id, role) VALUES ($1::uuid, $2::uuid, $3::uuid, 'MEMBER')`,
 		groupID, p2, secondAppID)
+	expectSQLFailureCode(t, pool, "member participant from another app", "23503", `INSERT INTO conversation_members
+		(conversation_id, participant_id, app_id, role) VALUES ($1::uuid, $2::uuid, $3::uuid, 'MEMBER')`,
+		groupID, secondParticipantID, appID)
+
+	secondGroupID := queryID(t, pool, `INSERT INTO conversations (app_id, type, name, created_by_participant_id)
+		VALUES ($1::uuid, 'GROUP', 'Second app', $2::uuid) RETURNING id::text`, secondAppID, secondParticipantID)
+	execSQL(t, pool, `INSERT INTO conversation_members (conversation_id, participant_id, app_id, role)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'OWNER')`, secondGroupID, secondParticipantID, secondAppID)
+	secondMessageID := queryID(t, pool, `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 1, $3::uuid, 'TEXT', 'other app', '{}'::jsonb) RETURNING id::text`,
+		secondAppID, secondGroupID, secondParticipantID)
 
 	expectSQLFailureCode(t, pool, "negative conversation sequence", "23514", `INSERT INTO conversation_sequences
 		(conversation_id, app_id, last_seq) VALUES ($1::uuid, $2::uuid, -1)`, groupID, appID)
@@ -324,10 +369,15 @@ func TestIMB2MigrationConstraints(t *testing.T) {
 		appID, groupID, p0)
 	expectSQLFailureCode(t, pool, "media reference over 2048 bytes", "23514", `INSERT INTO messages
 		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
-		VALUES ($1::uuid, $2::uuid, 4, $3::uuid, 'IMAGE', repeat('u', 2049), '{}'::jsonb)`, appID, groupID, p0)
+		VALUES ($1::uuid, $2::uuid, 4, $3::uuid, 'IMAGE', repeat('u', 2049), '{"width":1,"height":1}'::jsonb)`,
+		appID, groupID, p0)
+	expectSQLFailureCode(t, pool, "media content with control character", "23514", `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 8, $3::uuid, 'IMAGE', E'https://example.test/a\nb.png', '{"width":1,"height":1}'::jsonb)`,
+		appID, groupID, p0)
 	mediaAtLimitID := queryID(t, pool, `INSERT INTO messages
 		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
-		VALUES ($1::uuid, $2::uuid, 4, $3::uuid, 'IMAGE', repeat('u', 2048), '{}'::jsonb) RETURNING id::text`,
+		VALUES ($1::uuid, $2::uuid, 4, $3::uuid, 'IMAGE', repeat('u', 2048), '{"width":1,"height":1}'::jsonb) RETURNING id::text`,
 		appID, groupID, p0)
 	expectSQLFailureCode(t, pool, "array message meta", "23514", `INSERT INTO messages
 		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
@@ -335,6 +385,41 @@ func TestIMB2MigrationConstraints(t *testing.T) {
 	expectSQLFailureCode(t, pool, "scalar message meta", "23514", `INSERT INTO messages
 		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
 		VALUES ($1::uuid, $2::uuid, 5, $3::uuid, 'TEXT', 'hello', '"value"'::jsonb)`, appID, groupID, p0)
+	expectSQLFailureCode(t, pool, "text message with non-empty meta", "23514", `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 9, $3::uuid, 'TEXT', 'hello', '{"extra":1}'::jsonb)`, appID, groupID, p0)
+	expectSQLFailureCode(t, pool, "image missing height", "23514", `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 10, $3::uuid, 'IMAGE', 'https://example.test/image.png', '{"width":1}'::jsonb)`,
+		appID, groupID, p0)
+	expectSQLFailureCode(t, pool, "image extra meta field", "23514", `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 11, $3::uuid, 'IMAGE', 'https://example.test/image.png', '{"width":1,"height":1,"extra":1}'::jsonb)`,
+		appID, groupID, p0)
+	expectSQLFailureCode(t, pool, "image non-positive width", "23514", `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 12, $3::uuid, 'IMAGE', 'https://example.test/image.png', '{"width":0,"height":1}'::jsonb)`,
+		appID, groupID, p0)
+	expectSQLFailureCode(t, pool, "file invalid file name", "23514", `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 13, $3::uuid, 'FILE', 'https://example.test/file', '{"file_name":" receipt.pdf","size_bytes":1}'::jsonb)`,
+		appID, groupID, p0)
+	expectSQLFailureCode(t, pool, "location latitude out of range", "23514", `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 14, $3::uuid, 'LOCATION', 'geo:0,0', '{"latitude":90.1,"longitude":0}'::jsonb)`,
+		appID, groupID, p0)
+	expectSQLFailureCode(t, pool, "oversized message meta", "23514", `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 15, $3::uuid, 'FILE', 'https://example.test/file',
+		jsonb_build_object('file_name', repeat('a', 9000), 'size_bytes', 1))`, appID, groupID, p0)
+	queryID(t, pool, `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 6, $3::uuid, 'FILE', 'https://example.test/file/1',
+		'{"file_name":"receipt.pdf","size_bytes":42}'::jsonb) RETURNING id::text`, appID, groupID, p0)
+	queryID(t, pool, `INSERT INTO messages
+		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
+		VALUES ($1::uuid, $2::uuid, 7, $3::uuid, 'LOCATION', 'geo:37.7,-122.4',
+		'{"latitude":37.7,"longitude":-122.4}'::jsonb) RETURNING id::text`, appID, groupID, p0)
 
 	gotMessageColumns := tableColumnNames(t, pool, "messages")
 	slices.Sort(gotMessageColumns)
@@ -372,7 +457,7 @@ func TestIMB2MigrationConstraints(t *testing.T) {
 	expectSQLFailureCode(t, pool, "request hash wrong length", "23514", `INSERT INTO message_idempotency
 		(app_id, principal_id, operation, idempotency_key_hash, request_hash, message_id)
 		VALUES ($1::uuid, $2::uuid, 'OTHER', decode(repeat('05', 32), 'hex'), decode('01', 'hex'), $3::uuid)`,
-		appID, actors[0].PrincipalID, textAtLimitID)
+		appID, actors[0].PrincipalID, mediaAtLimitID)
 	expectSQLFailureCode(t, pool, "idempotency key hash wrong length", "23514", `INSERT INTO message_idempotency
 		(app_id, principal_id, operation, idempotency_key_hash, request_hash, message_id)
 		VALUES ($1::uuid, $2::uuid, 'OTHER', decode('01', 'hex'), decode(repeat('06', 32), 'hex'), $3::uuid)`,
@@ -380,9 +465,22 @@ func TestIMB2MigrationConstraints(t *testing.T) {
 	expectSQLFailureCode(t, pool, "idempotency principal app mismatch", "23503", `INSERT INTO message_idempotency
 		(app_id, principal_id, operation, idempotency_key_hash, request_hash, message_id)
 		VALUES ($1::uuid, $2::uuid, 'OTHER', decode(repeat('07', 32), 'hex'), decode(repeat('08', 32), 'hex'), $3::uuid)`,
-		secondAppID, actors[0].PrincipalID, mediaAtLimitID)
+		secondAppID, actors[0].PrincipalID, secondMessageID)
 
 	ctx := context.Background()
+	crossAppTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin deferred cross-app FK tx: %v", err)
+	}
+	defer func() { _ = crossAppTx.Rollback(ctx) }()
+	if _, err := crossAppTx.Exec(ctx, `INSERT INTO message_idempotency
+		(app_id, principal_id, operation, idempotency_key_hash, request_hash, message_id)
+		VALUES ($1::uuid, $2::uuid, 'CROSS_APP', decode(repeat('0d', 32), 'hex'), decode(repeat('0e', 32), 'hex'), $3::uuid)`,
+		appID, actors[0].PrincipalID, secondMessageID); err != nil {
+		t.Fatalf("deferred cross-app message FK insert inside tx error = %v", err)
+	}
+	assertSQLState(t, crossAppTx.Commit(ctx), "23503")
+
 	missingMessageTx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin deferred FK tx: %v", err)
@@ -444,7 +542,7 @@ func TestRuntimeRolePrivileges(t *testing.T) {
 		{table: "conversations", canUpdate: true},
 		{table: "conversation_members", canUpdate: true},
 		{table: "conversation_sequences", canUpdate: true},
-		{table: "message_idempotency", canUpdate: true},
+		{table: "message_idempotency", canUpdate: false},
 		{table: "messages", canUpdate: false},
 	}
 	var roleExists bool
@@ -523,7 +621,6 @@ func TestRuntimeRolePrivileges(t *testing.T) {
 		`UPDATE conversations SET name = 'Runtime updated', updated_at = now() WHERE id = '` + runtimeConversationID + `'`,
 		`UPDATE conversation_members SET muted_until = now() WHERE conversation_id = '` + runtimeConversationID + `'`,
 		`UPDATE conversation_sequences SET last_seq = 1, last_activity_at = now() WHERE conversation_id = '` + runtimeConversationID + `'`,
-		`UPDATE message_idempotency SET request_hash = decode(repeat('13', 32), 'hex') WHERE message_id = '` + runtimeMessageID + `'`,
 	} {
 		if _, err := runtimeTx.Exec(ctx, query); err != nil {
 			_ = runtimeTx.Rollback(ctx)
@@ -544,6 +641,9 @@ func TestRuntimeRolePrivileges(t *testing.T) {
 		`DELETE FROM conversations WHERE id = $1::uuid`, conversationID)
 	expectRuntimeSQLFailureCode(t, pool, "runtime delete conversation member", "42501",
 		`DELETE FROM conversation_members WHERE conversation_id = $1::uuid`, conversationID)
+	expectRuntimeSQLFailureCode(t, pool, "runtime update message_idempotency", "42501",
+		`UPDATE message_idempotency SET request_hash = decode(repeat('13', 32), 'hex') WHERE message_id = $1::uuid`,
+		runtimeMessageID)
 	var content string
 	if err := pool.QueryRow(ctx, `SELECT content FROM messages WHERE id = $1::uuid`, messageID).Scan(&content); err != nil {
 		t.Fatalf("read message after denied mutations: %v", err)
@@ -604,6 +704,9 @@ func TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty(t *testing.T)
 		if tableExists(t, pool, table) {
 			t.Fatalf("failed 0003 migration left partial table %s", table)
 		}
+	}
+	if constraintExists(t, pool, "participants_id_app_uq") {
+		t.Fatal("failed 0003 migration left participants_id_app_uq constraint behind")
 	}
 	var version int
 	var dirty bool

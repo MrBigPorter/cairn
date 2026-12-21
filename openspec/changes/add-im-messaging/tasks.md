@@ -1,6 +1,6 @@
 # Tasks
 
-> 状态：设计已确认并进入 B2 实施；0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2 类型/校验/端口已落地，迁移核心约束/授权 hunk 与类型化 meta 契约待人工审查；`[人写]` 核心由人实现，AI 未经明确改标不生成或改写。每项引用 Requirement。
+> 状态：设计已确认并进入 B2 实施；0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2 类型/校验/端口已落地；迁移核心约束/授权 hunk 已按审查意见收紧（同 app 复合外键、类型化 meta/内容 CHECK、幂等表仅 SELECT/INSERT）并复验通过，待人工复审；`[人写]` 核心由人实现，AI 未经明确改标不生成或改写。每项引用 Requirement。
 
 ## 1. 设计确认
 
@@ -10,8 +10,8 @@
 
 ## 2. 迁移与数据库约束
 
-- [ ] 2.1 `[AI写]` 新增 `go/migrations/gateway/0003_im_messaging_baseline.up/down.sql`：5 表、CHECK/复合外键/唯一与部分唯一索引/查询索引、`cairn_runtime` 最小授权（`messages` 仅 SELECT/INSERT）；down 逆序清理撤销；核心约束/授权 hunk 交人审查 [Req: 会话基础与单聊唯一性; 消息发送、分页与不可变存储; 消息请求幂等]
-- [x] 2.2 `[AI写]` 真实 PostgreSQL 17 迁移/权限测试：空库 up/down/再 up、失败注入与 dirty 恢复、约束冲突、运行时 UPDATE/DELETE `messages` 被拒 [Req: 会话基础与单聊唯一性; 消息发送、分页与不可变存储; 消息请求幂等]
+- [ ] 2.1 `[AI写]` 新增 `go/migrations/gateway/0003_im_messaging_baseline.up/down.sql`：5 表、CHECK/复合外键/唯一与部分唯一索引/查询索引、`cairn_runtime` 最小授权（`messages` 与 `message_idempotency` 仅 SELECT/INSERT，其余三表 SELECT/INSERT/UPDATE）；参与者/消息引用以含 `app_id` 复合外键同 app，类型化 meta/内容 CHECK；down 逆序清理撤销；核心约束/授权 hunk 交人审查 [Req: 会话基础与单聊唯一性; 消息发送、分页与不可变存储; 消息请求幂等]
+- [x] 2.3 `[AI写]` 真实 PostgreSQL 17 迁移/权限测试：空库 up/down/再 up、失败注入与 dirty 恢复、约束冲突（含跨 app 参与者/幂等延迟外键、类型化 meta/控制字符）、运行时 UPDATE/DELETE `messages` 与 UPDATE `message_idempotency` 被拒 [Req: 会话基础与单聊唯一性; 消息发送、分页与不可变存储; 消息请求幂等]
 
 ## 3. 领域模型与端口
 
@@ -85,7 +85,7 @@
 | 消息校验/不可变/分页 | `TestSendAllMessageTypes`、`TestMessageValidation`、`TestMessageValidation_CanonicalMetaLimitBoundary`、`TestDomainError_SentinelsWrappingAndRedaction`、`TestDomainPorts_NeutralContractsAndFakes`、`TestHistoryPagination`、`TestRuntimeRolePrivileges` | 2026-12-22：domain 7 类 payload/meta 边界、SYSTEM 内部路径、类型化错误与中性端口测试通过；文件按聚合/概念重排（`conversation.go`/`message.go`/`idempotency.go`/`errors.go` 等）且测试同名配对；全量 `go test -race -count=1 ./...` 通过；service/handler/分页待 5.x/6.x/7.1/7.2 | AI（待独立评审 8.1） |
 | 并发 seq 与幂等去重 | `TestConcurrentSendSeqContiguous`、`TestIdempotencyReplay`、`TestIdempotencyConflict`、`TestConcurrentIdempotencySameKey` | 未验证：设计阶段尚未实现（7.3 关闭） | 待定 |
 | 回滚/故障/进程中断 | `TestSendTransactionRollbackOnEventFailure`、`TestSendRollbackOnCancel`、`TestPersistenceUnavailable`、`TestShutdownInFlightSend` | 未验证：设计阶段尚未实现（7.4/7.5 关闭） | 待定 |
-| 迁移/权限/生命周期 | `TestIMB2MigrationUpDownUp`、`TestIMB2MigrationConstraints`、`TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty`、`TestRuntimeRolePrivileges`、`go test -race -count=1 ./...`、`goleak` | 2026-12-22：迁移/约束/失败注入/dirty 恢复/权限测试与全量 `go test -race -count=1 ./...` 通过；核心约束/授权 hunk 待人工审查，`goleak` 与关闭顺序待 7.5 | AI（待独立评审） |
+| 迁移/权限/生命周期 | `TestIMB2MigrationUpDownUp`、`TestIMB2MigrationConstraints`、`TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty`、`TestRuntimeRolePrivileges`、`go test -race -count=1 ./...`、`goleak` | 2026-12-22：迁移/约束/失败注入/dirty 恢复/权限测试与全量 `go test -race -count=1 ./...` 通过；已按审查补齐同 app 复合外键（含延迟幂等外键）、名称/媒体控制字符与类型化 meta CHECK、运行时角色最小授权；`make docs-check`/`validate-spec`/`arch-check` 与 OpenSpec strict 通过；核心约束/授权 hunk 待人工复审，`goleak` 与关闭顺序待 7.5 | AI（待独立评审） |
 | 数据量/分页稳定 | `TestHistoryExplain100k`、`TestConversationListKeyset100k`、`TestHistoryConcurrentAppendStable` | 未验证：设计阶段尚未实现（7.6 关闭） | 待定 |
 | 安全/越权/注入/脱敏 | `TestMembershipAndIdempotencyNoLeak`、`TestMutedAndPolicyDenied`、`TestSQLInjectionParameters`、`TestLogsRedactMessageAndKey` | 未验证：设计阶段尚未实现（7.7 关闭） | 待定 |
 

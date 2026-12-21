@@ -285,9 +285,9 @@
 
 ### 不变量与细节
 
-- 5 张表归属 `im` 模块并按 `app_id` 隔离：`conversations`（类型/状态 CHECK、仅 BUSINESS 外部引用、规范排序 `direct_a/b`）、`conversation_members`（角色 `OWNER|ADMIN|MEMBER`、`muted_until`；单聊双方 `MEMBER`，群创建者 `OWNER`，其余 `MEMBER`）、`conversation_sequences`（每会话 `last_seq`/`last_activity_at`）、`messages`（唯一 `(conversation_id, seq)`；SYSTEM 发送者空）、`message_idempotency`（作用域主键含键哈希，存 32 字节请求哈希与 `message_id`）。新表以 `(app_id, conversation_id)` 复合外键同 app，参与者同 app/active 由写入前事务查询校验。
+- 5 张表归属 `im` 模块并按 `app_id` 隔离：`conversations`（类型/状态 CHECK、仅 BUSINESS 外部引用、规范排序 `direct_a/b`）、`conversation_members`（角色 `OWNER|ADMIN|MEMBER`、`muted_until`；单聊双方 `MEMBER`，群创建者 `OWNER`，其余 `MEMBER`）、`conversation_sequences`（每会话 `last_seq`/`last_activity_at`）、`messages`（唯一 `(conversation_id, seq)` 与 `(app_id, id)`；SYSTEM 发送者空；类型化 meta/内容 CHECK）、`message_idempotency`（作用域主键含键哈希，存 32 字节请求哈希与 `message_id`）。新表以 `(app_id, conversation_id)` 复合外键同 app；会话/成员/消息的参与者引用与幂等到消息的引用均以含 `app_id` 的复合外键保证同 app，参与者 active 由写入前事务查询校验。
 - 单聊部分唯一索引 `(app_id, direct_a, direct_b) WHERE type='DIRECT' AND status='ACTIVE'`；get-or-create 用 `INSERT ... ON CONFLICT DO NOTHING` 后重读已提交会话。
-- 运行时 `messages` 仅 SELECT/INSERT（无 UPDATE/DELETE），其余表 SELECT/INSERT/UPDATE；历史/最后消息走 `(conversation_id, seq)`，列表按 `last_activity_at DESC, conversation_id DESC` keyset。
+- 运行时 `messages` 与 `message_idempotency` 仅 SELECT/INSERT（无 UPDATE/DELETE），其余表 SELECT/INSERT/UPDATE（无 DELETE/TRUNCATE）；历史/最后消息走 `(conversation_id, seq)`，列表按 `last_activity_at DESC, conversation_id DESC` keyset。
 - 发送事务固定顺序：① 从 B1 鉴权上下文取身份，确认会话 `ACTIVE` 且成员，否则 404 → ② 预生成 UUIDv7 ID 并插幂等占位（冲突等待：异哈希 409，同哈希读原消息重放）→ ③ 新建路径查个人禁言（注入时钟 `muted_until > now`）、全员禁言（拒 `MEMBER`，`OWNER/ADMIN` 仍受个人禁言）与 B3 中性策略端口，拒绝回滚占位 → ④ 原子分配 seq、插消息、同事务调 `MessageEventRecorder`（B2 no-op，B4 换 durable outbox）→ 提交；首次 201、重放 200。
 - 请求哈希覆盖 `conversation_id`/`type`/`content`/类型化规范化 `meta`，长度前缀编码后 SHA-256，幂等键只存哈希。错误语义：认证 401、格式/参数 400、超限 413、禁言/策略 403、未知/非成员/归档 404、幂等冲突 409、DB 不可用/超时 503/取消；日志只记元数据。
 - **衔接**：B3 替换策略端口；B4 在事件端口写同事务 outbox，不做内存 emit/WS/SSE；B5/B6/B7 分别扩展群生命周期、动作/已读、附件/语音，不得改写消息事实。无 JoyMini 兼容层。

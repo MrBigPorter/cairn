@@ -19,3 +19,5 @@ DROP TABLE IF EXISTS messages;
 DROP TABLE IF EXISTS conversation_sequences;
 DROP TABLE IF EXISTS conversation_members;
 DROP TABLE IF EXISTS conversations;
+ALTER TABLE IF EXISTS participants
+    DROP CONSTRAINT IF EXISTS participants_id_app_uq;

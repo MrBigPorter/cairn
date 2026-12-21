@@ -37,11 +37,11 @@
 
 | 表 | 关键字段与约束 | 运行时权限 |
 |---|---|---|
-| `conversations` | `id`、`app_id`、`type/status` CHECK、`name`、仅 BUSINESS 成对 `external_ref_type/id`、规范排序 `direct_a/b_participant_id`、`is_mute_all`、`created_by_participant_id`、时间戳；`UNIQUE(app_id,id)`；部分唯一索引 `(app_id, direct_a, direct_b) WHERE type='DIRECT' AND status='ACTIVE'` | SELECT/INSERT/UPDATE |
-| `conversation_members` | `(conversation_id, participant_id)` 主键、`app_id`、`role` CHECK、`muted_until`、`joined_at`；复合外键到会话，参与者外键引用 `participants(id)`；索引 `(app_id, participant_id, conversation_id)` | SELECT/INSERT/UPDATE |
+| `conversations` | `id`、`app_id`、`type/status` CHECK、`name`（无控制字符）、仅 BUSINESS 成对 `external_ref_type/id`、规范排序 `direct_a/b_participant_id`、`is_mute_all`、`created_by_participant_id`、时间戳；`UNIQUE(app_id,id)`；三个参与者外键均以 `(participant_id, app_id)` 复合引用 `participants(id, app_id)`；部分唯一索引 `(app_id, direct_a, direct_b) WHERE type='DIRECT' AND status='ACTIVE'` | SELECT/INSERT/UPDATE |
+| `conversation_members` | `(conversation_id, participant_id)` 主键、`app_id`、`role` CHECK、`muted_until`、`joined_at`；复合外键到会话，参与者外键 `(participant_id, app_id)` 复合引用 `participants(id, app_id)`；索引 `(app_id, participant_id, conversation_id)` | SELECT/INSERT/UPDATE |
 | `conversation_sequences` | `conversation_id` 主键、`app_id`、`last_seq >= 0`、`last_activity_at`；复合外键到会话 | SELECT/INSERT/UPDATE |
-| `messages` | `id`、`app_id`、`conversation_id`、`seq > 0`、`sender_participant_id`（SYSTEM 为空，其余以 `(conversation_id, sender_participant_id)` 外键引用成员）、`type` CHECK、`content`、`meta` JSON object、`created_at`；唯一 `(conversation_id, seq)`；无快照/撤回/已读/AI/业务字段 | SELECT/INSERT |
-| `message_idempotency` | 主键 `(app_id, principal_id, operation, idempotency_key_hash)`、32 字节 `request_hash`、唯一 `message_id`、延迟外键到 `messages(id)`；不存正文/原始键 | SELECT/INSERT/UPDATE |
+| `messages` | `id`、`app_id`、`conversation_id`、`seq > 0`、`sender_participant_id`（SYSTEM 为空，其余以 `(conversation_id, sender_participant_id)` 外键引用成员）、`type` CHECK、`content`（非 TEXT/SYSTEM 无控制字符）、`meta` 按类型严格校验的 JSON object CHECK（非空仅 `{}`、仅允许字段、正整数/坐标范围/文件名规则、规范化上限 8 KiB）、`created_at`；唯一 `(conversation_id, seq)` 与 `(app_id, id)`；无快照/撤回/已读/AI/业务字段 | SELECT/INSERT |
+| `message_idempotency` | 主键 `(app_id, principal_id, operation, idempotency_key_hash)`、32 字节 `request_hash`、唯一 `message_id`、延迟复合外键 `(app_id, message_id)` 引用 `messages(app_id, id)`；不存正文/原始键 | SELECT/INSERT |
 
 - **迁移与单聊**：`go/migrations/gateway/0003_im_messaging_baseline.up/down.sql` 建表/约束/索引/最小授权，down 逆序清理；生产禁用 AutoMigrate。单聊校验目标同 app/active/非自己，事务内 `INSERT ... ON CONFLICT DO NOTHING RETURNING id`，新建时写两名 `MEMBER` 与分配器行，冲突后读回已提交会话。
 - **发送事务**：事务前完成 DTO/类型化校验；事务内：① 会话 `ACTIVE` + active 成员，否则 404 → ② 预生成 UUIDv7 消息 ID 并插幂等占位（冲突等待：异哈希 409；同哈希读原消息重放，不写 seq/消息）→ ③ 新建路径查个人禁言（`muted_until > now`，注入时钟）、全员禁言（拒 `MEMBER`，`OWNER/ADMIN` 只受个人禁言）与 `SendPolicy`，拒绝回滚占位 → ④ 原子分配 seq、插消息、同事务调 `MessageEventRecorder`（B2 no-op，B4 换 outbox）→ 提交，首次 201/重放 200。
