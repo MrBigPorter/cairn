@@ -1,6 +1,6 @@
 # Tasks
 
-> 状态：设计已确认并进入 B2 实施；0003 迁移与真实 PostgreSQL 17 迁移/权限测试已落地，核心约束/授权 hunk 待人工审查；`[人写]` 核心由人实现，AI 未经明确改标不生成或改写。每项引用 Requirement。
+> 状态：设计已确认并进入 B2 实施；0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2 类型/校验/端口已落地，迁移核心约束/授权 hunk 与类型化 meta 契约待人工审查；`[人写]` 核心由人实现，AI 未经明确改标不生成或改写。每项引用 Requirement。
 
 ## 1. 设计确认
 
@@ -15,8 +15,8 @@
 
 ## 3. 领域模型与端口
 
-- [ ] 3.1 `[AI写]` `domain/im`：会话类型/状态/角色、消息类型与错误枚举、外部引用与类型组合规则、严格类型化 content/meta 校验与上限、SYSTEM 内部路径规则、UUIDv7/Clock 端口；纯标准库 [Req: 会话基础与单聊唯一性; 消息发送、分页与不可变存储; 消息请求幂等]
-- [ ] 3.2 `[AI写]` `domain/im` 中性 `SendPolicy` 与 `MessageEventRecorder` 端口及类型化领域错误；不实现 B3 策略或 B4 outbox [Req: 消息发送、分页与不可变存储; 消息请求幂等]
+- [x] 3.1 `[AI写]` `domain/im`：会话类型/状态/角色、消息类型与错误枚举、外部引用与类型组合规则、严格类型化 content/meta 校验与上限、SYSTEM 内部路径规则、UUIDv7/Clock 端口；纯标准库 [Req: 会话基础与单聊唯一性; 消息发送、分页与不可变存储; 消息请求幂等]
+- [x] 3.2 `[AI写]` `domain/im` 中性 `SendPolicy` 与 `MessageEventRecorder` 端口及类型化领域错误；不实现 B3 策略或 B4 outbox [Req: 消息发送、分页与不可变存储; 消息请求幂等]
 
 ## 4. 仓储层（SQL 仅 repository）
 
@@ -65,12 +65,12 @@
 
 ### 测试矩阵
 
-> 本 change 未开工，以下为计划测试名；实现时落地。状态仅 `覆盖` 或 `不适用`。
+> 本 change 实施中：以下为测试矩阵计划/已落地测试名合集，当前已落地范围为 `domain/im` 3.1/3.2 与 `0003` 迁移测试（以证据表为准），service/repository/handler 测试为后续计划；状态仅 `覆盖` 或 `不适用`。
 
 | 维度 | 状态 | 验证方式 / 不适用原因 |
 |---|---|---|
 | 正例 | 覆盖 | `TestConversationCreateAllTypes`、`TestDirectGetOrCreate`、`TestSendAllMessageTypes`、`TestHistoryPagination`、`TestIdempotencyReplay`；tasks 3.1、4.2、4.4、5.2、5.4、6.1、7.1 |
-| 反例 | 覆盖 | `TestConversationValidation`、`TestMessageValidation`、`TestSendAuthorizationErrors`、`TestHistoryPaginationErrors`、`TestIdempotencyConflict`；tasks 3.1、5.1、6.1、7.2 |
+| 反例 | 覆盖 | `TestConversationValidation_ExternalReference`、`TestConversationValidation_Name`、`TestIdempotencyKeyValidation`、`TestMessageValidation`、`TestMessageValidation_CanonicalMetaLimitBoundary`、`TestDomainError_SentinelsWrappingAndRedaction`、`TestSendAuthorizationErrors`、`TestHistoryPaginationErrors`、`TestIdempotencyConflict`；tasks 3.1、3.2、5.1、6.1、7.2 |
 | 并发 | 覆盖 | `TestConcurrentSendSeqContiguous`、`TestConcurrentIdempotencySameKey`、`TestConcurrentIdempotencyConflict`、`TestConcurrentDirectGetOrCreate`（`go test -race -count=1`）；tasks 4.1、4.3、5.1、5.3、7.3 |
 | 异常故障 | 覆盖 | `TestSendTransactionRollbackOnEventFailure`、`TestSendRollbackOnCancel`、`TestPersistenceUnavailable`；tasks 4.1、5.1、7.4 |
 | 生命周期 | 覆盖 | `TestIMB2MigrationUpDownUp`、`TestIMB2MigrationConstraints`、`TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty`、`TestRuntimeRolePrivileges`、`TestShutdownInFlightSend`、`goleak`；tasks 2.1、2.2、6.2、7.5 |
@@ -81,8 +81,8 @@
 
 | 需求/风险 | 证据（测试名或命令） | 最近结果 | 谁验的 |
 |---|---|---|---|
-| 会话/单聊/成员隔离 | `TestConversationCreateAllTypes`、`TestDirectGetOrCreate`、`TestConcurrentDirectGetOrCreate` | 未验证：设计阶段尚未实现（7.1/7.3 关闭） | 待定 |
-| 消息校验/不可变/分页 | `TestSendAllMessageTypes`、`TestMessageValidation`、`TestHistoryPagination`、`TestRuntimeRolePrivileges` | 未验证：设计阶段尚未实现（7.1/7.2/7.5 关闭） | 待定 |
+| 会话/单聊/成员隔离 | `TestConversationCreateAllTypes`、`TestDirectGetOrCreate`、`TestConcurrentDirectGetOrCreate`、`TestConversationType_ValidAndRules`、`TestConversationValidation_ExternalReference`、`TestConversationValidation_Name`、`TestConversationMember_MutedAtBoundary` | 2026-12-22：domain 枚举/外部引用/名称/禁言边界测试通过；service/repository 与并发单聊待 4.x/5.x/7.1/7.3 | AI（待独立评审 8.1） |
+| 消息校验/不可变/分页 | `TestSendAllMessageTypes`、`TestMessageValidation`、`TestMessageValidation_CanonicalMetaLimitBoundary`、`TestDomainError_SentinelsWrappingAndRedaction`、`TestDomainPorts_NeutralContractsAndFakes`、`TestHistoryPagination`、`TestRuntimeRolePrivileges` | 2026-12-22：domain 7 类 payload/meta 边界、SYSTEM 内部路径、类型化错误与中性端口测试通过；文件按聚合/概念重排（`conversation.go`/`message.go`/`idempotency.go`/`errors.go` 等）且测试同名配对；全量 `go test -race -count=1 ./...` 通过；service/handler/分页待 5.x/6.x/7.1/7.2 | AI（待独立评审 8.1） |
 | 并发 seq 与幂等去重 | `TestConcurrentSendSeqContiguous`、`TestIdempotencyReplay`、`TestIdempotencyConflict`、`TestConcurrentIdempotencySameKey` | 未验证：设计阶段尚未实现（7.3 关闭） | 待定 |
 | 回滚/故障/进程中断 | `TestSendTransactionRollbackOnEventFailure`、`TestSendRollbackOnCancel`、`TestPersistenceUnavailable`、`TestShutdownInFlightSend` | 未验证：设计阶段尚未实现（7.4/7.5 关闭） | 待定 |
 | 迁移/权限/生命周期 | `TestIMB2MigrationUpDownUp`、`TestIMB2MigrationConstraints`、`TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty`、`TestRuntimeRolePrivileges`、`go test -race -count=1 ./...`、`goleak` | 2026-12-22：迁移/约束/失败注入/dirty 恢复/权限测试与全量 `go test -race -count=1 ./...` 通过；核心约束/授权 hunk 待人工审查，`goleak` 与关闭顺序待 7.5 | AI（待独立评审） |

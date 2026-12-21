@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-22
+skip_specs: true
+goal: 统一 Go 过渡期目录规则、重排 IM domain 文件并加入全仓架构与命名门禁

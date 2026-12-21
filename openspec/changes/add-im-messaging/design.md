@@ -1,6 +1,6 @@
 # Design
 
-> 状态：设计草案已补全，等待人工确认设计与 `[人写]`/`[AI写]` 分工；确认前不进入实现。范围/规格/任务见 [proposal.md](proposal.md)、[spec.md](specs/im-messaging/spec.md)、[tasks.md](tasks.md)，共享约束见 [总设计第 4 章](../add-im-core/design.md) 与 [B1 前置](../archive/2026-12-21-add-im-foundation/design.md)。JoyMini 只作行为对照/反例。
+> 状态：设计已确认并进入 B2 实施；迁移与 domain 类型/校验/端口已落地，`[人写]` 核心待实现。范围/规格/任务见 [proposal.md](proposal.md)、[spec.md](specs/im-messaging/spec.md)、[tasks.md](tasks.md)，共享约束见 [总设计第 4 章](../add-im-core/design.md) 与 [B1 前置](../archive/2026-12-21-add-im-foundation/design.md)。JoyMini 只作行为对照/反例。
 
 ## 要做什么
 
@@ -31,7 +31,7 @@
 
 ## D1 目录与分层
 
-- 当前沿用 B1 现状：`go/internal/gateway/domain/im`（实体/枚举/校验/错误/端口）、`service/im`（用例/事务边界）、`repository/im`（pgx 参数化 SQL，仅 IM 表）、`handler/im`（DTO/路由/错误翻译）、`cmd/gateway/main.go` 装配到受保护 `/v1` 组。依赖 `handler → service → domain ← repository`；domain 不感知 HTTP/DB/配置；后续迁移到 `internal/modules/im/*`，跨模块身份只取 B1 上下文，不跨表 JOIN。
+- 当前沿用 B1 现状：`go/internal/gateway/domain/im`（按聚合/概念命名的实体/校验/错误/端口）、`service/im`（用例/事务边界）、`repository/im`（pgx 参数化 SQL，仅 IM 表）、`handler/im`（DTO/路由/错误翻译）、`cmd/gateway/main.go` 装配到受保护 `/v1` 组。依赖 `handler → service → domain ← repository`；domain 不感知 HTTP/DB/配置。过渡期按统一规则全部留在 `internal/gateway` 白名单，不并行创建 `internal/modules` 副本；后续迁移 change 一次整体搬到 `internal/modules/im/*`，跨模块身份只取 B1 上下文，不跨表 JOIN。
 
 ## D2 数据与事务
 
@@ -46,6 +46,7 @@
 - **迁移与单聊**：`go/migrations/gateway/0003_im_messaging_baseline.up/down.sql` 建表/约束/索引/最小授权，down 逆序清理；生产禁用 AutoMigrate。单聊校验目标同 app/active/非自己，事务内 `INSERT ... ON CONFLICT DO NOTHING RETURNING id`，新建时写两名 `MEMBER` 与分配器行，冲突后读回已提交会话。
 - **发送事务**：事务前完成 DTO/类型化校验；事务内：① 会话 `ACTIVE` + active 成员，否则 404 → ② 预生成 UUIDv7 消息 ID 并插幂等占位（冲突等待：异哈希 409；同哈希读原消息重放，不写 seq/消息）→ ③ 新建路径查个人禁言（`muted_until > now`，注入时钟）、全员禁言（拒 `MEMBER`，`OWNER/ADMIN` 只受个人禁言）与 `SendPolicy`，拒绝回滚占位 → ④ 原子分配 seq、插消息、同事务调 `MessageEventRecorder`（B2 no-op，B4 换 outbox）→ 提交，首次 201/重放 200。
 - **哈希、时间与索引**：长度前缀编码 `hash_version` + `conversation_id` + `type` + `content` UTF-8 + 类型化规范化 `meta` 后 SHA-256；幂等键只存 SHA-256；时间由注入 `Clock` 捕获。历史/最后消息用 `(conversation_id, seq)`；列表按 `last_activity_at DESC, conversation_id DESC` keyset，页内批量按 `(conversation_id, last_seq)` 取最后消息。
+- **类型化 meta 契约**：`IMAGE` 必填正数 `width`/`height`；`AUDIO` 必填正数 `duration_ms`；`VIDEO` 必填正数 `width`/`height`/`duration_ms`；`FILE` 必填非空且无首尾空白/控制字符的 `file_name` 与正数 `size_bytes`；`LOCATION` 必填有限 `latitude`（-90..90）/`longitude`（-180..180）；`TEXT`/`SYSTEM` 仅 `{}`；多余或未知字段拒绝，规范化 JSON 上限 8 KiB。
 
 ## D3 错误与日志
 

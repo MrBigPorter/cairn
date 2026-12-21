@@ -38,6 +38,7 @@
 **归档前检查**
 
 - 测试跑在真实 PostgreSQL 17 + 正式 migration 上；执行 `go test -race -count=1`。
+- 架构与命名门禁通过：`make arch-check`（`make test` / `go test ./...` 同样覆盖 `go/test/architecture`）；新增或移动 Go 文件按 [architecture.md](../architecture.md) §7.2 与 [naming-conventions.md](naming-conventions.md) 落位。
 - 执行 `make check-matrix`、`make check-tests`、`make check-report TEST_LOG=...`、`make verify`（脚本未落地前按本规范人工执行并留证据）。
 - fresh reviewer 独立评审且无阻塞 finding；L2 具备运行时探针证据。
 - 测试报告统计来自真实日志；证据表每行是真实执行结果，不写「已测试」。

@@ -189,7 +189,7 @@
 
 ### 7.1 分层与依赖规则
 
-> 以下 Go 分层与目录是**目标结构**，自 `add-platform-architecture` 冻结；当前代码尚未迁移（仍为 `internal/gateway/{domain,handler,...}`），迁移由后续独立 change 按 [design.md](../openspec/changes/add-platform-architecture/design.md) 的映射渐进执行。
+> 以下 Go 分层与目录是**目标结构**，自 `add-platform-architecture` 冻结；当前代码尚未迁移（仍为 `internal/gateway/{domain,handler,...}`），迁移由后续独立 change 按 [design.md](../openspec/changes/add-platform-architecture/design.md) 的映射一次整体搬迁现有 gateway 模块。**过渡期统一规则**：迁移 change 完成前，现有 gateway 模块（identity、im 及 B2 后续 service/repository/handler）统一留在 `internal/gateway` 白名单，不为同一模块并行创建 `internal/modules` 副本；迁移时一次整体搬迁。白名单外的新模块/新进程才按目标结构落位；由 `go/test/architecture` 自动检查。
 
 - **三层结构**：
   - `internal/platform/<concern>`：跨服务通用基础设施（config/logging/apperror/response/httpx/requestcontext/middleware/database/cache/bloom/objectstore/httpclient/worker/resilience/metrics/tracing/websocket/redaction/identifier/clock/crypto/version/pagination/testsupport 等）；**不放业务**，不 import `modules/ apps/ cmd/`。
@@ -206,7 +206,7 @@
 - **Platform 依赖无环**：`apperror` 为叶子；`requestcontext/config/logging/redaction/identifier/clock/crypto/version/pagination` 不依赖 `httpx`/`middleware`；`middleware` 可依赖 `apperror/requestcontext/logging/redaction`；`httpx` 可依赖 `apperror/middleware/requestcontext/logging`；`response` 可依赖 `requestcontext`，不 import Gin、`middleware` 与 `apperror`（错误体统一由 `apperror` 写）；`database` 不依赖 HTTP 层；`testsupport` 仅供测试导入，可依赖测试库与其他 `platform/*`（含 `httpx`/`cache`/`bloom`）。完整矩阵见 [go-engineering.md](standards/go-engineering.md) §2 与 change design。
 - **数据边界**：DTO / domain model / DB row 分离并有显式 mapper；Python 不持有 Go 数据库连接；Go 优先由 gateway service 持有状态，避免 Python 与 gateway 循环同步调用；SQL 只在 repository。
 
-### 7.2 目标目录结构（迁移目标，后续按 change 渐进落地）
+### 7.2 目标目录结构（迁移目标，后续由独立 change 落地）
 
 本树是全仓库唯一完整目标目录说明；`README.md` 目录章节只列当前内容并链接本节。**当前已存在：`cmd/{gateway,identityctl,migrate}`、`internal/gateway/*`、`internal/platform/{apperror,config,database,httpx,logging,middleware,redaction,version}`、`migrations/gateway/`、`test/{integration,contract}/`；其余目录为冻结的迁移目标或预留归位点，预留项不提交空目录、不提前实现，首次落地由对应 OpenSpec change 创建。** 当前实现到目标的映射见 [add-platform-architecture/design.md](../openspec/changes/add-platform-architecture/design.md) 与 [naming-conventions.md](standards/naming-conventions.md) §2–§3。
 
@@ -325,7 +325,7 @@ mock/             # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test，�
 - 中间件顺序固定并写入 design：recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler；仅由 `apps/<service>/router` 注册一次，鉴权中间件是 `modules/identity/handler` 的协议适配，通用中间件在 `platform/middleware`；JSON 解码拒绝未知字段；SSE 路由逐事件 flush 并在断开时取消上游。
 - 缓存与布隆仅作加速，DB 是真相源：缓存不可用降级查 DB；布隆只做“肯定不存在”的负向判断，误判回源 DB，可从 DB 重建；均经端口注入，默认不引入 Redis；outbox 事件与状态同事务写库，由后台 worker 租约投递，不依赖内存 emit/MQ。
 - migration 位于 `go/migrations/<service>/`，使用 golang-migrate 版本化 SQL + embed，由所属服务执行；迁移与运行时数据库角色分离；service 决定事务边界、repository 提供事务句柄；表所有权按模块登记到 [database.md](database.md) §1，跨模块禁止 JOIN/直读表；命名规则见 [naming-conventions.md](standards/naming-conventions.md) §5。
-- 配置/中间件/SQL/日志的实现细则见 [go-engineering.md](standards/go-engineering.md)、[python-engineering.md](standards/python-engineering.md)；测试分层、替身、数据与门禁见 [testing-standards.md](standards/testing-standards.md) §1–§3、§7–§8；架构边界由 `go/test/architecture` 在迁移 change 中守护。
+- 配置/中间件/SQL/日志的实现细则见 [go-engineering.md](standards/go-engineering.md)、[python-engineering.md](standards/python-engineering.md)；测试分层、替身、数据与门禁见 [testing-standards.md](standards/testing-standards.md) §1–§3、§7–§8；架构边界由 `go/test/architecture` 守护。
 
 ## 8. 文档体系与测试文档标准（规划）
 

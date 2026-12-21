@@ -4,7 +4,7 @@
 
 ## 1. 启动与生命周期
 
-> 目标目录为 `internal/platform` + `internal/modules/<capability>` + `internal/apps/<process>`（见 [architecture.md](../architecture.md) §7.2）；当前 `internal/gateway` 实现尚未迁移，新代码按目标结构落位。
+> 目标目录为 `internal/platform` + `internal/modules/<capability>` + `internal/apps/<process>`（见 [architecture.md](../architecture.md) §7.2）。迁移 change 完成前，现有 gateway 模块（identity、im 及 B2 后续 service/repository/handler）统一留在 `internal/gateway` 遗留路径白名单，不并行创建 `internal/modules` 副本；迁移时由独立 change 一次整体搬迁。白名单之外的新模块/新进程才按目标结构落位；当前允许的目录由 `go/test/architecture` 固定检查。
 
 - `cmd/<process>/main.go` 只负责三件事：解析少量 flags、接信号、决定退出码。用 `run() int` + `os.Exit(run())`，避免 `os.Exit` 跳过 `signal.NotifyContext` 的 `defer stop()`；业务与装配逻辑一律放 `internal/apps/<process>/app`。
 - 启动顺序：配置加载与校验（`apps/<process>/config`）→ 日志初始化（`platform/logging`）→ 连库/检查/依赖装配（`apps/<process>/app` composition root）→ 监听（`apps/<process>/router`）→ 优雅关闭；所有错误向上返回由 `main` 决定退出码。

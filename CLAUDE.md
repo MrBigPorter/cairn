@@ -34,11 +34,11 @@
 ## Python / Go 硬约束
 
 - **Python**：`api → services → domain ← infrastructure`；domain 不依赖框架/IO/环境变量；`create_app()` 显式注入；异步调用带超时且受剩余 deadline 约束；`asyncio.CancelledError` 原样重抛；错误经 `AppError` 在 adapter 翻译、`api/exception_handlers.py` 统一映射，禁止裸 `except` 吞错；`ruff` 统一格式与 lint。详见 [python-engineering.md](docs/standards/python-engineering.md)。
-- **Go**：`cmd/<service>/main.go` 只管信号与退出码；`http.Server` 必须设置四类超时并写清优雅关闭顺序；中间件顺序固定（recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler）；统一响应单一写入口；配置用 Viper 局部实例 fail-fast 校验；PostgreSQL 17 + GORM（常规 CRUD）/pgx（向量/复杂 SQL/锁）+ golang-migrate，生产禁用 AutoMigrate；每服务独立数据库，SQL 只在 repository 参数化且接收 `ctx`；`.golangci.yml` 使用 standard 集；测试库用与 compose 同源的 PostgreSQL 17 容器或 `TEST_DATABASE_URL`。详见 [go-engineering.md](docs/standards/go-engineering.md)、[database.md](docs/database.md) 与 [ADR 0000](docs/adr/0000-tech-stack.md)。
+- **Go**：`cmd/<service>/main.go` 只管信号与退出码；`http.Server` 必须设置四类超时并写清优雅关闭顺序；中间件顺序固定（recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler）；统一响应单一写入口；配置用 Viper 局部实例 fail-fast 校验；PostgreSQL 17 + GORM（常规 CRUD）/pgx（向量/复杂 SQL/锁）+ golang-migrate，生产禁用 AutoMigrate；每服务独立数据库，SQL 只在 repository 参数化且接收 `ctx`；`.golangci.yml` 使用 standard 集；测试库用与 compose 同源的 PostgreSQL 17 容器或 `TEST_DATABASE_URL`；新增或移动 Go 文件必须按 [architecture.md §7.2](docs/architecture.md#7-企业级工程结构分层与错误治理) 与 [naming-conventions.md](docs/standards/naming-conventions.md) 落位，并通过 `make arch-check`（过渡期遗留路径白名单见 [go-engineering.md §1](docs/standards/go-engineering.md)）。详见 [go-engineering.md](docs/standards/go-engineering.md)、[database.md](docs/database.md) 与 [ADR 0000](docs/adr/0000-tech-stack.md)。
 
 ## 门禁与提交
 
-- 当前可执行：`make docs-check`、`make validate-spec`、`openspec validate <change-id> --strict`。
+- 当前可执行：`make docs-check`、`make validate-spec`、`make arch-check`、`openspec validate <change-id> --strict`。
 - 随 I5 task 6.3 落地：`make verify`、`make check`、`make check-matrix`（全量 `ALL=1`）、`make check-tests`、`make check-report TEST_LOG=<log>`；测试报告统计块必须由 `scripts/test-report-stats.sh <log>` 生成。
 - 文档随代码同一 change 更新（见 [architecture.md §8](docs/architecture.md#8-文档体系与测试文档标准规划)）；提交前确认无密钥、真实 PII、未脱敏 prompt，示例与测试数据只用合成 fixtures。
 - 归档前按 [development-loop.md](docs/standards/development-loop.md) 确认证据与评审记录；commit message 使用英文。

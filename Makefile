@@ -8,7 +8,7 @@ COMPOSE_ENV := --env-file .env
 endif
 COMPOSE := docker compose $(COMPOSE_ENV) -f deploy/docker/compose.yaml
 
-.PHONY: help sync fmt docs-check validate-spec \
+.PHONY: help sync fmt docs-check validate-spec arch-check \
 	up-db stop-db build-gateway migrate migrate-local serve-gateway up-gateway stop-gateway \
 	test-go test-integration test
 
@@ -19,6 +19,7 @@ help:
 	@echo "  make fmt              Format and lint Python code with ruff"
 	@echo "  make docs-check       Check relative links, standards files, contract JSON"
 	@echo "  make validate-spec    Validate all OpenSpec changes (--strict)"
+	@echo "  make arch-check       Check Go file layout and domain rules"
 	@echo ""
 	@echo "IM profile (Go gateway + PostgreSQL 17)"
 	@echo "  make up-db            Start PostgreSQL 17 and wait for health"
@@ -55,6 +56,9 @@ validate-spec:
 		fi; \
 		echo "Validating $$change"; openspec validate "$$change" --strict; \
 	done
+
+arch-check:
+	cd go && go test -race -count=1 ./test/architecture
 
 up-db:
 	$(COMPOSE) up -d --wait postgres
