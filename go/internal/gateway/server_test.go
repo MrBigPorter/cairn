@@ -3,14 +3,19 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/MrBigPorter/cairn/go/internal/platform/config"
 	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
@@ -253,4 +258,126 @@ func TestListenAndServe_ClosesResourcesOnListenError(t *testing.T) {
 	if !resourcesClosed.Load() {
 		t.Fatal("resources were not closed after listen failure")
 	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: adversarial
+func TestNewServer_WiresMiddlewareInFixedOrder(t *testing.T) {
+	t.Run("request id, access log, and panic recovery through production chain", func(t *testing.T) {
+		var buf bytes.Buffer
+		logger, err := logging.New(logging.Options{Level: "debug", Format: "json", Service: "gateway", Output: &buf})
+		if err != nil {
+			t.Fatalf("logging.New() error = %v", err)
+		}
+		srv := NewServer(testConfig(), logger, probeFunc(func(context.Context) error { return nil }), nil)
+		engine, ok := srv.Handler().(*gin.Engine)
+		if !ok {
+			t.Fatalf("Server.Handler() type = %T, want *gin.Engine", srv.Handler())
+		}
+		engine.GET("/v1/ok", func(c *gin.Context) {
+			c.Status(http.StatusOK)
+		})
+		engine.GET("/v1/panic", func(*gin.Context) {
+			panic("handler failure")
+		})
+
+		okReq := httptest.NewRequest(http.MethodGet, "/v1/ok", nil)
+		okReq.Header.Set("X-Request-Id", "req-wire-ok")
+		okRec := httptest.NewRecorder()
+		engine.ServeHTTP(okRec, okReq)
+		if okRec.Code != http.StatusOK {
+			t.Fatalf("GET /v1/ok status = %d, want 200", okRec.Code)
+		}
+		if okRec.Header().Get("X-Request-Id") != "req-wire-ok" {
+			t.Fatalf("GET /v1/ok X-Request-Id = %q", okRec.Header().Get("X-Request-Id"))
+		}
+		if line := findLogLine(buf.String(), `"msg":"request_completed"`, `"req_id":"req-wire-ok"`); line == "" {
+			t.Fatalf("missing request_completed log for req-wire-ok: %s", buf.String())
+		}
+
+		panicReq := httptest.NewRequest(http.MethodGet, "/v1/panic", nil)
+		panicReq.Header.Set("X-Request-Id", "req-wire-panic")
+		panicRec := httptest.NewRecorder()
+		engine.ServeHTTP(panicRec, panicReq)
+		if panicRec.Code != http.StatusInternalServerError {
+			t.Fatalf("GET /v1/panic status = %d, want 500", panicRec.Code)
+		}
+		if panicRec.Header().Get("X-Request-Id") != "req-wire-panic" {
+			t.Fatalf("panic X-Request-Id = %q", panicRec.Header().Get("X-Request-Id"))
+		}
+		var envelope map[string]any
+		if err := json.Unmarshal(panicRec.Body.Bytes(), &envelope); err != nil {
+			t.Fatalf("panic response is not JSON: %v", err)
+		}
+		if envelope["code"] != "INTERNAL_ERROR" || envelope["request_id"] != "req-wire-panic" {
+			t.Fatalf("panic envelope = %v", envelope)
+		}
+		if line := findLogLine(buf.String(), `"msg":"panic_recovered"`, `"req_id":"req-wire-panic"`); line == "" {
+			t.Fatalf("missing panic_recovered log for req-wire-panic: %s", buf.String())
+		}
+		if line := findLogLine(buf.String(), `"msg":"request_completed"`, `"req_id":"req-wire-panic"`); line != "" {
+			t.Fatalf("panic request must not log request_completed: %s", line)
+		}
+	})
+
+	t.Run("readiness gate blocks business routes but not probes", func(t *testing.T) {
+		var buf bytes.Buffer
+		logger, err := logging.New(logging.Options{Level: "debug", Format: "json", Service: "gateway", Output: &buf})
+		if err != nil {
+			t.Fatalf("logging.New() error = %v", err)
+		}
+		srv := NewServer(testConfig(), logger, probeFunc(func(context.Context) error { return errors.New("database down") }), nil)
+		engine, ok := srv.Handler().(*gin.Engine)
+		if !ok {
+			t.Fatalf("Server.Handler() type = %T, want *gin.Engine", srv.Handler())
+		}
+		called := false
+		engine.GET("/v1/blocked", func(c *gin.Context) {
+			called = true
+			c.Status(http.StatusOK)
+		})
+
+		req := httptest.NewRequest(http.MethodGet, "/v1/blocked", nil)
+		req.Header.Set("X-Request-Id", "req-wire-blocked")
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("GET /v1/blocked status = %d, want 503", rec.Code)
+		}
+		if called {
+			t.Fatal("business handler ran while not ready")
+		}
+		if rec.Header().Get("X-Request-Id") != "req-wire-blocked" {
+			t.Fatalf("blocked X-Request-Id = %q", rec.Header().Get("X-Request-Id"))
+		}
+		var envelope map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+			t.Fatalf("blocked response is not JSON: %v", err)
+		}
+		if envelope["code"] != "SERVICE_UNAVAILABLE" || envelope["request_id"] != "req-wire-blocked" {
+			t.Fatalf("blocked envelope = %v", envelope)
+		}
+
+		healthRec := httptest.NewRecorder()
+		engine.ServeHTTP(healthRec, httptest.NewRequest(http.MethodGet, "/health", nil))
+		if healthRec.Code != http.StatusOK {
+			t.Fatalf("GET /health status = %d, want 200 while not ready", healthRec.Code)
+		}
+	})
+}
+
+func findLogLine(logs string, substrings ...string) string {
+	for _, line := range strings.Split(logs, "\n") {
+		matched := true
+		for _, sub := range substrings {
+			if !strings.Contains(line, sub) {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return line
+		}
+	}
+	return ""
 }

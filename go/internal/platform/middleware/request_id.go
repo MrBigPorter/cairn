@@ -5,10 +5,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"net/http"
 	"regexp"
 	"sync/atomic"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 const requestIDHeader = "X-Request-Id"
@@ -21,19 +22,18 @@ type requestIDKey struct{}
 
 // RequestID preserves a valid client request ID or generates an 8-byte hex ID
 // (16 characters), exposing it on the request context and response header.
-func RequestID(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id := r.Header.Get(requestIDHeader)
-		if !requestIDPattern.MatchString(id) {
-			id = generateRequestID()
-		}
-		if state := stateFromContext(r.Context()); state != nil {
-			state.reqID = id
-		}
-		w.Header().Set(requestIDHeader, id)
-		ctx := WithRequestID(r.Context(), id)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
+func RequestID(c *gin.Context) {
+	id := c.GetHeader(requestIDHeader)
+	if !requestIDPattern.MatchString(id) {
+		id = generateRequestID()
+	}
+	if state := stateFromContext(c.Request.Context()); state != nil {
+		state.reqID = id
+	}
+	c.Header(requestIDHeader, id)
+	ctx := WithRequestID(c.Request.Context(), id)
+	c.Request = c.Request.WithContext(ctx)
+	c.Next()
 }
 
 // WithRequestID stores a request ID in ctx and returns the derived context.

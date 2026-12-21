@@ -24,7 +24,7 @@
 
 - `go/cmd/gateway/main.go`：composition root，只负责信号处理、配置/日志/连接池/HTTP server 装配与退出码；启动顺序为配置加载校验 → 日志 → 数据库与依赖装配 → 监听 → 优雅退出。
 - `go/internal/platform/{config,logging,database,version}/`：强类型配置与 Viper 显式 `BindEnv`、结构化日志与脱敏、PostgreSQL 连接池与迁移版本检查、版本信息；不承载 IM 业务。
-- `go/internal/gateway/handler/health_handler.go`：`/health`、`/ready` 协议入口，只调用就绪探针并编码响应；不写业务分支或 SQL。
+- `go/internal/gateway/handler/health_handler.go`：`/health`、`/ready` 协议入口，只调用就绪探针并编码响应；不写业务分支或 SQL。HTTP 层使用 Gin：`gin.New()` 在 `server.go` 单一位置按固定顺序 `router.Use(...)` 注册中间件，`internal/platform/httpx` 负责 release 模式、严格路由、未知字段拒绝、统一 404/405 与 `BindJSON[T]` 校验映射；底层 `http.Server` 四类超时与优雅关闭不变，`apperror` 不依赖 Gin。
 - `go/internal/gateway/{service,domain,repository,client}/`：B1 后续身份/鉴权用例与 IM 仓储的固定落点；本阶段不提前塞入未确认的身份表、冒险的业务规则或 SQL。
 - `go/migrations/gateway/`：gateway 数据库迁移唯一目录；迁移由独立迁移入口使用迁移角色执行，运行时 gateway 只校验 schema 版本。
 - 依赖方向固定为 `handler → service → domain ← repository/infrastructure`；domain 不依赖框架、DB 与 IO；IM 代码不得 import 未来 AI/Python 模块。

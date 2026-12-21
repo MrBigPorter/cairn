@@ -1,0 +1,168 @@
+package httpx_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/MrBigPorter/cairn/go/internal/platform/httpx"
+	"github.com/MrBigPorter/cairn/go/internal/platform/middleware"
+)
+
+type bindPayload struct {
+	Name  string `json:"name" binding:"required,max=10"`
+	Count int    `json:"count" binding:"required,min=1"`
+}
+
+func newTestEngine() *gin.Engine {
+	engine := httpx.NewEngine()
+	engine.Use(middleware.RequestID)
+	engine.POST("/bind", func(c *gin.Context) {
+		payload, err := httpx.BindJSON[bindPayload](c)
+		if err != nil {
+			httpx.WriteError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"name": payload.Name, "count": payload.Count})
+	})
+	engine.GET("/health", func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+	return engine
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: positive
+func TestConfigure_SetsReleaseMode(t *testing.T) {
+	httpx.Configure()
+	if got := gin.Mode(); got != gin.ReleaseMode {
+		t.Fatalf("gin.Mode() = %q, want release", got)
+	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: positive
+func TestBindJSON_AcceptsValidPayload(t *testing.T) {
+	engine := newTestEngine()
+	req := httptest.NewRequest(http.MethodPost, "/bind", strings.NewReader(`{"name":"alice","count":2}`))
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if body["name"] != "alice" || body["count"] != float64(2) {
+		t.Fatalf("unexpected body: %v", body)
+	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: negative
+func TestBindJSON_RejectsUnknownAndMalformedPayloads(t *testing.T) {
+	const secretMarker = "TEST_SECRET_MARKER_BIND_42"
+	tests := []struct {
+		name       string
+		body       string
+		wantFields []string
+	}{
+		{name: "unknown field", body: `{"name":"alice","count":2,"extra":"` + secretMarker + `"}`},
+		{name: "malformed json", body: `{"name":`},
+		{name: "empty body", body: ``},
+		{name: "validation errors", body: `{"name":"` + secretMarker + `","count":0}`, wantFields: []string{"Count", "Name"}},
+		{name: "too long name", body: `{"name":"abcdefghijk","count":1}`, wantFields: []string{"Name"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			engine := newTestEngine()
+			req := httptest.NewRequest(http.MethodPost, "/bind", strings.NewReader(tt.body))
+			req.Header.Set("X-Request-Id", "req-bind-1")
+			rec := httptest.NewRecorder()
+			engine.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+			}
+			raw := rec.Body.String()
+			for _, forbidden := range []string{secretMarker, "validator", "json:", "cannot unmarshal", "Key:"} {
+				if strings.Contains(raw, forbidden) {
+					t.Fatalf("response leaked %q: %s", forbidden, raw)
+				}
+			}
+			var body map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("invalid JSON: %v", err)
+			}
+			if body["code"] != "INVALID_REQUEST" || body["request_id"] != "req-bind-1" {
+				t.Fatalf("unexpected envelope: %v", body)
+			}
+			if len(tt.wantFields) > 0 {
+				details, ok := body["details"].(map[string]any)
+				if !ok {
+					t.Fatalf("missing details: %v", body)
+				}
+				rawFields, ok := details["fields"].([]any)
+				if !ok || len(rawFields) != len(tt.wantFields) {
+					t.Fatalf("details.fields = %v, want %v", details["fields"], tt.wantFields)
+				}
+				for i, want := range tt.wantFields {
+					if rawFields[i] != want {
+						t.Fatalf("details.fields = %v, want %v", rawFields, tt.wantFields)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: negative
+func TestEngine_MethodNotAllowedSetsAllowAndUnifiedEnvelope(t *testing.T) {
+	engine := newTestEngine()
+	req := httptest.NewRequest(http.MethodPost, "/health", nil)
+	req.Header.Set("X-Request-Id", "req-405-1")
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status = %d, want 405", rec.Code)
+	}
+	if got := rec.Header().Get("Allow"); got != "GET" {
+		t.Fatalf("Allow = %q, want GET", got)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if body["code"] != "METHOD_NOT_ALLOWED" || body["request_id"] != "req-405-1" {
+		t.Fatalf("unexpected envelope: %v", body)
+	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: negative
+func TestEngine_NoRouteReturnsUnifiedEnvelope(t *testing.T) {
+	engine := newTestEngine()
+	req := httptest.NewRequest(http.MethodGet, "/missing", nil)
+	req.Header.Set("X-Request-Id", "req-404-1")
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if body["code"] != "NOT_FOUND" || body["request_id"] != "req-404-1" {
+		t.Fatalf("unexpected envelope: %v", body)
+	}
+}

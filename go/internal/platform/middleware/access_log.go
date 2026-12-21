@@ -2,52 +2,45 @@ package middleware
 
 import (
 	"log/slog"
-	"net/http"
 	"time"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
 )
 
 // AccessLog logs one request_completed event per completed request and injects
 // a request-scoped logger into the request context.
-func AccessLog(logger *slog.Logger) func(http.Handler) http.Handler {
+func AccessLog(logger *slog.Logger) gin.HandlerFunc {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requestID := RequestIDFromContext(r.Context())
-			state := stateFromContext(r.Context())
-			start := time.Now()
-			if state != nil && !state.start.IsZero() {
-				start = state.start
+	return func(c *gin.Context) {
+		requestID := RequestIDFromContext(c.Request.Context())
+		start := time.Now()
+		if state := stateFromContext(c.Request.Context()); state != nil && !state.start.IsZero() {
+			start = state.start
+		}
+
+		ctx := logging.WithLogger(c.Request.Context(), logger.With("req_id", requestID))
+		c.Request = c.Request.WithContext(ctx)
+
+		completed := false
+		defer func() {
+			if !completed {
+				return
 			}
+			status := c.Writer.Status()
+			logger.Info("request_completed",
+				"req_id", requestID,
+				"method", c.Request.Method,
+				"path", c.Request.URL.Path,
+				"status", status,
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		}()
 
-			ctx := logging.WithLogger(r.Context(), logger.With("req_id", requestID))
-			r = r.WithContext(ctx)
-
-			completed := false
-			defer func() {
-				if !completed {
-					return
-				}
-				status := http.StatusOK
-				if state != nil {
-					if state.wroteHeader {
-						status = state.status
-					}
-				}
-				logger.Info("request_completed",
-					"req_id", requestID,
-					"method", r.Method,
-					"path", r.URL.Path,
-					"status", status,
-					"duration_ms", time.Since(start).Milliseconds(),
-				)
-			}()
-
-			next.ServeHTTP(w, r)
-			completed = true
-		})
+		c.Next()
+		completed = true
 	}
 }

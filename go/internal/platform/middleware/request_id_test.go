@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 )
 
 var requestIDTestPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -13,15 +15,16 @@ var requestIDTestPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 // Type: positive
 func TestRequestID_PreservesValidClientID(t *testing.T) {
 	var gotID string
-	handler := RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotID = RequestIDFromContext(r.Context())
-		w.WriteHeader(http.StatusNoContent)
-	}))
+	engine := newTestEngine(RequestID)
+	engine.GET("/health", func(c *gin.Context) {
+		gotID = RequestIDFromContext(c.Request.Context())
+		c.Status(http.StatusNoContent)
+	})
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	req.Header.Set("X-Request-Id", "client.req-123")
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	engine.ServeHTTP(rec, req)
 
 	if gotID != "client.req-123" {
 		t.Fatalf("context request id = %q, want client.req-123", gotID)
@@ -47,16 +50,17 @@ func TestRequestID_ReplacesMissingOrInvalidClientID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var gotID string
-			handler := RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				gotID = RequestIDFromContext(r.Context())
-				w.WriteHeader(http.StatusNoContent)
-			}))
+			engine := newTestEngine(RequestID)
+			engine.GET("/health", func(c *gin.Context) {
+				gotID = RequestIDFromContext(c.Request.Context())
+				c.Status(http.StatusNoContent)
+			})
 			req := httptest.NewRequest(http.MethodGet, "/health", nil)
 			if tt.header != "" {
 				req.Header.Set("X-Request-Id", tt.header)
 			}
 			rec := httptest.NewRecorder()
-			handler.ServeHTTP(rec, req)
+			engine.ServeHTTP(rec, req)
 
 			if len(gotID) != 16 || !requestIDTestPattern.MatchString(gotID) {
 				t.Fatalf("generated request id = %q, want 16 safe chars", gotID)

@@ -20,9 +20,13 @@
 
 ## 2. 中间件
 
-顺序固定（见 `architecture.md` §7.4）：recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler。使用 `ServeMux` + 手写中间件链；JSON 解码使用 `DisallowUnknownFields` 拒绝未知字段。
+顺序固定（见 `architecture.md` §7.4）：recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler。
 
-- **RequestID**：从 `X-Request-Id` 读取并校验（`^[A-Za-z0-9._-]{1,64}$`）；未带或非法时生成 16 字节随机数 hex；写入请求 ctx 与响应头；下游日志、SSE、错误体复用同一个 id。
+- **框架装配（Gin）**：使用 `gin.New()` 显式装配，禁止 `gin.Default()`、`gin.Logger()`、`gin.Recovery()`；进程级 Gin 设置由 `internal/platform/httpx.Configure()` 经 `sync.Once` 统一完成：release 模式（不依赖 `GIN_MODE` 环境变量）、`EnableDecoderDisallowUnknownFields = true`，并在 `NewEngine()` 设置 `RedirectTrailingSlash = false`、`RedirectFixedPath = false`、`HandleMethodNotAllowed = true`；composition root 通过 `gateway.NewServer` 触发，禁止在别处调用 `gin.SetMode` 或直接改写 Gin 绑定开关。中间件只在 `server.go` 的单一 `router.Use(Recovery(...), RequestID, AccessLog(...), ReadinessGate(...), ...)` 处按固定顺序注册，不在路由组里重复定义全局顺序。统一错误体仍由 `apperror.WriteHTTP(c.Writer, ...)` 写出（`apperror` 不依赖 Gin）；404/405 通过 `NoRoute`/`NoMethod` 返回统一错误体，405 必须带 `Allow` 头。
+- **请求绑定**：JSON 解码统一走 `c.ShouldBindJSON`（或 `internal/platform/httpx` 的 `BindJSON[T]` 包装），必须启用未知字段拒绝；绑定/validator 错误统一映射为 `INVALID_REQUEST`，响应只暴露字段名等安全信息，不泄露内部错误类型或字段值。
+- **上下文复用**：`*gin.Context` 在请求结束后会被复用，禁止异步 goroutine/回调持有；需要跨层传递的值放 `c.Request.Context()`，异步任务先拷贝所需局部变量。
+
+- **RequestID**：从 `X-Request-Id` 读取并校验（`^[A-Za-z0-9._-]{1,64}$`）；未带或非法时生成 8 字节随机数 hex（16 字符）；写入请求 ctx 与响应头；下游日志、SSE、错误体复用同一个 id。
 - **Logging**：把带 `request_id` 的 request-scoped logger 放进请求 ctx，handler 从 ctx 取同一个 logger；记录 method/path/status/latency/req_id/error_code 等固定字段；5xx 与 panic 恢复后的请求同步落日志，其它访问日志可异步队列（队列满丢日志并计数，不阻塞请求）。
 - **RateLimit**：优先 `x/time/rate`；限流/冷却返回 429 必须带 `Retry-After`。
 - **Timeout/Deadline**：按路由组设置请求 deadline，超时且尚未写响应时返回统一 504；超时后取消下游上下文并传导到 SQL/上游客户端。
