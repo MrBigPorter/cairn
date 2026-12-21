@@ -9,6 +9,7 @@
 ALTER TABLE participants
     ADD CONSTRAINT participants_id_app_uq UNIQUE (id, app_id);
 
+-- Conversation container for DIRECT, GROUP, SUPPORT, or BUSINESS chats.
 CREATE TABLE conversations (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     app_id uuid NOT NULL REFERENCES apps(id) ON DELETE RESTRICT,
@@ -82,6 +83,7 @@ CREATE UNIQUE INDEX uq_conversations_active_direct
     ON conversations (app_id, direct_a_participant_id, direct_b_participant_id)
     WHERE type = 'DIRECT' AND status = 'ACTIVE';
 
+-- Membership, role, and mute state of a participant in a conversation.
 CREATE TABLE conversation_members (
     conversation_id uuid NOT NULL,
     participant_id uuid NOT NULL,
@@ -104,6 +106,7 @@ CREATE TABLE conversation_members (
 CREATE INDEX idx_conversation_members_app_participant
     ON conversation_members (app_id, participant_id, conversation_id);
 
+-- Per-conversation message sequence counter and last activity time.
 CREATE TABLE conversation_sequences (
     conversation_id uuid PRIMARY KEY,
     app_id uuid NOT NULL,
@@ -119,6 +122,7 @@ CREATE TABLE conversation_sequences (
 CREATE INDEX idx_conversation_sequences_app_activity
     ON conversation_sequences (app_id, last_activity_at DESC, conversation_id DESC);
 
+-- Immutable conversation messages with per-conversation monotonic seq.
 CREATE TABLE messages (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     app_id uuid NOT NULL,
@@ -238,6 +242,7 @@ CREATE TABLE messages (
     )
 );
 
+-- Idempotency records linking a hashed request key to its created message.
 CREATE TABLE message_idempotency (
     app_id uuid NOT NULL,
     principal_id uuid NOT NULL,

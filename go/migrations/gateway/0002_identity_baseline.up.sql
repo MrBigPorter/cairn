@@ -2,6 +2,7 @@
 -- Platform identity owns apps, api_keys, app_identity_sources, accounts,
 -- external_identities, and principals. The IM module owns participants.
 
+-- Application tenant; all gateway data is scoped by app_id.
 CREATE TABLE apps (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     code text NOT NULL,
@@ -15,6 +16,7 @@ CREATE TABLE apps (
     CONSTRAINT apps_status_chk CHECK (status IN ('ACTIVE', 'DISABLED'))
 );
 
+-- Per-app API credentials with hashed secrets, scopes, and revocation state.
 CREATE TABLE api_keys (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     app_id uuid NOT NULL REFERENCES apps(id) ON DELETE RESTRICT,
@@ -45,6 +47,7 @@ CREATE TABLE api_keys (
 
 CREATE INDEX idx_api_keys_app_status ON api_keys (app_id, status);
 
+-- Allowed external identity issuers for each app.
 CREATE TABLE app_identity_sources (
     app_id uuid NOT NULL REFERENCES apps(id) ON DELETE RESTRICT,
     provider text NOT NULL,
@@ -55,6 +58,7 @@ CREATE TABLE app_identity_sources (
     CONSTRAINT app_identity_sources_issuer_chk CHECK (issuer ~ '^[a-z0-9][a-z0-9_-]{0,63}$')
 );
 
+-- Global platform account that can own external identities.
 CREATE TABLE accounts (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     status text NOT NULL DEFAULT 'ACTIVE',
@@ -63,6 +67,7 @@ CREATE TABLE accounts (
     CONSTRAINT accounts_status_chk CHECK (status IN ('ACTIVE', 'DISABLED'))
 );
 
+-- Mapping from an external login identity to a platform account.
 CREATE TABLE external_identities (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
@@ -83,6 +88,7 @@ CREATE TABLE external_identities (
 
 CREATE INDEX idx_external_identities_account_id ON external_identities (account_id);
 
+-- App-scoped actor (human, bot, agent, operator, service) used for auth and ownership.
 CREATE TABLE principals (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     app_id uuid NOT NULL REFERENCES apps(id) ON DELETE RESTRICT,
@@ -114,6 +120,7 @@ CREATE UNIQUE INDEX uq_principals_app_account
     WHERE account_id IS NOT NULL;
 CREATE INDEX idx_principals_app_status ON principals (app_id, status);
 
+-- IM-facing projection of a principal, owned by the IM module.
 CREATE TABLE participants (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     app_id uuid NOT NULL REFERENCES apps(id) ON DELETE RESTRICT,
