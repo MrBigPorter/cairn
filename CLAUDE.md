@@ -14,6 +14,7 @@
 - 实现前读 `docs/architecture.md`、`docs/contracts.md`、当前 change 的 `design.md` 与 `tasks.md`。
 - `tasks.md` 必须在「集成验收与对抗性反查」下内联 `### 测试矩阵`（固定七行），并回答动手前三问与跨层时序三问；模板与状态规则见 [testing-standards.md §6](docs/standards/testing-standards.md#6-测试矩阵与验收索引)。
 - 每次需求/迭代必须按 [development-loop.md](docs/standards/development-loop.md) 的固定流程卡执行，归档前同步更新 [docs/changes/README.md](docs/changes/README.md) 变更台账。
+- **实现分工**：核心链路（控制循环、状态机、关键事务边界、安全关键路径、RAG 核心检索等）由人亲手实现，细节（配置、装配、DTO/路由、样板映射、脚手架、测试替身、文档与测试补齐）由 AI 写；每个 change 的 `design.md`/`tasks.md` 必须标注 `[人写]` 与 `[AI写]` 并经人确认，AI 未经人明确改标不得直接生成或改写 `[人写]` 核心实现。详见 [development-loop.md §3.1](docs/standards/development-loop.md#31-核心手写细节代写)。
 
 ## 完成定义（Definition of Done）
 

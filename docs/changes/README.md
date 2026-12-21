@@ -6,6 +6,7 @@
 
 | 变更 | 阶段/范围 | 状态 | 当前/归档路径 | 合并后的主 spec | 测试报告 | 关键决策/备注 |
 |---|---|---|---|---|---|---|
+| `add-core-handwriting-rule` | 核心手写与细节代写实现分工规范（纯文档） | 活跃（规则已落地，待人工确认） | [proposal](../../openspec/changes/add-core-handwriting-rule/proposal.md)、[design](../../openspec/changes/add-core-handwriting-rule/design.md)、[tasks](../../openspec/changes/add-core-handwriting-rule/tasks.md) | 不适用（流程规范，`skip_specs: true`） | 不适用 | 每个 change 标明 `[人写]` 核心 / `[AI写]` 细节；AI 未经确认不得代写核心链路 |
 | `add-platform-architecture` | 中台架构与 Go 目录分层冻结（纯文档） | 活跃（文档已落地，待人工确认） | [proposal](../../openspec/changes/add-platform-architecture/proposal.md)、[design](../../openspec/changes/add-platform-architecture/design.md)、[tasks](../../openspec/changes/add-platform-architecture/tasks.md) | 不适用（架构/目录规范，`skip_specs: true`） | 不适用 | 冻结 `platform + modules + apps` 三层结构与未来概念落位；不改 `.go` 代码；代码迁移由后续独立 change 承接 |
 | `add-tool-core` | I5 工具核心与运行时基线 | 活跃（待实现） | [proposal](../../openspec/changes/add-tool-core/proposal.md)、[design](../../openspec/changes/add-tool-core/design.md)、[tasks](../../openspec/changes/add-tool-core/tasks.md) | 未归档 | 未归档 | 当前 `docs/current-task.md` 指向的 change；同时承载 `make check` 等门禁脚本（task 6.3） |
 | `add-core-loop-closure` | I6 会话状态与核心闭环 | 活跃（待实现） | [proposal](../../openspec/changes/add-core-loop-closure/proposal.md)、[design](../../openspec/changes/add-core-loop-closure/design.md)、[tasks](../../openspec/changes/add-core-loop-closure/tasks.md) | 未归档 | 未归档 | 会话状态、审批、流式可靠性与评测基线 |

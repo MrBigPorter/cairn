@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-21
+skip_specs: true
+goal: 明确核心链路手写、细节代写的实现分工；在每个 change 中强制标注人写核心与 AI 细节，AI 未经确认不得代写人写核心
