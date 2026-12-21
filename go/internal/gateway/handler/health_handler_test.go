@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
+	"github.com/MrBigPorter/cairn/go/internal/platform/httpx"
 	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
 	"github.com/MrBigPorter/cairn/go/internal/platform/middleware"
 )
@@ -42,20 +45,18 @@ func newTestGateway(t *testing.T, probe middleware.ReadinessChecker, readinessTi
 	if readinessTimeout <= 0 {
 		readinessTimeout = time.Second
 	}
-	mux := http.NewServeMux()
-	NewHealthHandler("gateway", "0.1.0", probe, readinessTimeout).Register(mux)
-	mux.HandleFunc("/v1/business", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	})
-	chain := middleware.Recovery(logger)(
-		middleware.RequestID(
-			middleware.AccessLog(logger)(
-				middleware.ReadinessGate(logger, probe, readinessTimeout)(mux),
-			),
-		),
+	engine := httpx.NewEngine()
+	engine.Use(
+		middleware.Recovery(logger),
+		middleware.RequestID,
+		middleware.AccessLog(logger),
+		middleware.ReadinessGate(logger, probe, readinessTimeout),
 	)
-	return testGateway{handler: chain, logs: &buf}
+	NewHealthHandler("gateway", "0.1.0", probe, readinessTimeout).Register(engine)
+	engine.Any("/v1/business", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	})
+	return testGateway{handler: engine, logs: &buf}
 }
 
 // Req: IM 运行时、迁移与生产安全基线
@@ -122,15 +123,15 @@ func TestReady_ConcurrentRequestsShareNoMutableState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("logging.New() error = %v", err)
 	}
-	mux := http.NewServeMux()
-	NewHealthHandler("gateway", "0.1.0", probeFunc(func(context.Context) error { return nil }), time.Second).Register(mux)
-	chain := middleware.Recovery(logger)(
-		middleware.RequestID(
-			middleware.AccessLog(logger)(
-				middleware.ReadinessGate(logger, probeFunc(func(context.Context) error { return nil }), time.Second)(mux),
-			),
-		),
+	engine := httpx.NewEngine()
+	engine.Use(
+		middleware.Recovery(logger),
+		middleware.RequestID,
+		middleware.AccessLog(logger),
+		middleware.ReadinessGate(logger, probeFunc(func(context.Context) error { return nil }), time.Second),
 	)
+	NewHealthHandler("gateway", "0.1.0", probeFunc(func(context.Context) error { return nil }), time.Second).Register(engine)
+	chain := http.Handler(engine)
 
 	const workers = 50
 	var wg sync.WaitGroup
@@ -296,5 +297,40 @@ func TestHealth_RejectsUnsupportedMethodAndUnknownPath(t *testing.T) {
 		if tt.wantStatus == http.StatusMethodNotAllowed && rec.Header().Get("Allow") != "GET" {
 			t.Errorf("%s %s Allow = %q, want GET", tt.method, tt.path, rec.Header().Get("Allow"))
 		}
+	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: negative
+func TestEngine_RejectsTrailingSlashWithoutRedirect(t *testing.T) {
+	gw := newTestGateway(t, probeFunc(func(context.Context) error { return nil }), time.Second)
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+	}{
+		{name: "health trailing slash", method: http.MethodGet, path: "/health/"},
+		{name: "ready trailing slash", method: http.MethodGet, path: "/ready/"},
+		{name: "double slash", method: http.MethodGet, path: "//health"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			gw.handler.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("%s %s status = %d, want 404 (no redirect)", tt.method, tt.path, rec.Code)
+			}
+			if loc := rec.Header().Get("Location"); loc != "" {
+				t.Fatalf("%s %s Location = %q, want none", tt.method, tt.path, loc)
+			}
+			var body map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("invalid JSON: %v", err)
+			}
+			if body["code"] != "NOT_FOUND" {
+				t.Fatalf("code = %v, want NOT_FOUND", body["code"])
+			}
+		})
 	}
 }

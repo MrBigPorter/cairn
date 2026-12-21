@@ -11,6 +11,7 @@ import (
 
 	"github.com/MrBigPorter/cairn/go/internal/gateway/handler"
 	"github.com/MrBigPorter/cairn/go/internal/platform/config"
+	"github.com/MrBigPorter/cairn/go/internal/platform/httpx"
 	"github.com/MrBigPorter/cairn/go/internal/platform/middleware"
 )
 
@@ -29,15 +30,15 @@ func NewServer(cfg config.Config, logger *slog.Logger, probe middleware.Readines
 	if logger == nil {
 		logger = slog.Default()
 	}
-	mux := http.NewServeMux()
-	handler.NewHealthHandler(cfg.ServiceName, cfg.Version, probe, cfg.ReadinessTimeout).Register(mux)
-	httpHandler := middleware.Recovery(logger)(
-		middleware.RequestID(
-			middleware.AccessLog(logger)(
-				middleware.ReadinessGate(logger, probe, cfg.ReadinessTimeout)(mux),
-			),
-		),
+	router := httpx.NewEngine()
+	router.Use(
+		middleware.Recovery(logger),
+		middleware.RequestID,
+		middleware.AccessLog(logger),
+		middleware.ReadinessGate(logger, probe, cfg.ReadinessTimeout),
 	)
+	handler.NewHealthHandler(cfg.ServiceName, cfg.Version, probe, cfg.ReadinessTimeout).Register(router)
+	httpHandler := http.Handler(router)
 	httpServer := &http.Server{
 		Addr:              cfg.HTTP.Addr,
 		Handler:           httpHandler,

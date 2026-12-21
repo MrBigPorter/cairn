@@ -1,6 +1,6 @@
 # ADR 0000：技术栈基线
 
-> 状态：已接受（2026-12-19）
+> 状态：已接受（2026-12-19；2026-12-21 修订 Go HTTP 框架为 Gin，见下）
 > 权威范围：本文件锁定 cairn 的运行时、框架、数据、检索、模型服务、存储、异步、测试与部署选型。数据表结构、迁移与索引细则见 [database.md](../database.md)；接口与错误契约见 [contracts.md](../contracts.md)；工程规范见 [standards/](../standards/)。
 > 变更规则：任何选型变化先更新本 ADR（新增编号或修订本节并记录日期与原因），再在同一 change 同步 OpenSpec 与依赖文件；不允许代码与规格各自漂移。
 
@@ -13,7 +13,7 @@
 | Python RAG/解析 | `langchain-openai`/`langchain-core` 仅作薄模型适配；Docling + RapidOCR + pypdfium2 + Pillow；可选 VLM 走 OpenAI-compatible 接口（`VISION_MODE=off\|mock\|openai`） | 不引入 LangChain 编排/LangGraph/RAGFlow/Dify；业务规则、引用、阈值、预算、护栏自研 |
 | 检索与模型服务 | PostgreSQL 17 + `pg_textsearch`（真 BM25）+ pgvector HNSW 两路召回 → RRF（k=60）→ 候选重排与降级；中文分词在实现首日用合成评测锁定（`zhparser`/`pg_jieba` 候选） | `pg_textsearch` 需 `shared_preload_libraries`，索引与查询共用中文 `text_config`；模型服务默认 Infinity 单容器（BGE-M3 + bge-reranker-v2-m3） |
 | Python 测试/质量 | pytest、pytest-asyncio、pytest-cov、ruff、import-linter、jsonschema、mypy、httpx `MockTransport` | mock LLM/embedding/rerank/vision 服务用 FastAPI 实现 |
-| Go 基础 | 标准库 `net/http`（`ServeMux`）、`log/slog`、Viper（显式 `viper.New()` + `BindEnv` + mapstructure 强类型 + 启动校验）、stdlib crypto/secrets；`x/time/rate`、`x/sync` | 不使用全局 viper 单例；导入时不读环境变量或连 DB |
+| Go 基础 | Gin（`gin.New()`，禁用默认 Logger/Recovery，固定 `router.Use` 顺序，release 模式）+ 标准库 `net/http`（底层 `http.Server` 与四类超时）、`log/slog`、Viper（显式 `viper.New()` + `BindEnv` + mapstructure 强类型 + 启动校验）、stdlib crypto/secrets；`x/time/rate`、`x/sync` | 不使用全局 viper 单例；导入时不读环境变量或连 DB；Gin 仅用显式装配，不使用 `gin.Default()` |
 | Go 数据 | PostgreSQL 17；GORM v2 做常规 CRUD；pgx v5 + pgvector-go 做向量/复杂事务/锁/批量 SQL；`golang-migrate` 版本化 SQL + embed | 生产禁用 GORM AutoMigrate；迁移与运行时数据库角色分离 |
 | Go 测试/质量 | `go test -race`、goleak、golangci-lint（standard 集，见 `.golangci.yml`）；testcontainers-go 启动与 compose 同源的自定义 PostgreSQL 17 镜像；`TEST_DATABASE_URL` 可覆盖 | 缺 Docker/测试库时显式失败，不静默跳过 |
 | 解析与图片 | 第一阶段 OCR + 可选 VLM 描述文本嵌入（复用 pgvector） | 暂不引入 ColPali/多模态向量；云解析只保留 parser 端口 adapter |
@@ -21,6 +21,10 @@
 | 观测与部署 | slog/JSON 日志、低基数 `/metrics`；多阶段非 root Dockerfile；API 与 Docling ingestion worker 镜像分离；compose 内自定义 PostgreSQL 17 镜像 | 镜像与模型 revision 锁定 tag/digest；预置/缓存模型附 LICENSE/NOTICE |
 | 评测与可观测 | 仓库 JSON 评测集为 SSOT + 确定性 `make eval` + 测试报告；span/req_id 字段对齐 OpenTelemetry GenAI 语义 | 当前不引入 OTel/Prometheus/Loki/Langfuse 依赖；记录 Langfuse 核心概念映射，后续单独立项 |
 | 明确后置/不做 | Redis/消息队列、SaaS 云解析默认化、ColPali/多模态向量、OTel/Prometheus/Loki、K8s/Helm、云 CI/镜像仓库、配置中心、契约代码生成、pre-commit/CI 流水线 | 见 §5 |
+
+## 1.1 修订记录
+
+- **2026-12-21 — Go HTTP 框架由标准库 `ServeMux` 修订为 Gin**：原因是在保持统一错误体、`req_id`、脱敏日志与固定中间件顺序约束的前提下，复用 Gin 的路由分组、`router.Use` 声明式中间件与 `ShouldBindJSON`（validator）能力，避免手写绑定/链路胶水；底层仍由 `http.Server` 提供监听、四类超时与优雅关闭。约束：必须 `gin.New()`（禁止 `gin.Default()`/`gin.Logger()`/`gin.Recovery()`）、release 模式与 `EnableDecoderDisallowUnknownFields` 由 `internal/platform/httpx.Configure()` 经 `sync.Once` 统一设置（composition root 通过 `gateway.NewServer` 触发，不依赖 `GIN_MODE`）、`RedirectTrailingSlash=false`、`RedirectFixedPath=false`、`HandleMethodNotAllowed=true`、405/404 返回统一错误体并保留 `Allow` 头。详见 [go-engineering.md](../standards/go-engineering.md) §2。
 
 ## 2. 关键决策与理由
 

@@ -47,7 +47,7 @@
 ## I4 打成服务 + Go 外壳（3–4 次）（历史实现已删除，待手写）
 
 - **Python 新点**：FastAPI 最小服务、async/await 入门、SSE 响应
-- **Go 新点**：`net/http` SSE、`context` 取消、超时、request id
+- **Go 新点**：SSE（Gin + 底层 `net/http` Flusher）、`context` 取消、超时、request id
 - **历史交付物（已删除，见 tag `i4-gateway`）**：Python agent 服务 + `go/gateway`；目标结构为 `go/cmd/gateway` + `go/internal/gateway` + Python 分层
 - **契约**：`POST /v1/chat`，SSE `delta/tool_call/done/error`，请求头 `X-Request-Id`
 - **验收**：断开取消传播、Go 超时生效、同一 request id 串起两侧日志

@@ -8,8 +8,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
 )
+
+func newTestEngine(mws ...gin.HandlerFunc) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.Use(mws...)
+	return engine
+}
 
 // Req: IM 运行时、迁移与生产安全基线
 // Type: positive
@@ -19,14 +28,15 @@ func TestAccessLog_RecordsRequestContextAndStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("logging.New() error = %v", err)
 	}
-	handler := Recovery(logger)(RequestID(AccessLog(logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	}))))
+	engine := newTestEngine(Recovery(logger), RequestID, AccessLog(logger))
+	engine.GET("/health", func(c *gin.Context) {
+		c.Status(http.StatusNoContent)
+	})
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	req.Header.Set("X-Request-Id", "req-log-1")
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	engine.ServeHTTP(rec, req)
 
 	entry := lastLogEntry(t, buf.Bytes())
 	if entry["req_id"] != "req-log-1" {
@@ -58,14 +68,15 @@ func TestRecovery_PanicReturnsSanitizedInternalError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("logging.New() error = %v", err)
 	}
-	handler := Recovery(logger)(RequestID(AccessLog(logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	engine := newTestEngine(Recovery(logger), RequestID, AccessLog(logger))
+	engine.GET("/panic", func(*gin.Context) {
 		panic("boom " + marker)
-	}))))
+	})
 
 	req := httptest.NewRequest(http.MethodGet, "/panic", nil)
 	req.Header.Set("X-Request-Id", "req-panic-1")
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	engine.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)
@@ -102,15 +113,16 @@ func TestRecovery_DoesNotWriteSecondResponseAfterHeadersSent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("logging.New() error = %v", err)
 	}
-	handler := Recovery(logger)(RequestID(AccessLog(logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-		_, _ = w.Write([]byte(`{"partial":true}`))
+	engine := newTestEngine(Recovery(logger), RequestID, AccessLog(logger))
+	engine.GET("/partial", func(c *gin.Context) {
+		c.Status(http.StatusAccepted)
+		_, _ = c.Writer.Write([]byte(`{"partial":true}`))
 		panic("late failure")
-	}))))
+	})
 
 	req := httptest.NewRequest(http.MethodGet, "/partial", nil)
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	engine.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202 from started response", rec.Code)

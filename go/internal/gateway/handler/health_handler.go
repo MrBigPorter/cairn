@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/MrBigPorter/cairn/go/internal/platform/apperror"
 	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
 	"github.com/MrBigPorter/cairn/go/internal/platform/middleware"
@@ -29,38 +31,30 @@ func NewHealthHandler(serviceName, version string, probe middleware.ReadinessChe
 	}
 }
 
-// Register registers /health, /ready, and the unified JSON 404 catch-all.
-func (h *HealthHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("/health", h.handleHealth)
-	mux.HandleFunc("/ready", h.handleReady)
-	mux.HandleFunc("/", h.handleNotFound)
+// Register registers GET /health and GET /ready on router. Unknown routes and
+// methods are served by the engine's unified NoRoute/NoMethod handlers.
+func (h *HealthHandler) Register(router gin.IRoutes) {
+	router.GET("/health", h.handleHealth)
+	router.GET("/ready", h.handleReady)
 }
 
-func (h *HealthHandler) handleHealth(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		h.methodNotAllowed(w, r)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{
+func (h *HealthHandler) handleHealth(c *gin.Context) {
+	writeJSON(c, http.StatusOK, map[string]string{
 		"status":  "ok",
 		"service": h.serviceName,
 		"version": h.version,
 	})
 }
 
-func (h *HealthHandler) handleReady(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		h.methodNotAllowed(w, r)
-		return
-	}
-	requestID := middleware.RequestIDFromContext(r.Context())
-	logger := logging.FromContext(r.Context())
+func (h *HealthHandler) handleReady(c *gin.Context) {
+	requestID := middleware.RequestIDFromContext(c.Request.Context())
+	logger := logging.FromContext(c.Request.Context())
 
 	var checkErr error
 	if h.probe == nil {
 		checkErr = context.Canceled
 	} else {
-		ctx, cancel := context.WithTimeout(r.Context(), h.readinessTimeout)
+		ctx, cancel := context.WithTimeout(c.Request.Context(), h.readinessTimeout)
 		checkErr = h.probe.Check(ctx)
 		if checkErr == nil && ctx.Err() != nil {
 			checkErr = ctx.Err()
@@ -71,21 +65,12 @@ func (h *HealthHandler) handleReady(w http.ResponseWriter, r *http.Request) {
 		logger.Warn("readiness_check_failed",
 			"reason", checkErr.Error(),
 		)
-		apperror.WriteHTTP(w, requestID, apperror.New(apperror.CodeServiceUnavailable).WithDetails(map[string]any{"status": "not_ready"}))
+		apperror.WriteHTTP(c.Writer, requestID, apperror.New(apperror.CodeServiceUnavailable).WithDetails(map[string]any{"status": "not_ready"}))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{
+	writeJSON(c, http.StatusOK, map[string]string{
 		"status":  "ready",
 		"service": h.serviceName,
 		"version": h.version,
 	})
-}
-
-func (h *HealthHandler) handleNotFound(w http.ResponseWriter, r *http.Request) {
-	apperror.WriteHTTP(w, middleware.RequestIDFromContext(r.Context()), apperror.New(apperror.CodeNotFound))
-}
-
-func (h *HealthHandler) methodNotAllowed(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Allow", "GET")
-	apperror.WriteHTTP(w, middleware.RequestIDFromContext(r.Context()), apperror.New(apperror.CodeMethodNotAllowed))
 }
