@@ -25,7 +25,7 @@ I7.5 之后 Agent 核心能力已完整，但长耗时工作（多轮 Agent 对�
 
 ## Impact
 
-- 代码：Go `cmd/gateway`、`internal/gateway/{handler,service,domain,repository}` 任务模块与 worker；`go/migrations/gateway/0002_create_task_tables.sql`；Dockerfile/compose/脚本/Makefile；Python 侧无破坏性变更（复用 `/v1/chat`、`/v1/rag/reindex`，增加任务上下文头/幂等键处理若需要）。
+- 代码：Go `cmd/gateway`、`internal/apps/gateway/app`、`internal/modules/task/{handler,service,domain,repository}` 任务模块与 worker；`go/migrations/gateway/0002_create_task_tables.sql`；Dockerfile/compose/脚本/Makefile；Python 侧无破坏性变更（复用 `/v1/chat`、`/v1/rag/reindex`，增加任务上下文头/幂等键处理若需要）。
 - 契约：新增 `/v1/tasks*` 与 `progress`/任务 SSE 语义；错误使用既有错误码；`/health` 增加 version/environment 字段。
 - 运维：新增 `deploy/docker/*` 生产配置（自定义 PostgreSQL 17 镜像、Infinity models profile、ingestion worker）与 `scripts/ops/*` 备份/恢复/清理/演练脚本；不引入新重型依赖。
 - 数据：仅合成数据；任务输入/结果限制与脱敏；生产闸门与备份恢复作为发布门禁。非破坏性，旧接口与表保持兼容。

@@ -30,7 +30,7 @@ I4 的契约已冻结（`POST /v1/chat`、SSE `delta/tool_call/done/error`、`X-
 
 ## Impact
 
-- 影响代码：从零实现 `python/src/cairn/**`、`python/tests/**`、`go/go.mod`、`go/cmd/{gateway,toolservice}/**`、`go/internal/{platform,gateway,toolservice}/**`、`go/migrations/toolservice/**`、`deploy/docker/**`、`mock/**`、`Makefile`、`scripts/docs/**`。
+- 影响代码：从零实现 `python/src/cairn/**`、`python/tests/**`、`go/go.mod`、`go/cmd/{gateway,toolservice}/**`、`go/internal/platform/**`、`go/internal/modules/{conversation,tool}/**`、`go/internal/apps/{gateway,toolservice}/**`、`go/migrations/toolservice/**`、`deploy/docker/**`、`mock/**`、`Makefile`、`scripts/docs/**`。
 - 影响契约与文档：`docs/contracts.md`、`contracts/error-codes.json`、`contracts/sse-events.json`、`docs/**`、`README.md`。
 - 新依赖：Go PostgreSQL 驱动（pgx v5）、GORM v2、golang-migrate、Viper、`x/time/rate`、`x/sync`、testcontainers-go；Python 补 pydantic-settings、python-multipart、测试/质量依赖（pytest-asyncio/pytest-cov/import-linter/jsonschema/mypy）；不新增重型框架；Docker 用于本地 PostgreSQL 17 自定义镜像与 compose。
 - 非目标（后置扩展，不在本 change 实现）：工具熔断、动态插件、MCP、分布式限流/幂等存储、多租户平台、K8s、OTel/Prometheus/Loki；LLM 的真实生产 fallback。

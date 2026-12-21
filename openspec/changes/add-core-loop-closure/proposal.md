@@ -30,7 +30,7 @@ I5 之后 Agent 能并发调工具并拿到受控结果，但一次“可交付�
 
 ## Impact
 
-- 代码：Go `cmd/gateway` 与 `internal/gateway/{handler,service,domain,repository}`、平台包（`platform/database`、Viper 配置、统一响应/中间件）扩展；Python `api/`、`services/`、`domain/`、`domain/agent/`、`infrastructure/`、`eval/`；新增 `go/migrations/gateway/0001_create_state_tables.sql`；`mock` 替身保持 I4 契约兼容。
+- 代码：Go `cmd/gateway`、`internal/apps/gateway/{app,config,router}` 与 `internal/modules/conversation/{handler,service,domain,repository}`、平台包（`platform/database`、Viper 配置、统一响应/中间件）扩展；Python `api/`、`services/`、`domain/`、`domain/agent/`、`infrastructure/`、`eval/`；新增 `go/migrations/gateway/0001_create_state_tables.sql`；`mock` 替身保持 I4 契约兼容。
 - 契约：新增 sessions/messages/approvals 接口与 SSE `heartbeat`、`progress`（预留）、`approval_required` 字段；`docs/contracts.md` 与 fixtures 同步。
 - 依赖：复用 I5 的 PostgreSQL 17 自定义镜像、GORM v2/pgx v5/golang-migrate/Viper 与 testcontainers-go 测试基线；无新增重依赖。数据仅合成。
 - 非破坏性：`/v1/chat` 无状态用法保持；新接口增量提供。超出：多级审批、策略引擎、LLM 摘要服务化、分布式 session、OTel/Langfuse、LLM-as-judge 评测为后置扩展。

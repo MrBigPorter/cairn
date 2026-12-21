@@ -18,7 +18,7 @@
 | 文档与指南 | kebab-case，按“职责”命名，不用课程/代号隐喻 | `docs/architecture.md`、`docs/roadmap.md`、`docs/development.md`、`docs/environment.md`、`docs/database.md`、`docs/operations.md`、`docs/security.md`、`docs/testing.md` |
 | 专项标准 | 放在 `docs/standards/`，kebab-case | `docs/standards/naming-conventions.md` |
 | 全局总纲 | 固定为 `docs/architecture.md`（原 `docs/agent-core-map.md`） | 服务边界、分层与错误治理、能力表、扩展边界 |
-| 迭代路线 | 固定为 `docs/roadmap.md`（原 `docs/curriculum.md`） | 迭代目标、验收、面试点 |
+| 迭代路线 | 固定为 `docs/roadmap.md`（原 `docs/curriculum.md`） | 迭代目标、验收、讲解要点 |
 | 当前任务 | 固定为 `docs/current-task.md`，只记录当前阶段/下一步/最近完成，不复述规格 | 当前迭代与任务快照 |
 | 变更台账 | 固定为 `docs/changes/README.md`，记录活跃/归档 change 导航与关联 | 状态、归档路径、主 spec、测试报告、关键决策 |
 | 模板 | 放 `docs/templates/`，kebab-case，不带 `template` 冗余后缀 | `docs/templates/test-report.md` |
@@ -38,14 +38,15 @@
 | 服务 | 职责 | 代码目录 | 容器服务名 |
 |---|---|---|---|
 | `agent` | Python Agent 大脑（LLM、循环、工具编排、RAG 编排、评测） | `python/src/cairn/` | `agent` |
-| `gateway` | Go 对外唯一入口、SSE、会话/审批/转人工/任务状态宿主 | `go/cmd/gateway/`、`go/internal/gateway/` | `gateway` |
-| `toolservice` | Go 工具执行服务（原 `toolsvc`） | `go/cmd/toolservice/`、`go/internal/toolservice/` | `toolservice` |
-| `ragservice` | Go RAG 存储服务，Postgres + pgvector 唯一写者（原 `ragsvc`） | `go/cmd/ragservice/`、`go/internal/ragservice/` | `ragservice` |
+| `gateway` | Go 对外唯一入口、SSE、会话/审批/转人工/任务状态宿主 | `go/cmd/gateway/`、`go/internal/apps/gateway/`（当前实现暂在 `go/internal/gateway/`，迁移目标见 [architecture.md](../architecture.md) §7.2） | `gateway` |
+| `toolservice` | Go 工具执行服务（原 `toolsvc`） | `go/cmd/toolservice/`、`go/internal/apps/toolservice/`、`go/internal/modules/tool/`（规划 I5） | `toolservice` |
+| `ragservice` | Go RAG 存储服务，Postgres + pgvector 唯一写者（原 `ragsvc`） | `go/cmd/ragservice/`、`go/internal/apps/ragservice/`、`go/internal/modules/rag/`（规划 I7） | `ragservice` |
 | `mock` | 仅 dev/test 的 OpenAI 兼容替身，禁止 prod | `mock/` | `mock` |
 | `postgres` | pgvector 数据库容器 | —（无 Go/Python 源码） | `postgres` |
 
 - Go 模块根位于 `go/`：`go/go.mod` 声明 `module github.com/MrBigPorter/cairn/go`，仓库根不放 `go.mod`；导入路径以该模块前缀开头（如 `github.com/MrBigPorter/cairn/go/internal/platform/config`）。
-- Go 模块内包路径与服务名一致：`internal/platform/`、`internal/gateway/`、`internal/toolservice/`、`internal/ragservice/`（路径相对模块根 `go/`）。
+- Go 模块内目标结构为三层（路径相对模块根 `go/`）：`internal/platform/<concern>/`（跨服务基础设施）、`internal/modules/<capability>/`（中台能力域：`identity`、`im`、`conversation`、`tool`、`rag`、`task`、`audit`）、`internal/apps/<process>/`（进程壳：`gateway`、`migrate`、`identityctl` 及未来 `toolservice`、`ragservice`、`taskworker`）。当前实现仍在 `internal/gateway/` 等旧路径，迁移前两者并存时以 [architecture.md](../architecture.md) §7.2 为唯一目录树。
+- 新代码不再落到 `internal/<service>/` 这类按服务平铺目录，不建 `go/pkg/`、顶层 `models/`/`model/`、`errors/`、`response/`、`middleware/`、`cache/`、`bloom/`、`common/`、`shared/`、`utils/`、`helpers/`、`misc/`；小工具统一落 `internal/platform/<名称>`（如 `apperror`、`response`、`cache`、`bloom`）。现有 `internal/gateway/` 仅作为迁移前过渡路径保留。
 - Dockerfile：`deploy/docker/<service>.Dockerfile`（`agent.Dockerfile`、`gateway.Dockerfile`、`toolservice.Dockerfile`、`ragservice.Dockerfile`）。
 - compose 文件：`deploy/docker/compose.yaml`（dev/test）、`deploy/docker/compose.prod.yaml`（prod-like overlay）。
 - Make target：kebab-case，使用规范服务名（`serve-agent`、`serve-gateway`、`serve-toolservice`、`serve-ragservice`、`test-rag`）。
@@ -55,25 +56,30 @@
 
 ### 3.1 目录与包
 
-- 平台包一律单层全称目录，不用缩写：`internal/platform/{config,logging,apperror,middleware,database,identifier,clock,testsupport,metrics,redaction,version}/`。
-- 业务服务按层分目录：`handler/ service/ domain/ repository/ client/`；基础设施适配可以独立目录（如 `toolservice/executor/`），但不得出现 `utils/`、`common/`。
-- 包名与目录名一致，全小写单词，不用下划线。
+- 平台包一律单层全称目录，不用缩写：`internal/platform/{apperror,response,httpx,requestcontext,middleware,websocket,config,logging,redaction,crypto,identifier,clock,version,database,cache,bloom,objectstore,httpclient,worker,resilience,metrics,tracing,pagination,testsupport}/`；子实现只允许在明确的第二层（如 `cache/memory/`、`cache/redis/`、`bloom/redis/`），`redis/` 等预留目录不提前创建。
+- 业务能力放 `internal/modules/<capability>/`，内部按层分目录：`handler/ service/ domain/ repository/`；可选适配目录 `token/ executor/ storage/ client/ adapter/`、`repository/model/`。`model/` 仅放 DB 行/GORM record/表名且仅由本模块 repository 导入；domain 模型在 `domain/`，HTTP DTO 在 `handler/*_dto.go`。
+- 进程壳放 `internal/apps/<process>/`：HTTP 进程为 `{app,config,router}/`，CLI/worker 为 `{app,config}/`（如需）；`cmd/<process>/main.go` 只做入口。
+- 单模块文件过多或出现独立数据所有权/生命周期时，经设计确认后可拆为 `internal/modules/<capability>/<subdomain>/{domain,service,repository,handler}/`；不得未经设计新增顶层目录。
+- 包名与目录名一致，全小写单词，不用下划线；禁止 `utils/`、`common/`、`shared/`、`helpers/`、`misc/`、`pkg/` 等泛名目录。
 
 ### 3.2 文件命名
 
 | 层/目录 | 规则 | 示例 |
 |---|---|---|
-| 命令入口 | `cmd/<service>/main.go` | `go/cmd/gateway/main.go` |
+| 命令入口 | `cmd/<service>/main.go`（只做 flags/信号/退出码） | `go/cmd/gateway/main.go` |
+| 进程壳 | `apps/<process>/{app,config,router}/<concern>.go` | `apps/gateway/app/app.go`、`apps/gateway/router/router.go` |
 | Handler | `<resource>_handler.go` | `chat_handler.go`、`handoff_handler.go`、`metrics_handler.go` |
 | DTO | `<resource>_dto.go` | `chat_dto.go`、`approval_dto.go` |
-| 响应/错误编码辅助 | `response.go`（仅 handler 包内协议编码） | `handler/response.go` |
+| 模块适配 | `<concern>.go`（`token/`、`executor/`、`storage/`、`client/`、`adapter/`） | `identity/token/jwt.go`、`im/adapter/participant_provisioner.go` |
+| 响应/错误编码辅助 | 不建 handler 本地 `response.go`；成功响应走 `platform/response`，错误走 `platform/apperror`（现有 `handler/response.go` 迁移时并入后移除） | `platform/response/response.go`、`platform/apperror/error.go` |
 | Service | `<resource>_service.go` | `session_service.go`、`approval_service.go` |
 | Worker/Executor/Hub | `<resource>_worker.go`、`<resource>_executor.go`、`<resource>_hub.go` | `task_worker.go`、`task_executor.go`、`task_event_hub.go` |
 | Domain | 按聚合/概念命名：`<aggregate>.go`、`<concept>.go`；端口与错误分别 `ports.go`、`errors.go` | `session.go`、`handoff.go`、`task.go` |
 | Repository | `<resource>_repository.go`；事务辅助 `transaction.go`；行映射 `mappers.go` | `session_repository.go`、`task_event_repository.go` |
+| DB model | `repository/model/<resource>.go`（仅 repository 导入） | `identity/repository/model/principal.go` |
 | Client | `<upstream>_client.go`，上游用规范名或明确 provider | `agent_client.go`、`http_get_client.go` |
-| Middleware | `<concern>.go` | `recovery.go`、`request_context.go`、`access_log.go`、`body_limit.go`、`authentication.go` |
-| 平台包 | `<concern>.go` | `config/config.go`、`logging/logging.go`、`apperror/error.go`、`database/postgres.go`、`database/migrate.go`、`identifier/identifier.go` |
+| Middleware | `<concern>.go` | `recovery.go`、`request_context.go`、`access_log.go`、`body_limit.go`、`authentication.go`（鉴权适配在 `modules/identity/handler/`） |
+| 平台包 | `<concern>.go` | `config/config.go`、`logging/logging.go`、`apperror/error.go`、`response/response.go`、`cache/cache.go`、`bloom/bloom.go`、`database/postgres.go`、`database/migrate.go`、`identifier/identifier.go` |
 | Migration | `go/migrations/<service>/NNNN_<verb>_<object>.sql`（+ `.down.sql` 对应项） | `go/migrations/ragservice/0001_create_rag_schema.sql` |
 | 测试 | 同包 `<source>_test.go`；集成/契约测试放 `go/test/<layer>/`，命名为 `<feature>_test.go` | `go/test/integration/rag_index_test.go`、`go/test/contract/error_envelope_test.go` |
 

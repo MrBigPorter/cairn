@@ -26,8 +26,9 @@
 ### D1 目录与分层映射（I8 增量）
 
 ```text
-go/cmd/gateway/main.go                      # composition root 增加 task repository/service/worker/hub 装配与优雅退出
-go/internal/gateway/
+go/cmd/gateway/main.go                      # 进程入口：flags/信号/退出码
+go/internal/apps/gateway/app/               # composition root 增加 task repository/service/worker/hub 装配与优雅退出
+go/internal/modules/task/
   handler/
     task_handler.go task_dto.go             # POST/GET /v1/tasks*、SSE /v1/tasks/{id}/events、cancel；仅协议/DTO/调用 service
   service/

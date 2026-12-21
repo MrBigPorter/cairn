@@ -10,11 +10,24 @@
 
 | 服务 | 数据库 | 迁移目录 | 数据 |
 |---|---|---|---|
-| `gateway` | `cairn_gateway` | `go/migrations/gateway/` | 会话、消息、事件、审批、转人工、任务、幂等、审计（I6/I8） |
-| `toolservice` | `cairn_toolservice` | `go/migrations/toolservice/` | 工具索引/文件索引、幂等、审计（I5） |
-| `ragservice` | `cairn_ragservice` | `go/migrations/ragservice/` | 文档、版本、chunk、向量代际、embedding 版本、任务、资产元数据、审计（I7/I7.5） |
+| `gateway` | `cairn_gateway` | `go/migrations/gateway/` | 会话、消息、事件、审批、转人工、任务、幂等、审计事件（I6/I8；`audit_events` 归 `audit` 模块） |
+| `toolservice` | `cairn_toolservice` | `go/migrations/toolservice/` | 工具索引/文件索引、幂等（I5；`audit_events` 归 `audit` 模块） |
+| `ragservice` | `cairn_ragservice` | `go/migrations/ragservice/` | 文档、版本、chunk、向量代际、embedding 版本、任务、资产元数据（I7/I7.5；`audit_events` 归 `audit` 模块） |
+
+- **模块→表所有权登记**（迁移目录按数据拥有服务划分，表按能力模块归属；新增表/迁移前先在此登记归属模块与拥有服务，禁止跨模块 JOIN/直读他模块表）：
+
+| 模块 | 拥有服务 / 数据库 | 迁移目录 | 表范围（当前或规划） |
+|---|---|---|---|
+| `identity` | gateway / `cairn_gateway` | `go/migrations/gateway/` | `apps`、`api_keys`、`app_identity_sources`、`accounts`、`external_identities`、`principals`（平台身份与访问控制） |
+| `im` | gateway / `cairn_gateway` | `go/migrations/gateway/` | `participants` 及 B2–B7 会话/消息/成员/策略/outbox 表 |
+| `conversation` | gateway / `cairn_gateway` | `go/migrations/gateway/` | 规划 I6：会话状态、审批、转人工、流式状态 |
+| `task` | 对应拥有服务（gateway/toolservice/ragservice） | 对应 `go/migrations/<service>/` | 规划 I8：长任务、进度、租约 |
+| `audit` | 各服务自有 | 对应 `go/migrations/<service>/` | 各服务 `audit_events` 审计表（append-only） |
+| `tool` | toolservice / `cairn_toolservice` | `go/migrations/toolservice/` | 规划 I5：工具索引/文件索引、幂等（不含 `audit_events`） |
+| `rag` | ragservice / `cairn_ragservice` | `go/migrations/ragservice/` | 规划 I7/I7.5：文档/版本/chunk/向量代际/任务/资产元数据（不含 `audit_events`） |
 
 - 单 PostgreSQL 17 实例，每服务独立数据库；**禁止跨服务 SQL、跨库 JOIN 与外键**。服务间只通过契约交互。
+- SQL 只存在于模块 `repository/`；跨模块 `adapter/` 只做端口适配，不直接持有 pgx/GORM 或写 SQL，需要持久化时调用本模块 repository（事务通过消费方定义的 neutral 事务端口传递）。`repository/model` 仅放本模块 DB 行/GORM record/表名且仅由 repository 导入；跨模块协作走消费方 `domain` 端口与提供方 `adapter/`，不共享表或 JOIN。审计事件由业务模块在自身 domain 定义审计端口、`modules/audit/adapter` 实现，写入本服务 `audit_events`；禁止业务模块直接 import audit service/handler 或自写 `audit_events` SQL。
 - 数据库角色分离：迁移角色拥有 DDL 权限，运行时角色只有 DML/必要序列权限，无 DDL、非超级用户；运行时角色不跨服务授权。
 - 所有业务表带 `tenant_id`（或通过不可变父表可推导且有复合外键约束）；唯一约束与查询索引以 `tenant_id` 为前缀；应用层强制租户条件。
 - 标识、时间、JSON：ID 由应用生成 UUIDv7 或带前缀 ID；时间列用 `TIMESTAMPTZ` 且全存 UTC；API JSON 时间统一 UTC ISO-8601；JSONB 只存有明确 schema 的元数据，不承载无约束大对象。

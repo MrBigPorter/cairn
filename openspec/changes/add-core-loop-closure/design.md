@@ -31,11 +31,15 @@
 **Go（gateway 成为状态宿主与编排者）**
 
 ```text
-go/cmd/gateway/main.go                     # composition root：Viper 配置→logger→PostgreSQL 17 连接池→schema/扩展校验→repositories(GORM/pgx)→agent client→services→handlers
-go/internal/gateway/
+go/cmd/gateway/main.go                     # 进程入口：flags/信号/退出码
+go/internal/apps/gateway/
+  app/                                     # composition root：Viper 配置→logger→PostgreSQL 17 连接池→schema/扩展校验→repositories(GORM/pgx)→agent client→services→handlers
+  config/                                  # gateway 配置聚合与校验
+  router/                                  # gin.New、固定全局中间件顺序、health/ready 路由与路由组注册
+go/internal/modules/conversation/
   handler/
-    session_handler.go chat_handler.go approval_handler.go handoff_handler.go metrics_handler.go health_handler.go
-    session_dto.go chat_dto.go approval_dto.go handoff_dto.go response.go
+    session_handler.go chat_handler.go approval_handler.go handoff_handler.go metrics_handler.go
+    session_dto.go chat_dto.go approval_dto.go handoff_dto.go
   service/
     chat_service.go          # 外部会话消息回合：鉴权归属→回合锁→幂等→组装历史→调 agent→消费 SSE→持久化/取消/trace
     approval_service.go      # 创建/查询/决策审批、过期判定、触发续跑编排
@@ -47,15 +51,19 @@ go/internal/gateway/
     approval.go              # Approval/状态机/过期与一次性规则
     handoff.go               # Handoff/状态机/CAS 规则
     session_policy.go        # 会话归属、幂等、预算元数据等纯规则
-    errors.go ports.go       # 领域错误；SessionRepository/MessageRepository/ApprovalRepository/AuditRepository/IdempotencyRepository/HandoffRepository/AgentClient 端口
+    errors.go ports.go       # 领域错误；SessionRepository/MessageRepository/ApprovalRepository/AuditRecorder/IdempotencyRepository/HandoffRepository/AgentClient 端口
   repository/
     session_repository.go message_repository.go message_event_repository.go
-    approval_repository.go handoff_repository.go audit_repository.go idempotency_repository.go
+    approval_repository.go handoff_repository.go idempotency_repository.go
     transaction.go mappers.go  # WithTx（pgx.Tx/GORM 事务）、row↔domain、PostgreSQL SQLSTATE/GORM ErrRecordNotFound→领域错误
   client/agent_client.go    # 调 agent /v1/chat（流式）、携带内部令牌/principal/deadline/idempotency，翻译错误
-  middleware/                # 或复用 platform/middleware：auth(API key→principal)、internal guard、metrics/trace 注入
+  # 鉴权适配在 modules/identity/handler；通用中间件（含 internal guard、metrics/trace 注入）在 platform/middleware；路由组注册在 apps/gateway/router
+go/internal/modules/audit/
+  domain/                                 # 审计记录值对象与审计存储端口
+  repository/audit_repository.go          # audit_events 参数化写入/查询（仅本 repository 操作该表）
+  adapter/audit_recorder.go               # 实现 modules/conversation domain 的 AuditRecorder 端口，转发到本模块 repository
 go/migrations/gateway/
-  0001_create_state_tables.sql  # gateway 专属迁移：sessions/messages/message_events/approvals/handoffs/idempotency_keys/audit_events（UUIDv7/TIMESTAMPTZ/JSONB/索引/约束）
+  0001_create_state_tables.sql  # gateway 专属迁移：sessions/messages/message_events/approvals/handoffs/idempotency_keys/audit_events（UUIDv7/TIMESTAMPTZ/JSONB/索引/约束；audit_events 表归 modules/audit）
   0002_create_task_tables.sql   # 由 add-long-task-deploy 追加，不修改 0001
 go/internal/platform/
   metrics/                   # 轻量计数器/直方图（atomic/mutex，避免新依赖或最小依赖），供 service/handler 记录与 /metrics 暴露
@@ -181,7 +189,7 @@ python/tests/{unit,integration,contract,e2e,fakes}/
 - [审批恢复状态机复杂] → 状态仅 `pending/approved/rejected/expired/completed/failed`，CAS 迁移；测试覆盖并发双决策、过期、篡改参数、重启。
 - [上下文估算非精确] → 文档注明估算器与替换接口，保留安全余量（预算的 80% 或减固定余量）；超限宁可 `BUDGET_EXCEEDED` 不超发。
 - [脱敏规则误伤/遗漏] → 规则集中、白名单测试普通文本、对抗标记测试；文档声明非完备 DLP，日志不记全文。
-- [指标仅进程内] → 满足最小可观测与面试讲解，重启归零；集中监控后置扩展并写入文档。
+- [指标仅进程内] → 满足最小可观测与架构讲解，重启归零；集中监控后置扩展并写入文档。
 - [评测用例与真实模型偏差] → mock 确定性用于回归门禁；真实模型 smoke 可选 `RUN_REAL_LLM=1` 不计入门禁。
 
 ## Migration Plan

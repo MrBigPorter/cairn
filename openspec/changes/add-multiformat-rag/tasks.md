@@ -12,7 +12,7 @@
 
 ## 2. Go ragservice：资产、任务、上传与混合检索
 
-- [ ] 2.1 实现 `internal/ragservice/asset` R2 客户端（`aws-sdk-go-v2` 单一实现；内容寻址对象键 `tenants/<tenant>/sha256/...`；桶私有；无本地/多后端开关；测试用同一客户端指向内存 fake/S3 兼容 endpoint）与单测/集成测试（上传/读取/删除/签名 URL/凭证缺失/错误端点/对象键注入）
+- [ ] 2.1 实现 `internal/modules/rag/storage` R2 资产适配（模块侧端口 + `internal/platform/objectstore` 的 `aws-sdk-go-v2` 单一实现；内容寻址对象键 `tenants/<tenant>/sha256/...`；桶私有；无本地/多后端开关；测试用同一客户端指向内存 fake/S3 兼容 endpoint）与单测/集成测试（上传/读取/删除/签名 URL/凭证缺失/错误端点/对象键注入）
 - [ ] 2.2 实现资产与引用仓储（GORM v2 CRUD + pgx v5 事务/锁/引用计数；唯一 `(tenant_id, sha256)`；tombstone；`tenant_id` 前缀索引；SQLSTATE 翻译：`23505`→CONFLICT、`40001`/`40P01` 有界重试）与 PG17 集成测试（并发上传同内容、引用计数、删除/GC 竞态、跨租户隔离、计划检查）
 - [ ] 2.3 实现任务仓储与状态机（CREATE/幂等 `dedupe_key`/`FOR UPDATE SKIP LOCKED` 领取/心跳续租 CAS/终态 CAS/过期租约恢复扫描/重试退避/死信/授权人工重试审计/取消/进度事件 seq 分配/清理；所有 SQL 带 ctx 与超时）与 PG17 集成测试（并发 claim 不双跑、失租迟到拒绝、恢复、人工重试、约束冲突、`EXPLAIN` 队列/租约索引）
 - [ ] 2.4 实现多格式上传 `POST /v1/rag/documents`（multipart 流式限长、边读边 sha256、MIME 嗅探+魔数校验、租户/认证、限额、拒绝 `.doc`/PPTX/XLSX/伪造类型、先 R2 后事务写资产/文档版本/任务、返回 `202 + job_id`、重复幂等）、任务查询/SSE/取消/人工重试、资产读取鉴权代理/短时签名 URL（TTL、不落日志）、worker 内部拉取/心跳/提交接口（内部短时令牌、仅内部网络、租约校验）；httptest 完整链路与错误映射、脱敏测试

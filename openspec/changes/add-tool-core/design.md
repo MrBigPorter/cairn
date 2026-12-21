@@ -32,32 +32,39 @@
 ```text
 go/
   go.mod                                  # module github.com/MrBigPorter/cairn/go
-  cmd/gateway/main.go                 # composition root：config→logger→database→repository→client→service→handler；signal 优雅退出
-  cmd/toolservice/main.go                 # composition root：config→logger→database→repository→service→handler；migration
+  cmd/gateway/main.go                 # 入口：flags/信号/退出码；装配在 apps/gateway/app
+  cmd/toolservice/main.go             # 入口：flags/信号/退出码；装配在 apps/toolservice/app
   internal/platform/
     config/config.go                  # Viper 局部实例 + BindEnv、APP_ENV 校验、强类型 Settings、fail-fast
     logging/logging.go                # slog JSON/text、字段常量、脱敏 helper
     apperror/errors.go                  # Error{Code,Message,HTTPStatus,Retryable,Cause}、构造器、Wrap、Is/As
+    response/                         # 统一成功/流式响应写出
     middleware/                       # 固定顺序：recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler
     database/postgres.go              # pgxpool/GORM 连接、连接池与 statement/lock/idle 超时、Ping/扩展与 schema 版本检查
     database/migrate.go               # golang-migrate + go:embed 迁移 runner（独立迁移角色）
     identifier/identifier.go clock/clock.go     # 可注入 UUIDv7/前缀 ID 与 UTC 时间
     testsupport/                         # 测试 PostgreSQL 17 容器/`TEST_DATABASE_URL`、httptest helper（仅测试）
-  internal/gateway/
-    handler/chat_handler.go health_handler.go chat_dto.go response.go
+  internal/modules/conversation/       # I5 网关代理/流式（I6 扩展为会话状态）
+    handler/chat_handler.go chat_dto.go
     service/chat_service.go           # 代理/流式编排、超时、取消、错误映射、request 日志
     domain/chat.go errors.go ports.go # 领域模型/端口（AgentClient）
     client/agent_client.go            # agent 上游 HTTP/SSE 客户端
-  internal/toolservice/
-    handler/tool_handler.go health_handler.go tool_dto.go response.go
-    service/tool_service.go           # 白名单/参数校验、幂等、并发控制、权限、审计、超时
-    domain/tool.go errors.go ports.go # 工具定义/错误/端口（ToolExecutor、AuditRepository、IdempotencyRepository）
+  internal/modules/tool/
+    handler/tool_handler.go tool_dto.go
+    service/tool_service.go           # 白名单/参数校验、幂等、并发控制、权限、通过审计端口记录、超时
+    domain/tool.go errors.go ports.go # 工具定义/错误/端口（ToolExecutor、AuditRecorder、IdempotencyRepository）
     repository/
-      document_repository.go audit_repository.go idempotency_repository.go
+      document_repository.go idempotency_repository.go
       transaction.go mappers.go       # 事务辅助（用例层边界）、row↔domain、PostgreSQL SQLSTATE 错误翻译
     executor/
       calculator.go read_file.go http_get.go search_documents.go
     client/http_get_client.go         # 受限 http_get 客户端（SSRF 校验）
+  internal/modules/audit/              # toolservice 审计域：拥有 audit_events SQL 与 mapper
+    domain/                            # 审计记录值对象与审计存储端口
+    repository/audit_repository.go     # audit_events 参数化写入/查询（仅本 repository 操作该表）
+    adapter/audit_recorder.go          # 实现 modules/tool domain 的 AuditRecorder 端口，转发到本模块 repository
+  internal/apps/gateway/{app,config,router}/    # 装配、配置、/health /ready 路由与全局中间件顺序
+  internal/apps/toolservice/{app,config,router}/
   migrations/toolservice/
     0001_create_tool_tables.sql       # toolservice schema（golang-migrate + go:embed，含 down 文件）；seed 用独立脚本且仅非 prod
 ```
@@ -93,7 +100,7 @@ python/src/cairn/
 | `domain/tool.py` + `domain/ports.py` + `infrastructure/tools/{tool_registry,local_tool_executor,tool_service_client}.py` | 工具 schema 属 domain；执行适配进 infra |
 | `infrastructure/llm/{openai_client,mock_client}.py` | 模型 SDK 调用只在 infra |
 | `infrastructure/config/settings.py` | 环境变量读取集中一处 |
-| `go/cmd/gateway/main.go` + `internal/gateway/{handler,service,domain,client}` | 网关注入/装配与按层实现，I4 契约行为作为回归测试 |
+| `go/cmd/gateway/main.go` + `internal/apps/gateway/{app,config,router}` + `internal/modules/conversation/{handler,service,domain,client}` | 网关注入/装配与按层实现，I4 契约行为作为回归测试 |
 | `mock/`（如 `mock/server.py`） | I5 实现 dev/test 替身；prod 启动校验拒绝 mock |
 
 **依赖方向**：handler 只能 import service/API DTO；service 只 import domain 端口；domain 不 import infra/api/service；repository/infra 不 import handler。Python 通过 `import-linter`（`pyproject.toml` 配置层契约，`lint-imports` 接入 `make check`）或等价架构测试强制；Go 用 `internal/` + import 检查测试/脚本（`go vet` + 架构测试）强制。
@@ -112,14 +119,14 @@ python/src/cairn/
 
 ### D3 Go toolservice 设计
 
-- 路由（`internal/toolservice/handler`）：`POST /v1/tools/{name}`、`GET /health`、`GET /ready`；鉴权最小版：若配置 `TOOL_SERVICE_INTERNAL_TOKEN`，校验 `Authorization: Bearer`，工具级权限按 `X-Principal-Id` 与配置的允许列表（如 `default` 允许基础工具）。
+- 路由（`internal/modules/tool/handler` 挂载于 `internal/apps/toolservice/router`；`/health`、`/ready` 由 router 提供）：`POST /v1/tools/{name}`、`GET /health`、`GET /ready`；鉴权最小版：若配置 `TOOL_SERVICE_INTERNAL_TOKEN`，校验 `Authorization: Bearer`，工具级权限按 `X-Principal-Id` 与配置的允许列表（如 `default` 允许基础工具）。
 - 工具清单（白名单静态注册于 domain/service）：
   - `calculator`：仅支持数字、四则运算、括号的安全解析/evaluator（不用 `eval`），输出字符串；
   - `read_file`：从配置 `TOOL_SERVICE_DOCS_ROOT` 读取合成文档；`filepath.Clean` + `EvalSymlinks`/前缀校验，拒绝 `..`、绝对路径与逃逸；
   - `http_get`：仅允许 `TOOL_SERVICE_HTTP_ALLOWLIST` 主机、`http/https`；解析并拒绝回环/私网/链路本地/未指定/云元数据地址（用 `net.IP` 判定 + 自定义 `DialContext` 二次校验防 DNS rebinding）；超时/响应大小上限；
   - `search_docs`：查询 PostgreSQL `documents`（参数化 `ILIKE` 或 `to_tsvector` 词法最小版；I5 不声称 BM25），返回脱敏片段；演示 repository/PostgreSQL/索引。
 - 输入校验：每个工具在 domain 定义 schema（必填/类型/额外字段）；handler 只解析 JSON 与提取上下文，service 调 domain 校验；不允许 `map[string]any` 直接进 SQL。
-- PostgreSQL schema（`go/migrations/toolservice/0001_create_tool_tables.sql`，golang-migrate 维护 `schema_migrations`；运行在独立数据库 `cairn_toolservice`，迁移角色与运行时角色分离）：
+- PostgreSQL schema（`go/migrations/toolservice/0001_create_tool_tables.sql`，golang-migrate 维护 `schema_migrations`；运行在独立数据库 `cairn_toolservice`，迁移角色与运行时角色分离；其中 `audit_events` 表归 `modules/audit` 所有）：
   - `documents(document_id UUID PRIMARY KEY, tenant_id TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, content_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL)`
   - `idempotency_keys(key TEXT NOT NULL, tool_name TEXT NOT NULL, tenant_id TEXT NOT NULL, request_hash TEXT NOT NULL, status_code INTEGER NOT NULL, response_body JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL, expires_at TIMESTAMPTZ NOT NULL, PRIMARY KEY(tenant_id, tool_name, key))`
   - `audit_events(audit_event_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id TEXT NOT NULL, req_id TEXT NOT NULL, session_id TEXT, principal_id TEXT, tool_name TEXT NOT NULL, status TEXT NOT NULL, error_code TEXT, duration_ms INTEGER NOT NULL, args_digest TEXT, created_at TIMESTAMPTZ NOT NULL)`
@@ -127,7 +134,7 @@ python/src/cairn/
 - 幂等流程：service 先按 `(tenant_id, tool_name, key)` 计算 `request_hash` 查表；存在且 hash 相同→返回缓存状态/响应并加 `Idempotent-Replayed: true`；hash 不同→`409 CONFLICT`；不存在→短事务插入占位行（`status_code=0`、唯一约束防并发重复；冲突时回读并按上述规则处理），事务外执行工具后更新结果；崩溃留下的占位在 `expires_at` 过期后可被重试接管（`FOR UPDATE SKIP LOCKED`/条件更新）。校验工具参数后再占用幂等键；参数校验失败不占键；不把长执行包在数据库事务里。常规 CRUD 用 GORM v2，条件抢占/清理用 pgx 参数化 SQL。
 - 并发/限流：`golang.org/x/sync/semaphore` 限制同时在途工具数；`golang.org/x/time/rate` 做令牌桶限流；超限立即 `429 RATE_LIMITED`（retryable=true）或 `503 SERVICE_UNAVAILABLE`（队列满），不无界排队。
 - 错误翻译：handler 解析失败（含未知字段被 `DisallowUnknownFields` 拒绝）→`INVALID_REQUEST`；未知工具/工具不存在→`NOT_FOUND`；工具执行逻辑失败→`TOOL_FAILED`；`pgx.ErrNoRows`/GORM `ErrRecordNotFound`→`NOT_FOUND`；唯一冲突 SQLSTATE `23505`→`CONFLICT`；外键冲突→校验/冲突；序列化失败 `40001`/死锁 `40P01` 回滚后有界重试，仍失败→`SERVICE_UNAVAILABLE`；DB 不可用/连接池耗尽→`SERVICE_UNAVAILABLE`/`UPSTREAM_UNAVAILABLE`；`context.DeadlineExceeded`→`UPSTREAM_TIMEOUT`；`context.Canceled`→`CANCELLED`；其余→`INTERNAL_ERROR`（日志留 cause，不含 SQL 参数）。
-- 审计：service 在调用前后记录耗时/状态/错误码/参数摘要（SHA-256 截断或字段级脱敏），异步或同步写 `audit_events`；写失败记 ERROR 日志，不影响工具结果。日志字段遵守 contracts。
+- 审计：service 在调用前后通过自身 domain 的 `AuditRecorder` 端口记录耗时/状态/错误码/参数摘要（SHA-256 截断或字段级脱敏）；`modules/audit/adapter` 实现该端口并经 `modules/audit/repository` 写 `audit_events`（tool 模块不 import audit service/handler、不自写审计 SQL）；写失败记 ERROR 日志，不影响工具结果。日志字段遵守 contracts。
 
 ### D4 网关与 Python 运行时基础
 

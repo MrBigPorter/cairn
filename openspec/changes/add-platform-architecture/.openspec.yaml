@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-21
+skip_specs: true
+goal: 冻结 Cairn 中台架构与 Go 目录分层（platform + modules + apps），仅更新文档；现有 IM B1 代码保持不动，后续按 change 渐进迁移

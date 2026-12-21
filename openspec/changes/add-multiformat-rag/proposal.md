@@ -34,7 +34,7 @@ I7（`add-minimal-rag`）只支持 markdown/纯文本与向量召回，无法满
 
 ## Impact
 
-- 代码：Go `cmd/ragservice`、`internal/ragservice/{handler,service,domain,repository}` 新增加资产/上传/任务/reindex/混合检索/代际管理；`go/migrations/ragservice/` 新增任务/资产/解析元数据/BM25 索引与代际相关迁移；Python 新增 `ingestion-worker` 入口、`infrastructure/rag/{parsers,ocr,vision,rerank,...}`、内部 worker client；`deploy/docker` 新增 ingestion worker 镜像、自定义 PostgreSQL 17 镜像（pgvector + `pg_textsearch` + 中文分词）、可选 `models` profile（Infinity）。
+- 代码：Go `cmd/ragservice`、`internal/apps/ragservice/{app,config,router}`、`internal/modules/rag/{handler,service,domain,repository,storage}` 新增加资产/上传/任务/reindex/混合检索/代际管理；`go/migrations/ragservice/` 新增任务/资产/解析元数据/BM25 索引与代际相关迁移；Python 新增 `ingestion-worker` 入口、`infrastructure/rag/{parsers,ocr,vision,rerank,...}`、内部 worker client；`deploy/docker` 新增 ingestion worker 镜像、自定义 PostgreSQL 17 镜像（pgvector + `pg_textsearch` + 中文分词）、可选 `models` profile（Infinity）。
 - 依赖：Go `aws-sdk-go-v2`（S3）、`pgx/v5`、`pgvector-go`、GORM v2、golang-migrate、Viper、testcontainers-go；Python `ingestion` extra（`docling`、`rapidocr-onnxruntime`、`pypdfium2`、`pillow`）、`python-multipart`、`pydantic-settings`、`httpx`；不引入 Redis/Celery、Langfuse SDK、ColPali、PyMuPDF（AGPL 禁用）或云解析默认依赖。
 - 契约：新增 `/v1/rag/documents` 多格式上传（`202 + job_id`）、任务查询/事件/取消/人工重试、资产读取/短时 URL、索引重建/代际管理扩展、混合检索响应中的模态/页码/bbox/图片引用/降级标记。
 - 数据：仅合成 fixtures；R2 凭证仅 ragservice；PostgreSQL 独立库 `cairn_ragservice`；非破坏性，兼容 I7 表结构与旧接口；R2 测试使用 fake endpoint，生产桶私有。

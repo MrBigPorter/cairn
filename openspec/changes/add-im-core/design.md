@@ -171,7 +171,7 @@
 ### Code Layering and Composition
 
 - **依赖方向**：严格遵循 `handler → service → domain ← repository/infrastructure`，另有只放通用能力的 `platform` 和显式装配的 composition root（`go/cmd/gateway/main.go`）。
-- **IM 映射**：沿用 `go/internal/gateway/{handler,service,domain,repository,client}`——handler 只做协议解析、校验 DTO、提取请求上下文和响应编码；service 负责用例、事务边界、幂等、能力策略调用与事件编排；domain 保持实体、规则、端口和领域错误，不依赖框架/DB/IO；repository 负责 SQL、迁移辅助与 outbox；infra 适配数据库、对象存储、ICE、时钟/ID 等外部依赖。
+- **IM 映射**：落在 `go/internal/modules/im/{handler,service,domain,repository,adapter,client}`（目录目标见 [architecture.md](../../../docs/architecture.md) §7.2；进程装配与路由在 `go/internal/apps/gateway/{app,config,router}`）——handler 只做协议解析、校验 DTO、提取请求上下文和响应编码；service 负责用例、事务边界、幂等、能力策略调用与事件编排；domain 保持实体、规则、端口和领域错误，不依赖框架/DB/IO；repository 负责 SQL、迁移辅助与 outbox；`adapter/` 实现 identity 的 `ParticipantProvisioner` 等跨模块端口并提供外部适配，不 import identity 的 repository/service/handler，不涉及 SQL 时只做端口转发。
 - **环境差异只在装配层**：dev/test 替身与真实适配器均由 composition root 按配置选择；domain/service 不判断 `APP_ENV`，不 import AI 模块或模型 SDK。
 - **模块边界**：IM 模块只通过明确的端口与平台包、外部适配器交互；SQL 仅存在于 repository/infrastructure；跨模块不共享可变状态、不建立共享表写入路径。
 

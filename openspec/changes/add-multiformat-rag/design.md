@@ -28,7 +28,7 @@
 
 - Go `ragservice` 是 `cairn_ragservice` 数据库与 Cloudflare R2 的唯一写者：拥有文档/版本/chunk、embedding/vector index 代际、任务表与租约、资产元数据/引用计数/GC、检索执行与 SQL、模型元数据校验、指标与审计。
 - Python 继续不直连数据库/R2：API 进程负责外部请求编排、解析结果校验、rerank/vision 调用、阈值拒答/引用组装；新增无状态 `ingestion-worker` 进程从 Go 内部 API 拉取任务（内部短时令牌认证、短时 URL/流访问对象），执行解析/切分/embedding 调用并把结果提交回 Go。worker 不持有 DB/R2 凭证，不持有跨请求状态，重启后可幂等继续。
-- Go 目录：`go/cmd/ragservice`、`go/internal/ragservice/{handler,service,domain,repository}`、`go/internal/ragservice/asset`（R2 客户端接口与 `aws-sdk-go-v2` 实现）、`go/migrations/ragservice/`。
+- Go 目录：`go/cmd/ragservice`、`go/internal/apps/ragservice/{app,config,router}`、`go/internal/modules/rag/{handler,service,domain,repository}`、`go/internal/modules/rag/storage`（R2 资产适配，模块侧端口调用 `platform/objectstore` 的 S3/R2 实现，后者使用 `aws-sdk-go-v2`）、`go/migrations/ragservice/`。
 - Python 目录：`python/api/`（RAG 路由扩展）、`python/domain/rag/{parsers,chunking,embedding,retrieval,citations,limits}`、`python/infrastructure/rag/{docling_parser,ocr,vision,embedding,reranker,rag_service_client,worker_client}`、`python/services/rag_service.py`、`python/worker/main.py`。
 - 端口预留：`DocumentParser`（默认 `DoclingParser`，含 `pypdfium2` 快路径与 `RapidOCR`）、`VisionClient`（`off`/`mock`/`openai`）、`EmbeddingClient`、`Reranker`、`TaskStore`（Go 侧）、`AssetStore`（Go 侧 R2 单一实现）；未来可接云解析/TEI/托管 API，不预先构建插件框架。
 

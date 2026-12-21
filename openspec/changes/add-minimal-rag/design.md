@@ -29,10 +29,11 @@
 新增独立 Go 服务 `ragservice`，避免“gateway→Python→回调 gateway”循环：外部调用链 **gateway → Python（切分/embedding/引用编排）→ ragservice（PostgreSQL/pgvector 唯一拥有者）**；gateway 只做鉴权/tenant 透传/转发。Python 通过 `RagServiceClient` 调用 ragservice，不直接连接数据库。
 
 ```text
-go/cmd/ragservice/main.go                         # composition root：Viper 配置→logger→GORM/pgx 连接池→golang-migrate/schema 校验→generation resolver→repositories→service→handler；SIGTERM
-go/internal/ragservice/
-  handler/rag_handler.go admin_handler.go health_handler.go rag_dto.go response.go
-                                                   # /internal/v1/rag/{documents,search,embedding-versions,reindex}、/health、/ready；内部令牌、body 限制、严格 JSON
+go/cmd/ragservice/main.go                         # 进程入口：flags/信号/退出码
+go/internal/apps/ragservice/{app,config,router}/  # composition root（Viper 配置→logger→GORM/pgx 连接池→golang-migrate/schema 校验→generation resolver→repositories→service→handler）、配置、/health /ready 与路由注册
+go/internal/modules/rag/
+  handler/rag_handler.go admin_handler.go rag_dto.go
+                                                   # /internal/v1/rag/{documents,search,embedding-versions,reindex}；内部令牌、body 限制、严格 JSON（/health、/ready 由 router 提供）
   service/rag_service.go version_service.go       # 用例：局部索引/更新/删除/列表、检索元数据校验、代际构建进度/门禁/切换/回滚/GC 触发
   domain/document.go version.go embedding_version.go chunk.go search.go errors.go ports.go
                                                    # 实体、不可变版本规则、模型元数据/维度/代际规则、状态机、端口（GORM/pgx repository、GenerationResolver、Clock）
