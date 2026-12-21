@@ -55,7 +55,7 @@
 | 工具系统 | 工具注册 schema、本地工具、并发调用、超时、部分失败、重试；Go toolservice 执行与数据访问 | 插件市场、MCP、动态工具发现、多工具服务路由 | 并发/超时/幂等/错误隔离；为什么工具执行放 Go | I5（I3/I4 契约基础） | ⬜ |
 | 工具循环保护 | 每轮工具数上限、重复调用检测、结果截断、工具结果视为不可信数据 | 基于语义的重复检测、成本自适应截断 | 防无限循环/注入/上下文爆炸 | I5 | ⬜ |
 | 上下文管理 | 历史加载、token 预算、裁剪/摘要规则、system 与近期消息保留 | LLM 摘要压缩、向量记忆、分层记忆 | 上下文预算如何算、裁剪为何可解释 | I2 基础 / I6 | ⬜ |
-| 会话与消息生命周期 | session/messages 持久化（Go PostgreSQL 17 + GORM/pgx）、状态机 `streaming/done/cancelled/error`、`seq` 顺序、请求幂等、session 回合锁、取消落库 | Redis session、跨实例锁、消息编辑/重生成 | 为什么顺序与幂等必须服务端保证；单写者 | I6 | ⬜ |
+| 会话与消息生命周期 | session/messages 持久化（Go PostgreSQL 17 + GORM）、状态机 `streaming/done/cancelled/error`、`seq` 顺序、请求幂等、session 回合锁、取消落库 | Redis session、跨实例锁、消息编辑/重生成 | 为什么顺序与幂等必须服务端保证；单写者 | I6 | ⬜ |
 | 人在回路（HITL） | 敏感工具审批：暂停、持久化审批状态、批准恢复/拒绝返回、token 单次有效与过期；转人工暂停/恢复 | 多级审批、策略引擎、外部工单/IM 集成 | 长事务暂停恢复、审批 token 安全、取消语义 | I6 | ⬜ |
 | 护栏与预算 | Prompt/输出校验、循环上限、token/费用/超时预算、预算超限安全终止与记账 | 策略引擎、内容审核、自适应预算 | 预算如何做“先扣后调”、超限如何优雅失败 | I6 | ⬜ |
 | 身份、权限与隐私 | 可信网关鉴权并透传 app/principal（app 即平台/租户隔离边界）、工具级授权、PII/密钥脱敏、最小输出检查、内部服务不暴露 | RBAC/多租户、OIDC、字段级权限、WAF、审计合规 | 信任边界、principal 不能由客户端伪造 | I5–I7 | ⬜ |
@@ -84,10 +84,10 @@
 
 | 数据 | 拥有/写入方 | 存储 | 访问方式 |
 |---|---|---|---|
-| 通用工具数据/文件索引/幂等/审计 | Go toolservice | PostgreSQL 17（独立数据库 `cairn_toolservice`） | 仅 toolservice repository 访问；GORM 常规 CRUD + pgx 复杂 SQL |
+| 通用工具数据/文件索引/幂等/审计 | Go toolservice | PostgreSQL 17（独立数据库 `cairn_toolservice`） | 仅 toolservice repository 访问；统一 GORM（模型 CRUD + 同事务参数化 Raw SQL） |
 | 合成业务数据（dev/test 演示：订单/物流/退款/工单/商品等） | 独立 mock 业务服务（dev/test，非中台核心） | 独立测试数据/内存数据 | ToolService 适配器通过内部 HTTP 调用；真实环境替换为业务系统 API |
 | 会话/消息/审批/审计/任务 | Go gateway（I6/I8） | PostgreSQL 17（独立数据库 `cairn_gateway`） | 仅 Go repository 访问；Python 经 Go API 或由 gateway 传入状态 |
-| 文档/版本/Chunk/向量代际/任务/资产元数据 | Go ragservice（I7/I7.5） | PostgreSQL 17 + pgvector + `pg_textsearch`（独立数据库 `cairn_ragservice`）；对象存储为 Cloudflare R2 | Go GORM/pgx；Python 只负责切分、embedding/解析编排、引用组装，不直连 DB/R2 |
+| 文档/版本/Chunk/向量代际/任务/资产元数据 | Go ragservice（I7/I7.5） | PostgreSQL 17 + pgvector + `pg_textsearch`（独立数据库 `cairn_ragservice`）；对象存储为 Cloudflare R2 | Go 统一 GORM（含参数化 Raw SQL 向量查询）；Python 只负责切分、embedding/解析编排、引用组装，不直连 DB/R2 |
 | 模型侧临时计算数据 | Python | 内存/临时文件（非权威存储） | 不直连数据库 |
 | 真实业务库（项目参考背景） | NestJS（仓库外） | 业务 DB | 仅通过内部 API/只读方式；本仓库不包含 |
 
@@ -108,7 +108,7 @@
 ### I5：工具核心 + Go toolservice + 企业级基础（change：`add-tool-core`）
 
 - 核心交付：Python 工具并发/超时/部分失败/重试、循环保护（每轮上限、重复检测、结果截断、结果不可信）；Go toolservice 最小服务（白名单工具、参数校验、PostgreSQL 17 通用工具数据/文件索引、幂等键、并发/限流、审计）。
-- 工程化：OpenSpec 初始化；分层重构（Go `cmd/`+`internal/`、Python `api/services/domain/infrastructure`）；平台包 config/logging/apperror/middleware/identifier/clock/database；统一错误码与错误体；`APP_ENV` 分层；`/health`+`/ready`；优雅退出；Dockerfile/compose/healthcheck；PostgreSQL 17（自定义镜像含 pgvector + `pg_textsearch` + 中文分词）与 golang-migrate；Viper 配置、GORM/pgx 边界；`make dev/up/down/check/docs-check/e2e`；文档体系 I5 落点（README/architecture/development/environment/database/operations/security/testing/ADR、runbooks）；测试标准与报告。
+- 工程化：OpenSpec 初始化；分层重构（Go `cmd/`+`internal/`、Python `api/services/domain/infrastructure`）；平台包 config/logging/apperror/middleware/identifier/clock/database；统一错误码与错误体；`APP_ENV` 分层；`/health`+`/ready`；优雅退出；Dockerfile/compose/healthcheck；PostgreSQL 17（自定义镜像含 pgvector + `pg_textsearch` + 中文分词）与 golang-migrate；Viper 配置、GORM 统一数据访问边界；`make dev/up/down/check/docs-check/e2e`；文档体系 I5 落点（README/architecture/development/environment/database/operations/security/testing/ADR、runbooks）；测试标准与报告。
 - 扩展（后置）：工具熔断、动态插件、MCP、限流策略平台化。
 - 讲解要点：并发耗时≈最慢工具；部分失败隔离；幂等键与审计；为什么要分层和统一错误模型。
 - DoD：见 5.1；产出 `docs/test-reports/YYYY-MM-DD-add-tool-core.md`。
@@ -123,8 +123,8 @@
 
 ### I7：最小 RAG（change：`add-minimal-rag`）
 
-- 核心交付：Docker PostgreSQL 17 + pgvector（自定义镜像）；Go 拥有 schema/写入与 pgx 向量 KNN 查询；Python markdown 切分、embedding 编排（默认确定性 mock，真实默认 BGE-M3 1024 维）、引用组装；文档版本与活动版本指针、独立向量代际表/归档、局部+整体更新与回退基线；文档上传/更新/删除/重建索引/元数据；相似度阈值与拒答、context 预算、用户/租户过滤、文档注入防护；RAG 不可用/维度不匹配/索引缺失结构化降级。
-- 工程化：容器 healthcheck、golang-migrate migration、pgx 连接池、`/ready` 检查 DB/schema/扩展、`make test-rag`；pg_dump 备份/恢复与从原始文档重建索引演练；环境变量与维度一致性校验；ADR；文档/runbook I7 落点。
+- 核心交付：Docker PostgreSQL 17 + pgvector（自定义镜像）；Go 拥有 schema/写入与 GORM 参数化向量 KNN 查询；Python markdown 切分、embedding 编排（默认确定性 mock，真实默认 BGE-M3 1024 维）、引用组装；文档版本与活动版本指针、独立向量代际表/归档、局部+整体更新与回退基线；文档上传/更新/删除/重建索引/元数据；相似度阈值与拒答、context 预算、用户/租户过滤、文档注入防护；RAG 不可用/维度不匹配/索引缺失结构化降级。
+- 工程化：容器 healthcheck、golang-migrate migration、GORM 连接池（pgx 仅平台驱动实现）、`/ready` 检查 DB/schema/扩展、`make test-rag`；pg_dump 备份/恢复与从原始文档重建索引演练；环境变量与维度一致性校验；ADR；文档/runbook I7 落点。
 - 扩展（后置）：多格式解析/混合检索/rerank/图片/异步任务/R2 → 见 I7.5 `add-multiformat-rag`；外部向量库 Qdrant/Milvus、多租户 RBAC 后续另立 change。
 - 讲解要点：为什么 Python 不直连 DB 的边界；阈值拒答与引用可追溯；文档/向量版本与回退；维度/索引迁移与降级。
 - DoD：见 5.1；产出 `docs/test-reports/YYYY-MM-DD-add-minimal-rag.md`。
@@ -163,7 +163,7 @@
 - `/health`（存活）与 `/ready`（依赖就绪，检查 Python/PostgreSQL/schema 版本/必需扩展（`vector`、`pg_textsearch`、中文 `text_config`）/toolservice/ragservice/模型配置等），返回版本信息，不泄露内部细节、连接串或密钥。
 - SIGTERM 优雅退出：停止接收新请求 → 等待/取消在途 → 关闭 DB/客户端连接池。
 - 对外错误安全、统一错误体；请求体大小/超时/并发/客户端超时上限。
-- 技术栈基线以 [ADR 0000](adr/0000-tech-stack.md) 为准：Go 使用 PostgreSQL 17 + GORM v2（常规 CRUD）/pgx v5（向量、复杂 SQL、锁）+ golang-migrate；Viper 显式实例配置；Python 使用 pydantic-settings；生产禁用 AutoMigrate；每服务独立数据库与迁移目录，禁止跨服务 SQL。
+- 技术栈基线以 [ADR 0000](adr/0000-tech-stack.md) 为准：Go 使用 PostgreSQL 17 + GORM v2（唯一业务 SQL/事务 API；复杂查询/锁/向量用同事务参数化 Raw SQL，pgx 仅平台驱动/连接池细节）+ golang-migrate；Viper 显式实例配置；Python 使用 pydantic-settings；生产禁用 AutoMigrate；每服务独立数据库与迁移目录，禁止跨服务 SQL。
 - 数据库版本、不可变文档/向量版本、索引矩阵、任务租约、观测、回退与备份恢复基线以 [database.md](database.md) 为准：migration 向前追加、expand-contract、迁移前备份与迁移后校验；只参数化 SQL；seed/reset 仅非 prod。
 - Dockerfile 多阶段、非 root、`.dockerignore` 排除 `.env/.git/.venv`；compose healthcheck/数据卷/启动顺序；PostgreSQL 17 自定义镜像与 Infinity/models profile 固定 tag/digest；非 prod 才允许 mock。
 - 最小指标/trace、审计（工具调用/审批/会话变更）、`make check`、运行手册与故障演练。
@@ -189,26 +189,27 @@
 
 ### 7.1 分层与依赖规则
 
-> 以下 Go 分层与目录是**目标结构**，自 `add-platform-architecture` 冻结；当前代码尚未迁移（仍为 `internal/gateway/{domain,handler,...}`），迁移由后续独立 change 按 [design.md](../openspec/changes/add-platform-architecture/design.md) 的映射一次整体搬迁现有 gateway 模块。**过渡期统一规则**：迁移 change 完成前，现有 gateway 模块（identity、im 及 B2 后续 service/repository/handler）统一留在 `internal/gateway` 白名单，不为同一模块并行创建 `internal/modules` 副本；迁移时一次整体搬迁。白名单外的新模块/新进程才按目标结构落位；由 `go/test/architecture` 自动检查。
+> 以下 Go 分层与目录是**目标结构**，自 `add-platform-architecture` 冻结并经过 `clarify-go-module-layering` 细化；当前代码尚未迁移（仍为 `internal/gateway/{domain,handler,...}`），迁移由后续独立 change 按 §7.2 归属表与 [add-platform-architecture/design.md](../openspec/changes/add-platform-architecture/design.md) 的映射一次整体搬迁现有 gateway 模块。**过渡期统一规则**：迁移 change 完成前，现有 gateway 模块（identity、im 及 B2 后续 service/repository/handler）统一留在 `internal/gateway` 白名单，不为同一模块并行创建 `internal/modules` 副本；迁移时一次整体搬迁。白名单外的新模块/新进程才按目标结构落位；由 `go/test/architecture` 自动检查。
 
 - **三层结构**：
-  - `internal/platform/<concern>`：跨服务通用基础设施（config/logging/apperror/response/httpx/requestcontext/middleware/database/cache/bloom/objectstore/httpclient/worker/resilience/metrics/tracing/websocket/redaction/identifier/clock/crypto/version/pagination/testsupport 等）；**不放业务**，不 import `modules/ apps/ cmd/`。
+  - `internal/platform/<concern>`：跨服务通用基础设施（config/logging/apperror/response/httpx/requestcontext/requestid/middleware/database/cache/bloom/objectstore/httpclient/worker/resilience/metrics/tracing/websocket/redaction/identifier/clock/crypto/version/pagination/testsupport 等）；**不放业务**，不 import `modules/ apps/ cmd/`。
   - `internal/modules/<capability>`：中台能力域（identity、im、conversation、tool、rag、task、audit 及未来能力），内部按层组织 `handler/ service/ domain/ repository/`，可选适配目录 `token/ executor/ storage/ client/ adapter/`。
   - `internal/apps/<process>`：进程壳（gateway、migrate、identityctl、未来 toolservice/ragservice/taskworker），是唯一 composition root 与生命周期所有者；HTTP 进程使用 `{app,config,router}`，CLI/worker 使用 `{app,config}`（如需）。
-- **Handler/API**：仅协议层——解析/校验 DTO、提取 `req_id/session_id/deadline/principal`、调用一个 service、经 `platform/response` / `platform/apperror` 编码结果/错误（HTTP/SSE）；禁止业务分支、SQL、直调模型 SDK、跨 service 编排。
+- **Handler/API（协议层）**：仅做协议适配——解析/绑定请求与 DTO 基础校验、把请求 DTO 经显式 mapper 转换为一次 service 调用的输入、调用一个 service、提取/透传 `req_id/session_id/deadline/principal`、经 `platform/response` / `platform/apperror` 编码结果/错误（HTTP/SSE）；禁止业务分支、SQL/事务、直调模型 SDK、跨 service 编排。HTTP DTO 与显式 mapper 放 `handler/<resource>_dto.go`；模块错误映射固定放 `handler/errors.go`；鉴权协议适配与凭据解析放模块 `handler/` 的语义文件（如 `authentication.go`、`credentials.go`）；审计事件由 service 经本模块 domain 定义的审计端口记录，不放进 handler。成功响应只用 `platform/response`（`OK`/`Created`/`WriteJSON`/`WriteNoContent`），错误只用 `platform/apperror.WriteHTTP`，不建 handler 本地 `response.go` 或通用 `transport/` 目录。进程级 `/health`、`/ready` 探针 handler 归 `apps/<process>/router`，不放进业务模块 handler。
+- **DTO / Domain / Repository model 分离**：HTTP DTO（`handler/*_dto.go`）、domain 模型（`domain/`）、DB row/GORM record（`repository/model/`）三者分离并各有显式 mapper；HTTP DTO 与 handler 不引用 `repository/model`/GORM record。可选字段用指针区分“缺省”与“零值”，空切片输出 `[]`，响应 DTO 不暴露密码哈希、内部 token 版本等非契约字段。校验分工：JSON 解码、未知字段拒绝、基础必填/绑定校验由 `platform/httpx.BindJSON` 负责，长度/格式/业务规则由 service/domain 负责，DTO 不承载领域规则。
 - **Service/Application**：用例编排、事务边界、权限/护栏/预算、超时/取消/重试/降级、审计；依赖 domain 端口，不依赖协议对象、不写 SQL。
 - **Domain**：实体/值对象/状态机/纯规则/领域错误/端口接口；仅标准库，不依赖框架、DB、IO。
-- **Repository/Infrastructure**：本模块 SQL/事务辅助/驱动错误翻译、外部客户端与适配器；实现本模块 domain 端口；SQL 只在 repository，跨模块 `adapter/` 只做端口适配并调用本模块 repository，不直接持有 DB 客户端。`repository/model` 仅放 DB 行/GORM record/表名且仅由 repository 导入；domain 模型在 `domain/`，HTTP DTO 在 `handler/*_dto.go`。
+- **Repository/Infrastructure**：本模块 SQL/事务辅助/驱动错误翻译、外部客户端与适配器；实现本模块 domain 端口；SQL 只在 repository，跨模块 `adapter/` 只做端口适配并调用本模块 repository，不直接持有 DB 客户端。`repository/model` 仅放 DB 行/GORM record/表名且仅由 repository 导入；domain 模型在 `domain/`，HTTP DTO 在 `handler/*_dto.go`，三者用显式 mapper 分隔。
 - **Platform**：只放跨服务基础设施与无业务小工具（见 §7.2 与 [go-engineering.md](standards/go-engineering.md) §2–§5）；不设 `go/pkg/`、顶层 `models/`/`model/`、`errors/`、`response/`、`middleware/`、`cache/`、`bloom/`、`common/`、`shared/`、`utils/`、`helpers/`、`misc/`。
-- **Composition root**：Go `apps/<process>/app`（`cmd/<process>/main.go` 只处理 flags、信号与退出码）；Python `api/app.py` 的 `create_app()`。显式构造注入，禁止包级可变单例/隐式 service locator/import 时读环境变量或连 DB。
-- **依赖方向**：`handler → service → domain ← repository/infra`；domain 不 import service/api/infra；repository/infra 不 import handler。`apps/<service>/router` 只依赖模块暴露的路由注册接口与已构造中间件，不 import repository、不碰 DB。
-- **跨模块规则**：禁止 import 其他模块的 repository/service/handler，禁止直接用其他模块 domain 实体做业务，禁止跨模块 JOIN。消费方在自己 `domain` 定义中性端口（只用 ID/基础类型/中性 DTO），提供方在 `adapter/` 实现；**唯一允许的跨模块 import 是提供方 adapter 引用消费方 `domain` 端口接口**（如 im 实现 identity 的 `ParticipantProvisioner`、audit adapter 实现业务模块的审计端口），并在 `apps/<service>/app` 注入，不得形成包循环。跨模块请求身份/作用域只走 `platform/requestcontext`，不 import 其他模块 handler。审计事件由业务模块在自身 domain 定义审计端口由 `modules/audit/adapter` 实现，禁止业务模块直接 import audit service/handler 或自写 `audit_events` SQL。
-- **Platform 依赖无环**：`apperror` 为叶子；`requestcontext/config/logging/redaction/identifier/clock/crypto/version/pagination` 不依赖 `httpx`/`middleware`；`middleware` 可依赖 `apperror/requestcontext/logging/redaction`；`httpx` 可依赖 `apperror/middleware/requestcontext/logging`；`response` 可依赖 `requestcontext`，不 import Gin、`middleware` 与 `apperror`（错误体统一由 `apperror` 写）；`database` 不依赖 HTTP 层；`testsupport` 仅供测试导入，可依赖测试库与其他 `platform/*`（含 `httpx`/`cache`/`bloom`）。完整矩阵见 [go-engineering.md](standards/go-engineering.md) §2 与 change design。
+- **Composition root**：Go `apps/<process>/app`（`cmd/<process>/main.go` 只处理 flags、信号与退出码）；Python `api/app.py` 的 `create_app()`。显式构造函数注入，禁止包级可变单例/隐式 service locator/import 时读环境变量或连 DB；不引入 DI 容器、装饰器或反射式模块扫描。模块通过只接收路由接口的注册方法暴露路由（如 `Register(gin.IRoutes)`），由 `apps/<process>/router` 显式调用。
+- **依赖方向**：`handler → service → domain ← repository/infra`；domain 不 import service/api/infra；repository/infra 不 import handler。`apps/<service>/router` 只依赖模块暴露的路由注册接口、已构造中间件与进程级探针依赖，不 import repository、不碰 DB/业务 service。
+- **跨模块规则**：禁止 import 其他模块的 repository/service/handler，禁止直接用其他模块 domain 实体做业务，禁止跨模块 JOIN。消费方在自己 `domain` 定义中性端口（只用 ID/基础类型/中性 DTO），提供方在 `adapter/` 实现；**唯一允许的跨模块 import 是提供方 adapter 引用消费方 `domain` 端口接口**（如 im 实现 identity 的 `ParticipantProvisioner`、audit adapter 实现业务模块的审计端口），并在 `apps/<service>/app` 注入，不得形成包循环。跨模块请求身份/作用域只走 `platform/requestcontext`（identity 写入中性字段 `app_id/principal_id/type/scopes`，其他模块只读），不 import 其他模块 handler/middleware；当前迁移前 identity 鉴权中间件在 `internal/gateway/middleware/authentication.go` 自建请求身份 context，属过渡实现，迁移时改为协议适配归 `modules/identity/handler` 并写入 `platform/requestcontext`。审计事件由业务模块在自身 domain 定义审计端口由 `modules/audit/adapter` 实现，禁止业务模块直接 import audit service/handler 或自写 `audit_events` SQL。
+- **Platform 依赖无环**：`apperror` 为叶子；`requestcontext/requestid/config/logging/redaction/identifier/clock/crypto/version/pagination` 不依赖 `httpx`/`middleware`；`middleware` 可依赖 `apperror/requestid/requestcontext/logging/redaction/response`；`httpx` 可依赖 `apperror/requestid/logging`；`response` 只依赖标准库，不 import Gin、`middleware`、`requestcontext` 与 `apperror`（错误体统一由 `apperror` 写）；`database` 不依赖 HTTP 层；`testsupport` 仅供测试导入，可依赖测试库与其他 `platform/*`（含 `httpx`/`cache`/`bloom`）。完整矩阵见 [go-engineering.md](standards/go-engineering.md) §2 与 change design。
 - **数据边界**：DTO / domain model / DB row 分离并有显式 mapper；Python 不持有 Go 数据库连接；Go 优先由 gateway service 持有状态，避免 Python 与 gateway 循环同步调用；SQL 只在 repository。
 
 ### 7.2 目标目录结构（迁移目标，后续由独立 change 落地）
 
-本树是全仓库唯一完整目标目录说明；`README.md` 目录章节只列当前内容并链接本节。**当前已存在：`cmd/{gateway,identityctl,migrate}`、`internal/gateway/*`、`internal/platform/{apperror,config,database,httpx,logging,middleware,redaction,version}`、`migrations/gateway/`、`test/{integration,contract}/`；其余目录为冻结的迁移目标或预留归位点，预留项不提交空目录、不提前实现，首次落地由对应 OpenSpec change 创建。** 当前实现到目标的映射见 [add-platform-architecture/design.md](../openspec/changes/add-platform-architecture/design.md) 与 [naming-conventions.md](standards/naming-conventions.md) §2–§3。
+本树是全仓库唯一完整目标目录说明；`README.md` 目录章节只列当前内容并链接本节。**当前已存在：`cmd/{gateway,identityctl,migrate}`、`internal/apps/{gateway/{app,router},identityctl/app,migrate/app}`、`internal/gateway/*`、`internal/platform/{apperror,config,database,httpx,logging,middleware,redaction,requestid,response,version}`、`migrations/gateway/`、`test/{architecture,integration,contract}/`；其余目录为冻结的迁移目标或预留归位点，预留项不提交空目录、不提前实现，首次落地由对应 OpenSpec change 创建。** 当前实现到目标的映射见本节迁移归属表、[add-platform-architecture/design.md](../openspec/changes/add-platform-architecture/design.md) 与 [naming-conventions.md](standards/naming-conventions.md) §2–§3。
 
 ```text
 go/
@@ -225,8 +226,9 @@ go/
   │   ├── apperror/                   # 错误类型、契约错误码、分类/包装、FromError、统一错误信封写出
   │   ├── response/                   # 成功响应：JSON、无内容、SSE/流式、响应头
   │   ├── httpx/                      # Gin 进程级配置、NewEngine、严格路由、BindJSON/校验、404/405
-  │   ├── requestcontext/             # 请求上下文中性类型：req_id/session_id/deadline/principal(scopes)/trace
-  │   ├── middleware/                 # 通用中间件：recover/request-id/logging/rate-limit/timeout/body-limit/readiness/CORS 预留/幂等头解析
+  │   ├── requestcontext/             # 跨模块唯一请求身份通道：req_id/session_id/deadline/中性 principal(app_id/principal_id/type/scopes)/trace
+  │   ├── requestid/                  # 中性叶子包：仅存取请求关联 ID，不承载 principal/作用域
+  │   ├── middleware/                 # 通用中间件：recover/request-id/logging/CORS/rate-limit/timeout/body-limit/readiness/幂等头解析
   │   ├── websocket/                  # 预留：WS upgrade/读写 deadline/ping-pong/连接生命周期（业务 hub 在 modules/im）
   │   ├── config/                     # Viper 局部实例加载、优先级、校验聚合、SecretValues
   │   ├── logging/                    # slog 初始化、request-scoped logger、字段约定
@@ -235,7 +237,7 @@ go/
   │   ├── identifier/                 # 预留：ID 生成
   │   ├── clock/                      # 预留：可注入时钟
   │   ├── version/                    # 版本信息
-  │   ├── database/                   # pgxpool、GORM opener、事务/tx helper、SQLSTATE 分类、SchemaProbe、golang-migrate runner
+  │   ├── database/                   # 内部 pgxpool + GORM opener、事务/tx helper、SQLSTATE 分类、SchemaProbe、golang-migrate runner
   │   ├── cache/                      # 缓存端口：Get/Set/Delete/TTL/命名空间/singleflight/codec
   │   │   ├── memory/                 # 进程内实现（dev/test/可接受单实例场景）
   │   │   └── redis/                  # 预留（ADR 后置，当前不加依赖）
@@ -253,13 +255,13 @@ go/
   │   ├── identity/                   # 平台身份与访问控制（B1）
   │   │   ├── domain/                 # 实体/枚举/领域错误/端口（含 ParticipantProvisioner），仅标准库
   │   │   ├── service/                # 换票、鉴权、provisioning、API Key 生命周期；事务边界
-  │   │   ├── repository/             # pgx SQL、事务内 upsert、mapper
+  │   │   ├── repository/             # GORM 模型/Raw SQL、事务内 upsert、mapper（pgx 仅平台层内部）
   │   │   │   └── model/              # 本模块 DB 行/GORM record（仅 repository 导入）
   │   │   ├── token/                  # JWT 签发/验签、kid 轮换，实现 domain.TokenIssuer
-  │   │   ├── handler/                # token HTTP DTO/handler、鉴权中间件适配、路由注册、错误翻译
+  │   │   ├── handler/                # 协议层：<resource>_handler.go（绑定/调用一个 service/写响应）、<resource>_dto.go（DTO+显式 mapper）、authentication.go/credentials.go（鉴权与凭据协议适配）、errors.go（模块错误映射）、路由注册入口；不设 transport/
   │   │   └── adapter/                # 预留：实现其他模块端口的进程内适配器
   │   ├── im/                         # IM 能力域（B2–B7）
-  │   │   ├── domain/ service/ repository/{,model/} handler/
+  │   │   ├── domain/ service/ repository/{,model/} handler/  # handler 同 identity：<resource>_handler.go + <resource>_dto.go + errors.go，不设 transport/
   │   │   ├── adapter/                # 实现 identity 的 ParticipantProvisioner 端口
   │   │   └── client/                 # 预留：ICE/RTC 或外部系统适配器
   │   ├── conversation/               # 规划 I6：会话/消息/审批/转人工/流式对话
@@ -283,7 +285,7 @@ go/
       ├── gateway/
       │   ├── app/                    # Run、依赖装配、生命周期/优雅关闭、后台 worker 启停
       │   ├── config/                 # gateway 配置聚合与校验（不读全局环境）
-      │   └── router/                 # gin.New、全局中间件顺序、路由组、路由注册接口装配；不碰 DB
+      │   └── router/                 # gin.New、全局中间件顺序、路由组、模块路由注册接口装配、进程级 /health 与 /ready 探针 handler；不碰 DB/业务 service
       ├── migrate/                    # 迁移命令装配
       ├── identityctl/                # 运维 CLI 逻辑（create-app/issue-key 等）
       ├── toolservice/                # 规划 I5：{app,config,router}
@@ -294,7 +296,7 @@ go/
   ├── toolservice/                    # 规划 I5
   └── ragservice/                     # 规划 I7
   test/
-  ├── architecture/                   # 架构边界测试：import 方向、禁顶层泛名、model 仅 repository 导入
+  ├── architecture/                   # 架构边界测试：目录归属、import 方向、禁泛名目录（目标结构不设 transport/）、model 仅 repository 导入、过渡白名单
   ├── integration/                    # 真实 PostgreSQL 17 / 完整链路
   └── contract/                       # contracts/*.json 契约
 python/
@@ -312,6 +314,27 @@ scripts/ops/      # 运维/演练脚本（kebab-case）
 mock/             # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test，禁止 prod）
 ```
 
+#### 现有 `internal/gateway/*` → 目标目录归属（迁移参考，本阶段不执行）
+
+> 下表只说明过渡白名单中各目录最终搬到哪里与如何拆分；迁移由后续独立 change 一次整体执行，迁移前不并行创建 `internal/modules` 副本。目标结构不设通用 `transport/` 目录，`transport/` 与 `gateway/middleware` 仅为过渡路径，不得作为新代码模板。
+
+| 现有位置（`internal/gateway/` 下） | 目标位置 | 归属与拆分说明 |
+|---|---|---|
+| `domain/identity/` | `modules/identity/domain/` | 实体/值对象/领域错误/端口；迁移时清理 B1 路径基线例外 |
+| `service/identity/` | `modules/identity/service/` | 换票、鉴权、provisioning 用例与事务边界 |
+| `repository/identity/`（含 `model/`） | `modules/identity/repository/`（含 `model/`） | GORM 模型、SQL、事务与行映射；`model/` 仍仅 repository 导入 |
+| `handler/identity/`（当前 `token_handler.go` 混含 DTO/映射） | `modules/identity/handler/` | 拆出 `token_handler.go`（绑定/调用 service/写响应）与 `token_dto.go`（DTO+显式 mapper） |
+| `token/` | `modules/identity/token/` | JWT 签发/验签、`kid` 轮换，实现 domain 端口 |
+| `middleware/authentication.go` 与自建请求身份 context | `modules/identity/handler/authentication.go` + `platform/requestcontext` | 协议适配归 identity handler，验签/回查/授权在 service/domain；身份只写入 `platform/requestcontext` 中性字段 |
+| `transport/errors.go` | `modules/identity/handler/errors.go` + `platform/apperror`/`platform/httpx` 公共出口 | identity domain 错误 → `apperror` 的映射归模块 handler；5xx 安全日志与错误信封写出收口到公共出口 |
+| `transport/credentials.go` | `modules/identity/handler/credentials.go` | 凭据来源（header/query/Authorization）协议校验；不把凭据解析留在通用 transport |
+| `transport/audit.go` | `modules/identity/{domain,service}` + `modules/audit/adapter` | 审计事件由 service 经 domain 审计端口记录，由 audit adapter 实现；不放进 handler/transport |
+| `handler/health_handler.go`（含测试） | `apps/gateway/router/health_handler.go`（含测试） | 进程级 `/health`、`/ready` 探针属进程壳，不放进业务模块 handler |
+| `domain/im/`、`repository/im/`（含 `model/`） | `modules/im/{domain,repository}/` | 当前已有 domain/repository 的归属迁移 |
+| `service/im/`、`handler/im/`（B2 后续） | `modules/im/{service,handler}/` | 后续新增按模块竖切落位，handler 遵守 `<resource>_handler.go` + `<resource>_dto.go` + `errors.go` 布局 |
+
+迁移完成后上述过渡路径删除，`internal/gateway/*` 白名单清零；通用中间件保留在 `platform/middleware`，不保留 `gateway/middleware` 通用目录。
+
 ### 7.3 统一错误治理
 
 - 错误码与错误体单一来源：`docs/contracts.md` + `contracts/error-codes.json`（`{code,message,request_id,retryable,details?}`，`details` 不含内部实现细节）。
@@ -320,9 +343,9 @@ mock/             # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test，�
 
 ### 7.4 配置、上下文、中间件、migration、测试分层
 
-- 请求上下文显式传递 `req_id/session_id/deadline/principal/trace`：Go 使用 `platform/requestcontext` 中的中性类型承载（`app_id/principal_id/type/scopes` 仅为中性值，不引入模块类型），经 `context.Context` 传递；Python 使用 `RequestContext`，日志可用 contextvar 辅助。跨模块需要身份/作用域时只读 `platform/requestcontext`，不得 import 其他模块 handler/domain。
+- 请求上下文显式传递 `req_id/session_id/deadline/principal/trace`：Go 使用 `platform/requestcontext` 中的中性类型承载（`app_id/principal_id/type/scopes` 仅为中性值，不引入模块类型），经 `context.Context` 传递；Python 使用 `RequestContext`，日志可用 contextvar 辅助。identity 模块负责写入，其他模块只读 `platform/requestcontext`，不得 import 其他模块 handler/middleware/domain。`platform/requestid` 是只存取请求关联 ID 的中性叶子包，不承载 principal 或作用域，也不替代 `platform/requestcontext`。当前迁移前 identity 鉴权中间件在 `internal/gateway/middleware/authentication.go` 自建请求身份 context，属过渡实现，迁移时按 §7.2 归属表替换。
 - 配置在 `apps/<service>/config` 与 composition root 一次性加载为强类型对象并注入模块 Options，模块不读环境变量；Python 在 `create_app()` 注入。
-- 中间件顺序固定并写入 design：recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler；仅由 `apps/<service>/router` 注册一次，鉴权中间件是 `modules/identity/handler` 的协议适配，通用中间件在 `platform/middleware`；JSON 解码拒绝未知字段；SSE 路由逐事件 flush 并在断开时取消上游。
+- 中间件顺序固定并写入 design：Recovery → RequestID → AccessLog → CORS → RateLimit → Timeout → BodyLimit → ReadinessGate → auth → handler；仅由 `apps/<service>/router` 注册一次，鉴权中间件是 `modules/identity/handler` 的协议适配，通用中间件在 `platform/middleware`；JSON 解码拒绝未知字段；SSE 路由逐事件 flush 并在断开时取消上游。
 - 缓存与布隆仅作加速，DB 是真相源：缓存不可用降级查 DB；布隆只做“肯定不存在”的负向判断，误判回源 DB，可从 DB 重建；均经端口注入，默认不引入 Redis；outbox 事件与状态同事务写库，由后台 worker 租约投递，不依赖内存 emit/MQ。
 - migration 位于 `go/migrations/<service>/`，使用 golang-migrate 版本化 SQL + embed，由所属服务执行；迁移与运行时数据库角色分离；service 决定事务边界、repository 提供事务句柄；表所有权按模块登记到 [database.md](database.md) §1，跨模块禁止 JOIN/直读表；命名规则见 [naming-conventions.md](standards/naming-conventions.md) §5。
 - 配置/中间件/SQL/日志的实现细则见 [go-engineering.md](standards/go-engineering.md)、[python-engineering.md](standards/python-engineering.md)；测试分层、替身、数据与门禁见 [testing-standards.md](standards/testing-standards.md) §1–§3、§7–§8；架构边界由 `go/test/architecture` 守护。
@@ -412,5 +435,5 @@ docs/
 ## 11. 代码量级与验收
 
 - I5 350–500 行源码、I6 400–600 行、I7 350–550 行、I7.5 约 600–900 行、I8 300–450 行；测试随功能增长。I1–I4 旧实现已删除，I5 起按分层结构从零实现（I4 契约作为兼容基线）。
-- I5 起引入 Go PostgreSQL 17 驱动/GORM/pgx/golang-migrate；I7 引入 pgvector，I7.5 引入 `pg_textsearch`、R2 SDK（`aws-sdk-go-v2`）、Infinity 模型服务与 Docling/OCR 依赖。
+- I5 起引入 Go PostgreSQL 17 + GORM（pgx 仅平台驱动实现）+ golang-migrate；I7 引入 pgvector，I7.5 引入 `pg_textsearch`、R2 SDK（`aws-sdk-go-v2`）、Infinity 模型服务与 Docling/OCR 依赖。
 - 本轮（全局文档与 OpenSpec 规格）验证：`openspec validate --strict` 全部通过（5 个 change）；`openspec list`/`show` 可查看；全局总表每个核心环节都有归属阶段与 spec；每阶段 design/tasks 含分层映射、四类测试、文档与报告任务；`make docs-check`、`uv lock --check`、`git diff --check` 无问题。

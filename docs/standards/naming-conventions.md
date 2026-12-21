@@ -45,8 +45,8 @@
 | `postgres` | pgvector 数据库容器 | —（无 Go/Python 源码） | `postgres` |
 
 - Go 模块根位于 `go/`：`go/go.mod` 声明 `module github.com/MrBigPorter/cairn/go`，仓库根不放 `go.mod`；导入路径以该模块前缀开头（如 `github.com/MrBigPorter/cairn/go/internal/platform/config`）。
-- Go 模块内目标结构为三层（路径相对模块根 `go/`）：`internal/platform/<concern>/`（跨服务基础设施）、`internal/modules/<capability>/`（中台能力域：`identity`、`im`、`conversation`、`tool`、`rag`、`task`、`audit`）、`internal/apps/<process>/`（进程壳：`gateway`、`migrate`、`identityctl` 及未来 `toolservice`、`ragservice`、`taskworker`）。迁移 change 完成前，现有 gateway 模块（`identity`、`im` 及 B2 后续 service/repository/handler）统一留在 `internal/gateway` 过渡白名单，不并行创建 `internal/modules` 副本；迁移时由独立 change 一次整体搬迁。白名单外的新模块/新进程才按目标结构落位；目标目录以 [architecture.md](../architecture.md) §7.2 为唯一目录树。
-- 除过渡期白名单中的现有 gateway 模块新增分层外，新代码不再落到 `internal/<service>/` 这类按服务平铺目录，不建 `go/pkg/`、顶层 `models/`/`model/`、`errors/`、`response/`、`middleware/`、`cache/`、`bloom/`、`common/`、`shared/`、`utils/`、`helpers/`、`misc/`；小工具统一落 `internal/platform/<名称>`（如 `apperror`、`response`、`cache`、`bloom`）。现有 `internal/gateway/` 仅作为迁移前过渡路径保留。
+- Go 模块内目标结构为三层（路径相对模块根 `go/`）：`internal/platform/<concern>/`（跨服务基础设施）、`internal/modules/<capability>/`（中台能力域：`identity`、`im`、`conversation`、`tool`、`rag`、`task`、`audit`）、`internal/apps/<process>/`（进程壳：`gateway`、`migrate`、`identityctl` 及未来 `toolservice`、`ragservice`、`taskworker`）。迁移 change 完成前，现有 gateway 模块（`identity`、`im` 及 B2 后续 service/repository/handler）统一留在 `internal/gateway` 过渡白名单，不并行创建 `internal/modules` 副本；迁移时由独立 change 一次整体搬迁。白名单只减不增，迁移完成后清零；白名单外的新模块/新进程才按目标结构落位；目标目录以 [architecture.md](../architecture.md) §7.2 为唯一目录树与迁移归属表。
+- 除过渡期白名单中的现有 gateway 模块新增分层外，新代码不再落到 `internal/<service>/` 这类按服务平铺目录，不建 `go/pkg/`、顶层 `models/`/`model/`、`errors/`、`response/`、`middleware/`、`cache/`、`bloom/`、`common/`、`shared/`、`utils/`、`helpers/`、`misc/`；目标结构不设通用 `transport/` 目录，协议错误映射、鉴权与凭据解析放模块 `handler/`。小工具统一落 `internal/platform/<名称>`（如 `apperror`、`response`、`cache`、`bloom`）。现有 `internal/gateway/` 仅作为迁移前过渡路径保留。
 - Dockerfile：`deploy/docker/<service>.Dockerfile`（`agent.Dockerfile`、`gateway.Dockerfile`、`toolservice.Dockerfile`、`ragservice.Dockerfile`）。
 - compose 文件：`deploy/docker/compose.yaml`（dev/test）、`deploy/docker/compose.prod.yaml`（prod-like overlay）。
 - Make target：kebab-case，使用规范服务名（`serve-agent`、`serve-gateway`、`serve-toolservice`、`serve-ragservice`、`test-rag`）。
@@ -56,8 +56,8 @@
 
 ### 3.1 目录与包
 
-- 平台包一律单层全称目录，不用缩写：`internal/platform/{apperror,response,httpx,requestcontext,middleware,websocket,config,logging,redaction,crypto,identifier,clock,version,database,cache,bloom,objectstore,httpclient,worker,resilience,metrics,tracing,pagination,testsupport}/`；子实现只允许在明确的第二层（如 `cache/memory/`、`cache/redis/`、`bloom/redis/`），`redis/` 等预留目录不提前创建。
-- 目标结构中，业务能力放 `internal/modules/<capability>/`，内部按层分目录：`handler/ service/ domain/ repository/`；可选适配目录 `token/ executor/ storage/ client/ adapter/`、`repository/model/`。`model/` 仅放 DB 行/GORM record/表名且仅由本模块 repository 导入；domain 模型在 `domain/`，HTTP DTO 在 `handler/*_dto.go`。迁移完成前，现有 gateway 模块的 `identity`/`im` 及 B2 后续层例外留在 `internal/gateway` 白名单，不在 `internal/modules` 创建副本。
+- 平台包一律单层全称目录，不用缩写：`internal/platform/{apperror,response,httpx,requestcontext,requestid,middleware,websocket,config,logging,redaction,crypto,identifier,clock,version,database,cache,bloom,objectstore,httpclient,worker,resilience,metrics,tracing,pagination,testsupport}/`；子实现只允许在明确的第二层（如 `cache/memory/`、`cache/redis/`、`bloom/redis/`），`redis/` 等预留目录不提前创建。
+- 目标结构中，业务能力放 `internal/modules/<capability>/`，内部按层分目录：`handler/ service/ domain/ repository/`；可选适配目录 `token/ executor/ storage/ client/ adapter/`、`repository/model/`。`model/` 仅放 DB 行/GORM record/表名且仅由本模块 repository 导入；domain 模型在 `domain/`，HTTP DTO+显式 mapper 在 `handler/<resource>_dto.go`；目标结构禁止新增通用 `transport/` 目录，模块错误映射、鉴权与凭据协议文件放 `handler/`。迁移完成前，现有 gateway 模块的 `identity`/`im` 及 B2 后续层例外留在 `internal/gateway` 白名单，不在 `internal/modules` 创建副本；白名单只减不增，迁移后清零。
 - 进程壳放 `internal/apps/<process>/`：HTTP 进程为 `{app,config,router}/`，CLI/worker 为 `{app,config}/`（如需）；`cmd/<process>/main.go` 只做入口。
 - 单模块文件过多或出现独立数据所有权/生命周期时，经设计确认后可拆为 `internal/modules/<capability>/<subdomain>/{domain,service,repository,handler}/`；不得未经设计新增顶层目录。
 - 包名与目录名一致，全小写单词，不用下划线；禁止 `utils/`、`common/`、`shared/`、`helpers/`、`misc/`、`pkg/` 等泛名目录。
@@ -67,23 +67,25 @@
 | 层/目录 | 规则 | 示例 |
 |---|---|---|
 | 命令入口 | `cmd/<service>/main.go`（只做 flags/信号/退出码） | `go/cmd/gateway/main.go` |
-| 进程壳 | `apps/<process>/{app,config,router}/<concern>.go` | `apps/gateway/app/app.go`、`apps/gateway/router/router.go` |
-| Handler | `<resource>_handler.go` | `chat_handler.go`、`handoff_handler.go`、`metrics_handler.go` |
-| DTO | `<resource>_dto.go` | `chat_dto.go`、`approval_dto.go` |
+| 进程壳 | `apps/<process>/{app,config,router}/<concern>.go`；进程级探针放 `router/` | `apps/gateway/app/app.go`、`apps/gateway/router/router.go`、`apps/gateway/router/health_handler.go` |
+| Handler | `<resource>_handler.go`（只做绑定/调用一个 service/写响应） | `chat_handler.go`、`handoff_handler.go`、`metrics_handler.go` |
+| DTO + mapper | `<resource>_dto.go`（请求/响应 DTO 与显式 mapper 同文件） | `chat_dto.go`、`approval_dto.go` |
+| 模块协议辅助 | 错误映射固定 `handler/errors.go`；鉴权/凭据协议适配用明确语义文件名 `handler/authentication.go`、`handler/credentials.go` | `identity/handler/errors.go`、`identity/handler/authentication.go`、`identity/handler/credentials.go` |
 | 模块适配 | `<concern>.go`（`token/`、`executor/`、`storage/`、`client/`、`adapter/`） | `identity/token/jwt.go`、`im/adapter/participant_provisioner.go` |
-| 响应/错误编码辅助 | 不建 handler 本地 `response.go`；成功响应走 `platform/response`，错误走 `platform/apperror`（现有 `handler/response.go` 迁移时并入后移除） | `platform/response/response.go`、`platform/apperror/error.go` |
+| 响应/错误编码辅助 | 不建 handler 本地 `response.go`；成功响应走 `platform/response`，错误走 `platform/apperror` | `platform/response/response.go`、`platform/apperror/error.go` |
 | Service | `<resource>_service.go` | `session_service.go`、`approval_service.go` |
 | Worker/Executor/Hub | `<resource>_worker.go`、`<resource>_executor.go`、`<resource>_hub.go` | `task_worker.go`、`task_executor.go`、`task_event_hub.go` |
 | Domain | 按聚合/概念命名：`<aggregate>.go`、`<concept>.go`；端口与错误分别 `ports.go`、`errors.go` | `session.go`、`handoff.go`、`task.go` |
 | Repository | `<resource>_repository.go`；事务辅助 `transaction.go`；行映射 `mappers.go` | `session_repository.go`、`task_event_repository.go` |
 | DB model | `repository/model/<resource>.go`（仅 repository 导入） | `identity/repository/model/principal.go` |
 | Client | `<upstream>_client.go`，上游用规范名或明确 provider | `agent_client.go`、`http_get_client.go` |
-| Middleware | `<concern>.go` | `recovery.go`、`request_context.go`、`access_log.go`、`body_limit.go`、`authentication.go`（鉴权适配在 `modules/identity/handler/`） |
+| Middleware | `<concern>.go`（通用中间件在 `platform/middleware`；鉴权适配在 `modules/identity/handler/`） | `recovery.go`、`request_context.go`、`access_log.go`、`body_limit.go` |
 | 平台包 | `<concern>.go` | `config/config.go`、`logging/logging.go`、`apperror/error.go`、`response/response.go`、`cache/cache.go`、`bloom/bloom.go`、`database/postgres.go`、`database/migrate.go`、`identifier/identifier.go` |
 | Migration | `go/migrations/<service>/NNNN_<verb>_<object>.sql`（+ `.down.sql` 对应项） | `go/migrations/ragservice/0001_create_rag_schema.sql` |
 | 测试 | domain 同包 `<source>_test.go`；其他包按被测概念命名；集成/契约测试放 `go/test/<layer>/`，命名为 `<feature>_test.go` | `go/test/integration/rag_index_test.go`、`go/test/contract/error_envelope_test.go` |
 
 - 禁止的文件名：`dto.go`、`guard.go`、`tx.go`、`row_mapper.go`、`postgres_repo.go`、`python_client.go`；禁止缩写包名 `apperr`、`idgen`、`testutil`，统一用全称 `apperror`、`identifier`、`testsupport`、`redaction`。
+- 目标结构禁止新增 `transport/` 目录；现有 `internal/gateway/transport`、`internal/gateway/middleware` 仅是迁移前过渡路径，不得新增职责或作为新代码模板，迁移归属见 [architecture.md](../architecture.md) §7.2。过渡期白名单只减不增，迁移完成后清零。
 - domain 目录禁止按语法种类归堆的文件名：`types.go`、`entities.go`、`enums.go`、`constants.go`、`validation.go`、`models.go`、`common.go`、`helpers.go`；常量、枚举与校验规则放在所属聚合/概念文件中，端口与错误分别用 `ports.go`、`errors.go`。
 - domain 目录下同包测试文件必须有同名源文件（`X_test.go` 对应 `X.go`）；`architecture_test.go` 等专门测试文件显式例外。由 `go/test/architecture` 自动检查，新增例外须先更新本规范与检查。迁移完成前，B1 遗留的 `gateway/domain/identity/{types,entities}.go` 与 `identity_test.go` 是精确路径基线例外，不允许扩展，迁移 change 时清零。
 - 从零实现时先写契约/行为测试，再按层落地文件（见各 change 的测试计划与目录映射）。

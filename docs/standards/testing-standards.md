@@ -6,7 +6,7 @@
 
 | 层 | 工具 | 测什么 | 放在哪 |
 |---|---|---|---|
-| 单元 | Go 标准库 `testing`；Python `pytest` | 纯领域规则、service 用例（fake 端口） | Go 同包 `*_test.go`；Python `tests/unit/` |
+| 单元 | Go 标准库 `testing`；Python `pytest` | 纯领域规则、service 用例（fake 端口）、DTO/mapper 序列化与映射 | Go 同包 `*_test.go`；Python `tests/unit/` |
 | 组合根 | 标准库 `testing` + `net.Listen`/`httptest` | 启动顺序、装配、结构检查、优雅关闭 | Go 同包单测；Python `tests/integration/` |
 | 集成 | `httptest` / testcontainers PostgreSQL 17（pgvector + `pg_textsearch` + 中文分词）或 `TEST_DATABASE_URL` | 路由、中间件、状态码、repository SQL、迁移、索引/租约/向量代际 | Go `go/test/integration/` 或同包；Python `tests/integration/` |
 | 契约 | fixture JSON + 双方测试（纯 Go 变更仍 MUST 跑 Go 契约测试） | `docs/contracts.md` 的 code/HTTP/retryable/字段/SSE 事件名 | Go `go/test/contract/`；Python `tests/contract/` |
@@ -37,9 +37,10 @@
 
 - **domain**：纯规则单测，不启动服务、不连 DB、不读文件系统。
 - **service**：用 fake 端口测试业务编排、错误映射、取消/超时、预算与幂等；被依赖的真实约束（唯一索引、事务回滚、租约）用临时 PostgreSQL 17 测试库验证，不 mock 掉要测的东西。
-- **repository/infrastructure**：SQL 只在 repository；用 testcontainers PostgreSQL 17（与 compose 同源自定义镜像）或 `TEST_DATABASE_URL`，覆盖成功、无记录、约束冲突（`23505`）、序列化失败/死锁（`40001`/`40P01`）、context 取消、连接池关闭错误原样上抛；GORM 常规 CRUD 与 pgx 向量/锁 SQL 都走正式迁移。
+- **repository/infrastructure**：SQL 只在 repository 且统一经 GORM v2（模型 CRUD 或同事务内参数化 `Raw`/`Exec`/`Clauses`）；用 testcontainers PostgreSQL 17（与 compose 同源自定义镜像）或 `TEST_DATABASE_URL`，覆盖成功、无记录、约束冲突（`23505`）、序列化失败/死锁（`40001`/`40P01`）、context 取消、连接池关闭错误原样上抛；所有业务 SQL 与迁移都走正式迁移，测试夹具/断言同走 GORM（迁移本身由 golang-migrate 执行）。
 - **R2/任务/模型**：R2 测试默认内存 fake（同一 `aws-sdk-go-v2` 客户端可指向兼容 endpoint）；任务租约用真实 PostgreSQL 并发测试；模型测试默认确定性 mock，`APP_ENV=prod` 拒绝 mock。
-- **handler / HTTP**：`httptest` 走完整路由与中间件链路（Go 用 `package xxx_test` 避免循环依赖）；断言两层：HTTP 状态码 + 响应 JSON 的 `code`/`retryable`/`request_id` 字段。
+- **DTO / mapper**：同包纯单测（`<resource>_dto_test.go` 或与被测源文件配对），表驱动断言请求/响应 JSON 字段名与类型符合契约、可选字段缺省与零值语义（指针区分）、nil/空切片输出 `[]`；响应 JSON 必须扫描并断言不出现密码哈希、内部 token 版本、凭据原文等非契约字段；只使用合成测试值，不依赖数据库或路由。
+- **handler / HTTP**：`httptest` 走完整路由与中间件链路（Go 用 `package xxx_test` 避免循环依赖）；不得只绕过路由直接调用私有处理函数作为唯一覆盖。断言两层：HTTP 状态码 + 响应 JSON 的 `code`/`retryable`/`request_id` 字段；成功响应同时断言敏感/内部字段不出现，错误响应断言不含堆栈/SQL/内部原因；DTO 与 mapper 单测补齐字段映射和可选字段边界。
 - **契约**：Python 与 Go 分别读取 `contracts/*.json`，校验错误码、HTTP 状态、retryable、错误体字段、SSE 事件名逐项一致；I4 兼容契约作为回归基线。即使当前变更只有纯 Go 一端，也 MUST 跑 `contracts/*.json` 的 Go 契约测试；对端尚未实现时不做跨语言一致性测试，但契约维度按 Go 契约测试覆盖，不得标「不适用」。
 - **Python 异步/SSE**：用 fake clock/事件与脚本化 mock，不用真实 sleep 猜时序；`asyncio.CancelledError` 必须原样重抛并有测试。
 - **取消与超时**：传已取消的 context / 触发 deadline，断言返回取消/超时错误且不返回业务数据、不重复副作用。
@@ -290,6 +291,7 @@
 
 - 每个包/模块必须有测试文件；不能有 0.0% 覆盖率；service 层（Python `services/` 与 Go `internal/*/service/`）覆盖率下限 70%（I5 起按 `make check-tests` 检查）。
 - 覆盖率只是「有没有测到」的下限，不是质量结论；测试判别力看失败路径、故障注入、受控交错、review 三问与按需 mutation 抽检。
+- 架构门禁：`make arch-check`（`go/test/architecture`）持续守护目录归属、目标结构禁止 `transport/` 等泛名目录、跨层/跨模块 import 方向（domain 仅标准库、platform 不 import modules/apps、`repository/model` 仅 repository 导入）与过渡白名单只减不增；新增或移动文件必须同时通过门禁并保持 [architecture.md](../architecture.md) §7.2 映射一致。
 - 功能算完成必须同时满足：
   1. 测试文件存在（Go `*_test.go`、Python `tests/` 对应文件）；
   2. 包级门禁通过（`make check-tests`）；

@@ -6,7 +6,7 @@
 
 - 当前 Go 代码按早期结构落地：`cmd/{gateway,identityctl,migrate}`、`internal/gateway/{domain,handler,middleware,repository,service,token,transport}`、`internal/platform/{apperror,config,database,httpx,logging,middleware,redaction,version}`。
 - IM B1（`ffdba94` 及工作区并行会话改动）已实现平台身份/鉴权；本 change 只冻结未来架构，不迁移这些代码，避免与并行工作冲突。
-- 约束：中台不含业务数据；单写者；Go 常规 CRUD 用 GORM v2、向量/复杂 SQL/锁用 pgx v5；生产禁用 AutoMigrate；Redis/MQ 后置；代码注释与 commit message 英文，文档简体中文。
+- 约束：中台不含业务数据；单写者；Go 业务 SQL/事务统一用 GORM v2（常规 CRUD 用模型，向量/复杂 SQL/锁用同事务参数化 Raw/Exec/Clauses；pgx 仅平台驱动/连接池细节）；生产禁用 AutoMigrate；Redis/MQ 后置；代码注释与 commit message 英文，文档简体中文。
 
 ## Approaches
 
@@ -71,7 +71,7 @@
 
 - **进程入口**：`cmd/<process>/main.go` 只处理 flags、信号与退出码，调用 `apps/<process>/app`。
 - **apps**：`router` 只依赖模块暴露的路由注册接口与已构造中间件，不 import repository、不碰 DB；`app` 是唯一装配点与生命周期所有者。
-- **modules**：`handler → service → domain ← repository`；domain 仅标准库；repository 只实现本模块 domain 端口并持有本模块 SQL；`repository/model` 私有；可选适配目录 `token/ executor/ storage/ client/ adapter/`。跨模块 `adapter/` 只做端口适配并调用本模块 repository（事务经消费方 neutral 事务端口传递），不直接持有 pgx/GORM 或写 SQL；审计事件由业务模块在自身 domain 定义审计端口、`modules/audit/adapter` 实现，禁止业务模块直接 import audit service/handler 或自写 `audit_events` SQL。
+- **modules**：`handler → service → domain ← repository`；domain 仅标准库；repository 只实现本模块 domain 端口并持有本模块 SQL；`repository/model` 私有；可选适配目录 `token/ executor/ storage/ client/ adapter/`。跨模块 `adapter/` 只做端口适配并调用本模块 repository（事务经消费方 neutral 事务端口传递），不直接持有数据库句柄或写 SQL；审计事件由业务模块在自身 domain 定义审计端口、`modules/audit/adapter` 实现，禁止业务模块直接 import audit service/handler 或自写 `audit_events` SQL。
 - **跨模块**：消费方在自己 `domain` 定义中性端口（仅 ID/基础类型/中性 DTO）；提供方在 `adapter/` 写实现（如 im 实现 identity 的 `ParticipantProvisioner`）。**唯一允许的跨模块 import 是提供方 adapter 引用消费方 `domain` 端口接口**；禁止 import 对方 repository/service/handler，禁止直接使用对方 domain 实体做业务，禁止跨模块 JOIN；端口统一在 `apps/<service>/app` 注入，不得形成包循环。跨模块传递身份/请求上下文只走 `platform/requestcontext`，不 import 对方 handler。
 - **跨服务**：外部只进 gateway；内部服务不暴露；Go 之间走 HTTP 契约 + 模块 `client/`；单写者，Python/其他服务不直连数据库。
 - **platform 无环依赖矩阵**：
@@ -79,11 +79,11 @@
 | 包 | 允许依赖 | 禁止依赖 |
 |---|---|---|
 | `apperror` | 标准库、`contracts` 生成物（如有） | 其他 `platform/*`、Gin、modules/apps |
-| 中性叶子：`requestcontext`、`config`、`logging`、`redaction`、`identifier`、`clock`、`crypto`、`version`、`pagination` | 标准库/三方库（按需）；`requestcontext` 不依赖 HTTP 层 | `httpx`、`middleware`、modules/apps |
-| `middleware` | `apperror`、`requestcontext`、`logging`、`redaction` | modules/apps、具体业务鉴权 |
-| `httpx` | `apperror`、`middleware`、`requestcontext`、`logging` | `response`、`database`、modules/apps |
-| `response` | 标准库、`requestcontext`（如需） | Gin、`middleware`、`apperror`（错误体统一由 `apperror` 写） |
-| `database` | 标准库、pgx/GORM/golang-migrate、`config`/`logging` | HTTP 层（`httpx`/`middleware`/`response`） |
+| 中性叶子：`requestcontext`、`requestid`、`config`、`logging`、`redaction`、`identifier`、`clock`、`crypto`、`version`、`pagination` | 标准库/三方库（按需）；`requestcontext`/`requestid` 不依赖 HTTP 层 | `httpx`、`middleware`、modules/apps |
+| `middleware` | `apperror`、`requestid`、`requestcontext`、`logging`、`redaction`、`response` | modules/apps、具体业务鉴权 |
+| `httpx` | `apperror`、`requestid`、`logging` | `response`、`database`、modules/apps |
+| `response` | 标准库 | Gin、`middleware`、`requestcontext`、`apperror`（错误体统一由 `apperror` 写） |
+| `database` | 标准库、GORM（内部 pgxpool）/golang-migrate、`config`/`logging` | HTTP 层（`httpx`/`middleware`/`response`） |
 | `cache`、`bloom`、`objectstore`、`httpclient`、`worker`、`resilience`、`metrics`、`tracing` | 标准库/三方库、中性叶子（按需） | modules/apps、具体业务配置、`platform` HTTP 层（`httpx`/`middleware`/`response`） |
 | `websocket` | 标准库、WS 库、`logging`/`redaction` | modules/apps、具体业务 hub |
 | `testsupport` | 测试库、其他 `platform/*`（含 `httpx`/`cache`/`bloom` 用于 HTTP/日志断言与 fake） | modules/apps/cmd 生产装配；仅 `_test.go` 与测试二进制可导入 |
