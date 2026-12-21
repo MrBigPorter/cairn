@@ -12,7 +12,7 @@
 
 - [ ] 2.1 新增 `go/migrations/gateway/0001_create_state_tables.sql`（独立 `cairn_gateway` 数据库与迁移/运行时角色分离；UUIDv7/TIMESTAMPTZ/JSONB/CHECK/唯一与部分唯一约束/索引；sessions/messages/message_events/approvals/handoffs/idempotency_keys/audit_events）与 golang-migrate 嵌入及 migration 测试（空库/上一版本升级/重复执行/失败 dirty 阻断/索引与约束验证）；启动校验 schema 版本与必需扩展；更新 `docs/database.md`
 - [ ] 2.2 实现 gateway domain（Session/Message/MessageStatus/Approval 状态机与规则、端口）与单测（合法/非法状态迁移、过期/一次性/归属规则）
-- [ ] 2.3 实现 repository（session/message/event/idempotency/audit/approval；GORM v2 常规 CRUD + pgx v5 `FOR UPDATE`/CAS/序号分配；WithTx、row↔domain、PostgreSQL SQLSTATE 翻译：`23505`→CONFLICT、`40001`/`40P01` 回滚后有界重试）与 testcontainers-go 自定义 PostgreSQL 17 集成测试（正/反/约束冲突/事务回滚/并发序号唯一/查询计划）
+- [ ] 2.3 实现 repository（session/message/event/idempotency/audit/approval；GORM v2 模型 + 同事务参数化 Raw/Exec/Clauses（`FOR UPDATE`/CAS/序号分配）；WithinTransaction/FromContext、row↔domain、PostgreSQL SQLSTATE 翻译：`23505`→CONFLICT、`40001`/`40P01` 回滚后有界重试）与 testcontainers-go 自定义 PostgreSQL 17 集成测试（正/反/约束冲突/事务回滚/并发序号唯一/查询计划）
 - [ ] 2.4 实现 `SessionService` + handler：`POST /v1/sessions`、`GET /v1/sessions/{id}`、`GET /v1/sessions/{id}/messages`、归属校验与分页/`after_seq`；httptest 覆盖 200/201/401/403/404
 - [ ] 2.5 实现会话回合锁（per-session mutex + `sessions` 行锁/活跃消息部分唯一索引兜底）与 `409 CONFLICT`；真实 PostgreSQL 并发测试/race 覆盖同会话竞争、跨会话并行、重启后流式消息恢复
 

@@ -7,7 +7,7 @@
 ### Requirement: 文档上传与持久化
 系统 SHALL 提供受限的文本/markdown 上传接口（大小与数量受限、按 principal/tenant 归属）；Python SHALL 校验并切分文档（保留标题路径与字符偏移）后调用 embedding 适配器；Go ragservice SHALL 在单个 PostgreSQL 17 事务内写入文档、不可变版本、chunk 与活动代际向量，失败不得留下部分数据。
 
-Go ragservice MUST 使用独立数据库与 golang-migrate 版本化迁移，常规 CRUD 用 GORM v2、向量/事务/锁用 pgx v5 参数化 SQL，生产禁用 AutoMigrate；默认 embedding 模型为 BGE-M3、维度 1024。响应 SHALL 返回文档 ID、版本号、chunk 数、内容哈希、状态与 embedding 版本信息。
+Go ragservice MUST 使用独立数据库与 golang-migrate 版本化迁移，常规 CRUD 用 GORM v2 模型、向量/复杂/锁 SQL 用同一 GORM 事务内参数化 Raw/Exec/Clauses（pgx 仅平台驱动实现细节），生产禁用 AutoMigrate；默认 embedding 模型为 BGE-M3、维度 1024。响应 SHALL 返回文档 ID、版本号、chunk 数、内容哈希、状态与 embedding 版本信息。
 
 #### Scenario: 成功上传并索引（正面）
 - **WHEN** 客户端上传合法 markdown 文档，embedding 与数据库可用

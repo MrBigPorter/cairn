@@ -291,7 +291,7 @@
 
 - 每个包/模块必须有测试文件；不能有 0.0% 覆盖率；service 层（Python `services/` 与 Go `internal/*/service/`）覆盖率下限 70%（I5 起按 `make check-tests` 检查）。
 - 覆盖率只是「有没有测到」的下限，不是质量结论；测试判别力看失败路径、故障注入、受控交错、review 三问与按需 mutation 抽检。
-- 架构门禁：`make arch-check`（`go/test/architecture`）持续守护目录归属、目标结构禁止 `transport/` 等泛名目录、跨层/跨模块 import 方向（domain 仅标准库、platform 不 import modules/apps、`repository/model` 仅 repository 导入）与过渡白名单只减不增；新增或移动文件必须同时通过门禁并保持 [architecture.md](../architecture.md) §7.2 映射一致。
+- 架构门禁：`make arch-check`（`go/test/architecture`）持续守护目录归属（拒绝 `gateway/**` 与 `transport/` 等泛名目录）、跨层/跨模块 import 方向（domain 仅标准库、platform 不 import modules/apps、`repository/model` 仅本模块 repository 导入、仅提供方 `adapter/` 可 import 另一模块 `domain`），无白名单/legacy 例外；新增或移动文件必须同时通过门禁并保持 [architecture.md](../architecture.md) §7.2 映射一致。
 - 功能算完成必须同时满足：
   1. 测试文件存在（Go `*_test.go`、Python `tests/` 对应文件）；
   2. 包级门禁通过（`make check-tests`）；

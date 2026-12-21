@@ -2,7 +2,7 @@
 
 ## Context and Links
 
-- 前置 change：`add-tool-core`（Go/Python 基线、PostgreSQL 17 自定义镜像、GORM/pgx、golang-migrate、Viper/pydantic-settings）、`add-core-loop-closure`（会话/审批/审计）、`add-minimal-rag`（最小 RAG：不可变文档版本、embedding/vector index 代际注册表、独立代际表与归档表、活动指针切换与回退、`cairn_ragservice` 独立数据库与单写者）。
+- 前置 change：`add-tool-core`（Go/Python 基线、PostgreSQL 17 自定义镜像、GORM（pgx 仅平台驱动/连接池细节）、golang-migrate、Viper/pydantic-settings）、`add-core-loop-closure`（会话/审批/审计）、`add-minimal-rag`（最小 RAG：不可变文档版本、embedding/vector index 代际注册表、独立代际表与归档表、活动指针切换与回退、`cairn_ragservice` 独立数据库与单写者）。
 - 权威依据：[docs/architecture.md](../../../docs/architecture.md)、[docs/database.md](../../../docs/database.md)、[docs/contracts.md](../../../docs/contracts.md)、[ADR 0000](../../../docs/adr/0000-tech-stack.md)。
 - 本 change 排在 I7 之后、I8 之前（I7.5），不破坏 I7 已交付接口与表；在 I7 版本治理基础上扩展多格式解析、R2 资产、PostgreSQL 任务表租约、混合检索/RRF/rerank 与模型服务。
 - 固定口径：`pg_textsearch` 是真 BM25；原生 `tsvector + ts_rank/ts_rank_cd` 只作为显式降级词法召回，代码与文档不得称其为 BM25；文件解析模型/代码许可必须可商用并随镜像保留 NOTICE；禁止默认引入 AGPL 的 PyMuPDF；不引入 ColPali/多模态向量、Redis/Celery、云解析默认依赖、Langfuse 服务或 SDK。

@@ -38,15 +38,15 @@
 | 服务 | 职责 | 代码目录 | 容器服务名 |
 |---|---|---|---|
 | `agent` | Python Agent 大脑（LLM、循环、工具编排、RAG 编排、评测） | `python/src/cairn/` | `agent` |
-| `gateway` | Go 对外唯一入口、SSE、会话/审批/转人工/任务状态宿主 | `go/cmd/gateway/`、`go/internal/apps/gateway/`（当前实现暂在 `go/internal/gateway/`，迁移目标见 [architecture.md](../architecture.md) §7.2） | `gateway` |
+| `gateway` | Go 对外唯一入口、SSE、会话/审批/转人工/任务状态宿主 | `go/cmd/gateway/`、`go/internal/apps/gateway/`、`go/internal/modules/`（见 [architecture.md](../architecture.md) §7.2） | `gateway` |
 | `toolservice` | Go 工具执行服务（原 `toolsvc`） | `go/cmd/toolservice/`、`go/internal/apps/toolservice/`、`go/internal/modules/tool/`（规划 I5） | `toolservice` |
 | `ragservice` | Go RAG 存储服务，Postgres + pgvector 唯一写者（原 `ragsvc`） | `go/cmd/ragservice/`、`go/internal/apps/ragservice/`、`go/internal/modules/rag/`（规划 I7） | `ragservice` |
 | `mock` | 仅 dev/test 的 OpenAI 兼容替身，禁止 prod | `mock/` | `mock` |
 | `postgres` | pgvector 数据库容器 | —（无 Go/Python 源码） | `postgres` |
 
 - Go 模块根位于 `go/`：`go/go.mod` 声明 `module github.com/MrBigPorter/cairn/go`，仓库根不放 `go.mod`；导入路径以该模块前缀开头（如 `github.com/MrBigPorter/cairn/go/internal/platform/config`）。
-- Go 模块内目标结构为三层（路径相对模块根 `go/`）：`internal/platform/<concern>/`（跨服务基础设施）、`internal/modules/<capability>/`（中台能力域：`identity`、`im`、`conversation`、`tool`、`rag`、`task`、`audit`）、`internal/apps/<process>/`（进程壳：`gateway`、`migrate`、`identityctl` 及未来 `toolservice`、`ragservice`、`taskworker`）。迁移 change 完成前，现有 gateway 模块（`identity`、`im` 及 B2 后续 service/repository/handler）统一留在 `internal/gateway` 过渡白名单，不并行创建 `internal/modules` 副本；迁移时由独立 change 一次整体搬迁。白名单只减不增，迁移完成后清零；白名单外的新模块/新进程才按目标结构落位；目标目录以 [architecture.md](../architecture.md) §7.2 为唯一目录树与迁移归属表。
-- 除过渡期白名单中的现有 gateway 模块新增分层外，新代码不再落到 `internal/<service>/` 这类按服务平铺目录，不建 `go/pkg/`、顶层 `models/`/`model/`、`errors/`、`response/`、`middleware/`、`cache/`、`bloom/`、`common/`、`shared/`、`utils/`、`helpers/`、`misc/`；目标结构不设通用 `transport/` 目录，协议错误映射、鉴权与凭据解析放模块 `handler/`。小工具统一落 `internal/platform/<名称>`（如 `apperror`、`response`、`cache`、`bloom`）。现有 `internal/gateway/` 仅作为迁移前过渡路径保留。
+- Go 模块内目标结构为三层（路径相对模块根 `go/`）：`internal/platform/<concern>/`（跨服务基础设施）、`internal/modules/<capability>/`（中台能力域：`identity`、`im`、`conversation`、`tool`、`rag`、`task`、`audit`）、`internal/apps/<process>/`（进程壳：`gateway`、`migrate`、`identityctl` 及未来 `toolservice`、`ragservice`、`taskworker`）。`migrate-go-module-layout` 已完成整体迁移，`internal/gateway` 已删除，目录白名单清零；所有新增/移动代码必须直接落位目标结构，禁止重建 `gateway/**` 或 `transport/`。目标目录以 [architecture.md](../architecture.md) §7.2 为唯一目录树与归属表，由 `go/test/architecture` 检查。
+- 新代码不落到 `internal/<service>/` 这类按服务平铺目录，不建 `go/pkg/`、顶层 `models/`/`model/`、`errors/`、`response/`、`middleware/`、`cache/`、`bloom/`、`common/`、`shared/`、`utils/`、`helpers/`、`misc/`；不设通用 `transport/` 目录，协议错误映射、鉴权与凭据解析放模块 `handler/`。小工具统一落 `internal/platform/<名称>`（如 `apperror`、`response`、`cache`、`bloom`）。
 - Dockerfile：`deploy/docker/<service>.Dockerfile`（`agent.Dockerfile`、`gateway.Dockerfile`、`toolservice.Dockerfile`、`ragservice.Dockerfile`）。
 - compose 文件：`deploy/docker/compose.yaml`（dev/test）、`deploy/docker/compose.prod.yaml`（prod-like overlay）。
 - Make target：kebab-case，使用规范服务名（`serve-agent`、`serve-gateway`、`serve-toolservice`、`serve-ragservice`、`test-rag`）。
@@ -57,7 +57,7 @@
 ### 3.1 目录与包
 
 - 平台包一律单层全称目录，不用缩写：`internal/platform/{apperror,response,httpx,requestcontext,requestid,middleware,websocket,config,logging,redaction,crypto,identifier,clock,version,database,cache,bloom,objectstore,httpclient,worker,resilience,metrics,tracing,pagination,testsupport}/`；子实现只允许在明确的第二层（如 `cache/memory/`、`cache/redis/`、`bloom/redis/`），`redis/` 等预留目录不提前创建。
-- 目标结构中，业务能力放 `internal/modules/<capability>/`，内部按层分目录：`handler/ service/ domain/ repository/`；可选适配目录 `token/ executor/ storage/ client/ adapter/`、`repository/model/`。`model/` 仅放 DB 行/GORM record/表名且仅由本模块 repository 导入；domain 模型在 `domain/`，HTTP DTO+显式 mapper 在 `handler/<resource>_dto.go`；目标结构禁止新增通用 `transport/` 目录，模块错误映射、鉴权与凭据协议文件放 `handler/`。迁移完成前，现有 gateway 模块的 `identity`/`im` 及 B2 后续层例外留在 `internal/gateway` 白名单，不在 `internal/modules` 创建副本；白名单只减不增，迁移后清零。
+- 目标结构中，业务能力放 `internal/modules/<capability>/`，内部按层分目录：`handler/ service/ domain/ repository/`；可选适配目录 `token/ executor/ storage/ client/ adapter/`、`repository/model/`。`model/` 仅放 DB 行/GORM record/表名且仅由本模块 repository 导入；domain 模型在 `domain/`，HTTP DTO+显式 mapper 在 `handler/<resource>_dto.go`；禁止新增通用 `transport/` 目录，模块错误映射、鉴权与凭据协议文件放 `handler/`；跨模块只允许提供方 `adapter/` 引用消费方 `domain` 端口接口。
 - 进程壳放 `internal/apps/<process>/`：HTTP 进程为 `{app,config,router}/`，CLI/worker 为 `{app,config}/`（如需）；`cmd/<process>/main.go` 只做入口。
 - 单模块文件过多或出现独立数据所有权/生命周期时，经设计确认后可拆为 `internal/modules/<capability>/<subdomain>/{domain,service,repository,handler}/`；不得未经设计新增顶层目录。
 - 包名与目录名一致，全小写单词，不用下划线；禁止 `utils/`、`common/`、`shared/`、`helpers/`、`misc/`、`pkg/` 等泛名目录。
@@ -85,9 +85,9 @@
 | 测试 | domain 同包 `<source>_test.go`；其他包按被测概念命名；集成/契约测试放 `go/test/<layer>/`，命名为 `<feature>_test.go` | `go/test/integration/rag_index_test.go`、`go/test/contract/error_envelope_test.go` |
 
 - 禁止的文件名：`dto.go`、`guard.go`、`tx.go`、`row_mapper.go`、`postgres_repo.go`、`python_client.go`；禁止缩写包名 `apperr`、`idgen`、`testutil`，统一用全称 `apperror`、`identifier`、`testsupport`、`redaction`。
-- 目标结构禁止新增 `transport/` 目录；现有 `internal/gateway/transport`、`internal/gateway/middleware` 仅是迁移前过渡路径，不得新增职责或作为新代码模板，迁移归属见 [architecture.md](../architecture.md) §7.2。过渡期白名单只减不增，迁移完成后清零。
+- 禁止新增 `transport/` 目录；原 `internal/gateway/transport`、`internal/gateway/middleware` 已随迁移删除，`go/test/architecture` 拒绝重建。
 - domain 目录禁止按语法种类归堆的文件名：`types.go`、`entities.go`、`enums.go`、`constants.go`、`validation.go`、`models.go`、`common.go`、`helpers.go`；常量、枚举与校验规则放在所属聚合/概念文件中，端口与错误分别用 `ports.go`、`errors.go`。
-- domain 目录下同包测试文件必须有同名源文件（`X_test.go` 对应 `X.go`）；`architecture_test.go` 等专门测试文件显式例外。由 `go/test/architecture` 自动检查，新增例外须先更新本规范与检查。迁移完成前，B1 遗留的 `gateway/domain/identity/{types,entities}.go` 与 `identity_test.go` 是精确路径基线例外，不允许扩展，迁移 change 时清零。
+- domain 目录下同包测试文件必须有同名源文件（`X_test.go` 对应 `X.go`）；`architecture_test.go` 等专门测试文件显式例外。由 `go/test/architecture` 自动检查，新增例外须先更新本规范与检查；原 B1 泛名文件例外已清零，不得再引入。
 - 从零实现时先写契约/行为测试，再按层落地文件（见各 change 的测试计划与目录映射）。
 
 ### 3.3 符号命名

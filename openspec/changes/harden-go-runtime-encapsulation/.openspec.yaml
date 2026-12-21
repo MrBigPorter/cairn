@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-22
+skip_specs: true
+goal: 补齐 Go 运行时横切封装：安全 GORM 日志、固定中间件链、统一响应与错误出口、仓储公共样板、进程 composition root

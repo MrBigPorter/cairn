@@ -14,14 +14,11 @@ import (
 	"github.com/go-playground/validator/v10"
 
 	"github.com/MrBigPorter/cairn/go/internal/platform/apperror"
-	"github.com/MrBigPorter/cairn/go/internal/platform/middleware"
+	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
+	"github.com/MrBigPorter/cairn/go/internal/platform/requestid"
 )
 
 var configureOnce sync.Once
-
-// MaxJSONBodyBytes caps JSON request bodies decoded through BindJSON so a
-// single request cannot exhaust memory; larger payloads map to PAYLOAD_TOO_LARGE.
-const MaxJSONBodyBytes = 1 << 20
 
 // Configure applies process-wide Gin settings once: release mode (so route
 // tables are never printed and GIN_MODE is not trusted) and strict JSON decoding
@@ -43,11 +40,11 @@ func NewEngine() *gin.Engine {
 	router.RedirectFixedPath = false
 	router.HandleMethodNotAllowed = true
 	router.NoRoute(func(c *gin.Context) {
-		requestID := middleware.RequestIDFromContext(c.Request.Context())
+		requestID := requestid.FromContext(c.Request.Context())
 		apperror.WriteHTTP(c.Writer, requestID, apperror.New(apperror.CodeNotFound))
 	})
 	router.NoMethod(func(c *gin.Context) {
-		requestID := middleware.RequestIDFromContext(c.Request.Context())
+		requestID := requestid.FromContext(c.Request.Context())
 		apperror.WriteHTTP(c.Writer, requestID, apperror.New(apperror.CodeMethodNotAllowed))
 	})
 	return router
@@ -59,7 +56,6 @@ func NewEngine() *gin.Engine {
 func BindJSON[T any](c *gin.Context) (T, error) {
 	Configure()
 	var req T
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxJSONBodyBytes)
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&req); err != nil {
@@ -95,8 +91,27 @@ func bindError(err error) error {
 	return appErr
 }
 
-// WriteError writes a unified error envelope using the request ID stored in c.
+// WriteError writes a unified error envelope using the request ID stored in c
+// and records a safe internal log entry for 5xx responses.
 func WriteError(c *gin.Context, err error) {
-	requestID := middleware.RequestIDFromContext(c.Request.Context())
-	apperror.WriteHTTP(c.Writer, requestID, err)
+	WriteMappedError(c, err, apperror.FromError(err))
+}
+
+// WriteMappedError writes an already mapped contract error while classifying
+// the raw error for safe 5xx logging so internal causes are never logged.
+func WriteMappedError(c *gin.Context, err error, appErr *apperror.Error) {
+	ctx := c.Request.Context()
+	if appErr == nil {
+		appErr = apperror.FromError(err)
+	}
+	if appErr.HTTPStatus() >= http.StatusInternalServerError {
+		logging.FromContext(ctx).Error("request_failed",
+			"error_code", string(appErr.Code),
+			"status", appErr.HTTPStatus(),
+			"method", c.Request.Method,
+			"path", c.Request.URL.Path,
+			"error_type", apperror.SafeErrorType(err),
+		)
+	}
+	apperror.WriteHTTP(c.Writer, requestid.FromContext(ctx), appErr)
 }

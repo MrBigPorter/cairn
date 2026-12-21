@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
+	"github.com/MrBigPorter/cairn/go/internal/platform/requestid"
 )
 
 // AccessLog logs one request_completed event per completed request and injects
@@ -16,7 +17,7 @@ func AccessLog(logger *slog.Logger) gin.HandlerFunc {
 		logger = slog.Default()
 	}
 	return func(c *gin.Context) {
-		requestID := RequestIDFromContext(c.Request.Context())
+		requestID := requestid.FromContext(c.Request.Context())
 		start := time.Now()
 		if state := stateFromContext(c.Request.Context()); state != nil && !state.start.IsZero() {
 			start = state.start

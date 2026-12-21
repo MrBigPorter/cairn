@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,6 +31,7 @@ func TestReadinessGate_RejectsBusinessRequestsWhenNotReady(t *testing.T) {
 	})
 
 	req := httptest.NewRequest(http.MethodPost, "/v1/sessions", nil)
+	req.Header.Set("X-Request-Id", "req-not-ready-1")
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)
 
@@ -43,8 +45,11 @@ func TestReadinessGate_RejectsBusinessRequestsWhenNotReady(t *testing.T) {
 	if envelope["code"] != "SERVICE_UNAVAILABLE" || envelope["retryable"] != true {
 		t.Fatalf("unexpected envelope: %v", envelope)
 	}
-	if envelope["request_id"] == "" {
-		t.Fatalf("missing request_id: %v", envelope)
+	if envelope["request_id"] != "req-not-ready-1" {
+		t.Fatalf("request_id = %v, want req-not-ready-1", envelope["request_id"])
+	}
+	if strings.Contains(buf.buf.String(), "database unavailable") {
+		t.Fatalf("readiness log leaked raw cause: %s", buf.buf.String())
 	}
 }
 

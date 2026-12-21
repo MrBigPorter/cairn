@@ -37,11 +37,16 @@ type Options struct {
 
 // HTTPConfig holds server listening and timeout settings.
 type HTTPConfig struct {
-	Addr              string
-	ReadHeaderTimeout time.Duration
-	ReadTimeout       time.Duration
-	WriteTimeout      time.Duration
-	IdleTimeout       time.Duration
+	Addr               string
+	ReadHeaderTimeout  time.Duration
+	ReadTimeout        time.Duration
+	WriteTimeout       time.Duration
+	IdleTimeout        time.Duration
+	RequestTimeout     time.Duration
+	MaxBodyBytes       int64
+	RateLimitRPS       float64
+	RateLimitBurst     int
+	CORSAllowedOrigins []string
 }
 
 // DatabaseConfig holds runtime connection pool and session timeouts.
@@ -168,6 +173,11 @@ var gatewayKeys = []string{
 	"GATEWAY_HTTP_READ_TIMEOUT_SECONDS",
 	"GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS",
 	"GATEWAY_HTTP_IDLE_TIMEOUT_SECONDS",
+	"GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS",
+	"GATEWAY_HTTP_MAX_BODY_BYTES",
+	"GATEWAY_HTTP_RATE_LIMIT_RPS",
+	"GATEWAY_HTTP_RATE_LIMIT_BURST",
+	"GATEWAY_CORS_ALLOWED_ORIGINS",
 	"GATEWAY_READINESS_TIMEOUT_SECONDS",
 	"GATEWAY_DATABASE_URL",
 	"GATEWAY_DB_CONNECT_TIMEOUT_SECONDS",
@@ -200,6 +210,11 @@ func gatewayDefaults() map[string]any {
 		"GATEWAY_HTTP_READ_TIMEOUT_SECONDS":                10,
 		"GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS":               10,
 		"GATEWAY_HTTP_IDLE_TIMEOUT_SECONDS":                30,
+		"GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS":             5,
+		"GATEWAY_HTTP_MAX_BODY_BYTES":                      1048576,
+		"GATEWAY_HTTP_RATE_LIMIT_RPS":                      10,
+		"GATEWAY_HTTP_RATE_LIMIT_BURST":                    20,
+		"GATEWAY_CORS_ALLOWED_ORIGINS":                     "",
 		"GATEWAY_READINESS_TIMEOUT_SECONDS":                2,
 		"GATEWAY_DATABASE_URL":                             defaultDatabaseURL,
 		"GATEWAY_DB_CONNECT_TIMEOUT_SECONDS":               5,
@@ -316,6 +331,14 @@ func Load(opts Options) (Config, error) {
 	readTimeout, readOK := parseIntKey(v, "GATEWAY_HTTP_READ_TIMEOUT_SECONDS", &errs)
 	writeTimeout, writeOK := parseIntKey(v, "GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS", &errs)
 	idleTimeout, idleOK := parseIntKey(v, "GATEWAY_HTTP_IDLE_TIMEOUT_SECONDS", &errs)
+	requestTimeout, requestTimeoutOK := parseIntKey(v, "GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS", &errs)
+	maxBodyBytes, maxBodyOK := parseInt64Key(v, "GATEWAY_HTTP_MAX_BODY_BYTES", &errs)
+	rateLimitRPS, rateLimitRPSOK := parseFloatKey(v, "GATEWAY_HTTP_RATE_LIMIT_RPS", &errs)
+	rateLimitBurst, rateLimitBurstOK := parseIntKey(v, "GATEWAY_HTTP_RATE_LIMIT_BURST", &errs)
+	corsOrigins, corsErr := parseCORSOrigins(v.GetString("GATEWAY_CORS_ALLOWED_ORIGINS"))
+	if corsErr != nil {
+		errs = append(errs, newFieldError("GATEWAY_CORS_ALLOWED_ORIGINS", corsErr.Error()))
+	}
 	readiness, readinessOK := parseIntKey(v, "GATEWAY_READINESS_TIMEOUT_SECONDS", &errs)
 	shutdown, shutdownOK := parseIntKey(v, "GATEWAY_SHUTDOWN_TIMEOUT_SECONDS", &errs)
 	connectTimeout, connectOK := parseIntKey(v, "GATEWAY_DB_CONNECT_TIMEOUT_SECONDS", &errs)
@@ -331,6 +354,11 @@ func Load(opts Options) (Config, error) {
 	cfg.HTTP.ReadTimeout = time.Duration(readTimeout) * time.Second
 	cfg.HTTP.WriteTimeout = time.Duration(writeTimeout) * time.Second
 	cfg.HTTP.IdleTimeout = time.Duration(idleTimeout) * time.Second
+	cfg.HTTP.RequestTimeout = time.Duration(requestTimeout) * time.Second
+	cfg.HTTP.MaxBodyBytes = maxBodyBytes
+	cfg.HTTP.RateLimitRPS = rateLimitRPS
+	cfg.HTTP.RateLimitBurst = rateLimitBurst
+	cfg.HTTP.CORSAllowedOrigins = corsOrigins
 	cfg.ReadinessTimeout = time.Duration(readiness) * time.Second
 	cfg.ShutdownTimeout = time.Duration(shutdown) * time.Second
 	cfg.Database.ConnectTimeout = time.Duration(connectTimeout) * time.Second
@@ -350,6 +378,7 @@ func Load(opts Options) (Config, error) {
 		{"GATEWAY_HTTP_READ_TIMEOUT_SECONDS", readOK, readTimeout},
 		{"GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS", writeOK, writeTimeout},
 		{"GATEWAY_HTTP_IDLE_TIMEOUT_SECONDS", idleOK, idleTimeout},
+		{"GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS", requestTimeoutOK, requestTimeout},
 		{"GATEWAY_READINESS_TIMEOUT_SECONDS", readinessOK, readiness},
 		{"GATEWAY_SHUTDOWN_TIMEOUT_SECONDS", shutdownOK, shutdown},
 		{"GATEWAY_DB_CONNECT_TIMEOUT_SECONDS", connectOK, connectTimeout},
@@ -362,6 +391,15 @@ func Load(opts Options) (Config, error) {
 		if item.ok && item.val <= 0 {
 			errs = append(errs, newFieldError(item.key, "must be greater than zero"))
 		}
+	}
+	if maxBodyOK && maxBodyBytes <= 0 {
+		errs = append(errs, newFieldError("GATEWAY_HTTP_MAX_BODY_BYTES", "must be greater than zero"))
+	}
+	if rateLimitRPSOK && (rateLimitRPS <= 0 || math.IsNaN(rateLimitRPS) || math.IsInf(rateLimitRPS, 0)) {
+		errs = append(errs, newFieldError("GATEWAY_HTTP_RATE_LIMIT_RPS", "must be greater than zero"))
+	}
+	if rateLimitBurstOK && rateLimitBurst <= 0 {
+		errs = append(errs, newFieldError("GATEWAY_HTTP_RATE_LIMIT_BURST", "must be greater than zero"))
 	}
 	if maxOK && maxConns <= 0 {
 		errs = append(errs, newFieldError("GATEWAY_DB_MAX_CONNS", "must be greater than zero"))
@@ -376,6 +414,10 @@ func Load(opts Options) (Config, error) {
 	if writeOK && readinessOK && writeTimeout > 0 && readiness > 0 && readiness > writeTimeout {
 		errs = append(errs, newFieldError("GATEWAY_READINESS_TIMEOUT_SECONDS", "must be less than or equal to GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS"))
 		errs = append(errs, newFieldError("GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS", "must be greater than or equal to GATEWAY_READINESS_TIMEOUT_SECONDS"))
+	}
+	if writeOK && requestTimeoutOK && writeTimeout > 0 && requestTimeout > 0 && requestTimeout > writeTimeout {
+		errs = append(errs, newFieldError("GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS", "must be less than or equal to GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS"))
+		errs = append(errs, newFieldError("GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS", "must be greater than or equal to GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS"))
 	}
 	if maxOK && minOK {
 		if minConns > maxConns {
@@ -459,6 +501,66 @@ func parseIntKey(v *viper.Viper, key string, errs *[]error) (int, bool) {
 		return 0, false
 	}
 	return value, true
+}
+
+func parseInt64Key(v *viper.Viper, key string, errs *[]error) (int64, bool) {
+	raw := strings.TrimSpace(v.GetString(key))
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		*errs = append(*errs, newFieldError(key, "must be an integer"))
+		return 0, false
+	}
+	return value, true
+}
+
+func parseFloatKey(v *viper.Viper, key string, errs *[]error) (float64, bool) {
+	raw := strings.TrimSpace(v.GetString(key))
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		*errs = append(*errs, newFieldError(key, "must be a number"))
+		return 0, false
+	}
+	return value, true
+}
+
+func parseCORSOrigins(raw string) ([]string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	seen := make(map[string]struct{})
+	origins := make([]string, 0)
+	for _, entry := range strings.Split(raw, ",") {
+		origin := strings.TrimSpace(entry)
+		if origin == "" || !isValidOrigin(origin) {
+			return nil, errors.New("must be a comma-separated list of http(s) origins without paths, userinfo, or wildcards")
+		}
+		if _, duplicate := seen[origin]; duplicate {
+			continue
+		}
+		seen[origin] = struct{}{}
+		origins = append(origins, origin)
+	}
+	return origins, nil
+}
+
+func isValidOrigin(origin string) bool {
+	if origin == "*" || strings.ContainsAny(origin, " \t\r\n") {
+		return false
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return false
+	}
+	if parsed.Host == "" || parsed.User != nil || parsed.Opaque != "" ||
+		parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.ForceQuery {
+		return false
+	}
+	return true
 }
 
 func isValidAppEnv(value string) bool {

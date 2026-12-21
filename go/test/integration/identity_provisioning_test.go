@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	identitydomain "github.com/MrBigPorter/cairn/go/internal/gateway/domain/identity"
-	identityrepo "github.com/MrBigPorter/cairn/go/internal/gateway/repository/identity"
-	serviceidentity "github.com/MrBigPorter/cairn/go/internal/gateway/service/identity"
+	identitydomain "github.com/MrBigPorter/cairn/go/internal/modules/identity/domain"
+	identityrepo "github.com/MrBigPorter/cairn/go/internal/modules/identity/repository"
+	serviceidentity "github.com/MrBigPorter/cairn/go/internal/modules/identity/service"
 )
 
 type integrationClock struct {
@@ -26,9 +26,9 @@ func setupProvisioningService(
 	generate func() (identitydomain.APIKeyMaterial, error),
 ) *serviceidentity.ProvisioningService {
 	t.Helper()
-	pool := newRepositoryIntegrationPool(t, dbURL)
+	pool := newRepositoryIntegrationDB(t, dbURL)
 	deps := serviceidentity.ProvisioningDependencies{
-		Repository:  identityrepo.NewProvisioningRepository(pool),
+		Repository:  identityrepo.NewProvisioningRepository(pool.gorm),
 		Clock:       clock,
 		GenerateKey: generate,
 	}
@@ -102,7 +102,7 @@ func TestIdentityProvisioningRepository_IssueRotateRevokeAndDisableApp(t *testin
 	}
 
 	// Both named keys belong to the same app and remain independently usable.
-	apiKeys := identityrepo.NewAPIKeyRepository(pool)
+	apiKeys := identityrepo.NewAPIKeyRepository(pool.gorm)
 	for _, issued := range []serviceidentity.IssuedAPIKey{clientKey, adminKey} {
 		key, found, err := apiKeys.FindByPrefix(ctx, issued.APIKey.KeyPrefix)
 		if err != nil || !found {
@@ -156,7 +156,7 @@ func TestIdentityProvisioningRepository_IssueRotateRevokeAndDisableApp(t *testin
 	if disabled.Status != identitydomain.StatusDisabled || disabled.ID != app.ID {
 		t.Fatalf("DisableApp() = %+v", disabled)
 	}
-	identities := identityrepo.NewIdentityRepository(pool)
+	identities := identityrepo.NewIdentityRepository(pool.gorm)
 	loadedApp, found, err := identities.FindAppByID(ctx, app.ID)
 	if err != nil || !found {
 		t.Fatalf("FindAppByID() = found:%v err:%v", found, err)

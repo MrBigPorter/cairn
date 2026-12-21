@@ -2,10 +2,11 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/fstest"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"github.com/MrBigPorter/cairn/go/internal/platform/database"
 	gatewaymigrations "github.com/MrBigPorter/cairn/go/migrations/gateway"
@@ -21,17 +22,12 @@ var identityTables = []string{
 	"participants",
 }
 
-func openMigrationTestPool(t *testing.T, databaseURL string) *pgxpool.Pool {
+func openMigrationTestPool(t *testing.T, databaseURL string) *integrationDB {
 	t.Helper()
-	pool, err := database.NewPool(testDatabaseConfig(databaseURL), "gateway-migration-test")
-	if err != nil {
-		t.Fatalf("NewPool() error = %v", err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
+	return newIntegrationDB(t, databaseURL, "gateway-migration-test")
 }
 
-func tableExists(t *testing.T, pool *pgxpool.Pool, table string) bool {
+func tableExists(t *testing.T, pool *integrationDB, table string) bool {
 	t.Helper()
 	var exists bool
 	if err := pool.QueryRow(context.Background(), `SELECT EXISTS (
@@ -43,14 +39,14 @@ func tableExists(t *testing.T, pool *pgxpool.Pool, table string) bool {
 	return exists
 }
 
-func execSQL(t *testing.T, pool *pgxpool.Pool, query string, args ...any) {
+func execSQL(t *testing.T, pool *integrationDB, query string, args ...any) {
 	t.Helper()
-	if _, err := pool.Exec(context.Background(), query, args...); err != nil {
+	if err := pool.Exec(context.Background(), query, args...); err != nil {
 		t.Fatalf("exec %q: %v", query, err)
 	}
 }
 
-func queryID(t *testing.T, pool *pgxpool.Pool, query string, args ...any) string {
+func queryID(t *testing.T, pool *integrationDB, query string, args ...any) string {
 	t.Helper()
 	var id string
 	if err := pool.QueryRow(context.Background(), query, args...).Scan(&id); err != nil {
@@ -59,16 +55,16 @@ func queryID(t *testing.T, pool *pgxpool.Pool, query string, args ...any) string
 	return id
 }
 
-func expectSQLFailure(t *testing.T, pool *pgxpool.Pool, name, query string, args ...any) {
+func expectSQLFailure(t *testing.T, pool *integrationDB, name, query string, args ...any) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
-		if _, err := pool.Exec(context.Background(), query, args...); err == nil {
+		if err := pool.Exec(context.Background(), query, args...); err == nil {
 			t.Fatalf("statement succeeded, want constraint error: %s", query)
 		}
 	})
 }
 
-func createIdentityFixtures(t *testing.T, pool *pgxpool.Pool) (appID, secondAppID, accountID, principalID string) {
+func createIdentityFixtures(t *testing.T, pool *integrationDB) (appID, secondAppID, accountID, principalID string) {
 	t.Helper()
 	appID = queryID(t, pool, `INSERT INTO apps (code, name) VALUES ('joymini', 'JoyMini') RETURNING id::text`)
 	secondAppID = queryID(t, pool, `INSERT INTO apps (code, name) VALUES ('partner', 'Partner') RETURNING id::text`)
@@ -236,33 +232,29 @@ func TestIdentityMigration_CreatesSchemaConstraintsAndRuntimeGrants(t *testing.T
 		t.Error("cairn_runtime must not have CREATE on public schema")
 	}
 
-	ddlTx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin DDL tx: %v", err)
-	}
-	if _, err := ddlTx.Exec(ctx, `SET LOCAL ROLE cairn_runtime`); err != nil {
-		_ = ddlTx.Rollback(ctx)
-		t.Fatalf("set local role: %v", err)
-	}
-	if _, err := ddlTx.Exec(ctx, `CREATE TABLE runtime_ddl_forbidden (id integer)`); err == nil {
-		_ = ddlTx.Rollback(ctx)
+	ddlErr := pool.gorm.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(`SET LOCAL ROLE cairn_runtime`).Error; err != nil {
+			return err
+		}
+		return tx.Exec(`CREATE TABLE runtime_ddl_forbidden (id integer)`).Error
+	})
+	if ddlErr == nil {
 		t.Fatal("runtime role executed DDL, want permission denied")
 	}
-	_ = ddlTx.Rollback(ctx)
 
-	insertTx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin DML tx: %v", err)
+	rollbackSentinel := errors.New("intentional rollback after runtime insert")
+	insertErr := pool.gorm.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(`SET LOCAL ROLE cairn_runtime`).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec(`INSERT INTO apps (code, name) VALUES ('runtime_written', 'Runtime')`).Error; err != nil {
+			return err
+		}
+		return rollbackSentinel
+	})
+	if !errors.Is(insertErr, rollbackSentinel) {
+		t.Fatalf("runtime role DML transaction error = %v, want rollback sentinel", insertErr)
 	}
-	if _, err := insertTx.Exec(ctx, `SET LOCAL ROLE cairn_runtime`); err != nil {
-		_ = insertTx.Rollback(ctx)
-		t.Fatalf("set local role: %v", err)
-	}
-	if _, err := insertTx.Exec(ctx, `INSERT INTO apps (code, name) VALUES ('runtime_written', 'Runtime')`); err != nil {
-		_ = insertTx.Rollback(ctx)
-		t.Fatalf("runtime role DML insert failed: %v", err)
-	}
-	_ = insertTx.Rollback(ctx)
 
 	_, _, _, _ = participantID, apiKeyID, appID, secondAppID
 	_, _ = accountID, principalID

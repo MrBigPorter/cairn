@@ -11,7 +11,7 @@
 **Goals**
 
 - 工具并发、超时、部分失败、有限重试、循环保护与不可信结果边界可运行、可测。
-- Go toolservice 以分层方式实现契约、PostgreSQL 17 访问（GORM/pgx + golang-migrate）、幂等/并发/限流、安全边界、审计与统一错误。
+- Go toolservice 以分层方式实现契约、PostgreSQL 17 访问（GORM + golang-migrate；pgx 仅平台驱动/连接池细节）、幂等/并发/限流、安全边界、审计与统一错误。
 - 两个服务完成分层重构与统一平台基线（配置、日志、错误、健康、退出、容器、`make check`）。
 - 同步交付 I5 文档、runbook 与测试报告。
 
@@ -40,7 +40,7 @@ go/
     apperror/errors.go                  # Error{Code,Message,HTTPStatus,Retryable,Cause}、构造器、Wrap、Is/As
     response/                         # 统一成功/流式响应写出
     middleware/                       # 固定顺序：recover → request-id → logging → rate-limit → timeout → body-limit → auth → handler
-    database/postgres.go              # pgxpool/GORM 连接、连接池与 statement/lock/idle 超时、Ping/扩展与 schema 版本检查
+    database/postgres.go              # GORM 连接（内部 pgxpool）、连接池与 statement/lock/idle 超时、Ping/扩展与 schema 版本检查
     database/migrate.go               # golang-migrate + go:embed 迁移 runner（独立迁移角色）
     identifier/identifier.go clock/clock.go     # 可注入 UUIDv7/前缀 ID 与 UTC 时间
     testsupport/                         # 测试 PostgreSQL 17 容器/`TEST_DATABASE_URL`、httptest helper（仅测试）
@@ -131,9 +131,9 @@ python/src/cairn/
   - `idempotency_keys(key TEXT NOT NULL, tool_name TEXT NOT NULL, tenant_id TEXT NOT NULL, request_hash TEXT NOT NULL, status_code INTEGER NOT NULL, response_body JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL, expires_at TIMESTAMPTZ NOT NULL, PRIMARY KEY(tenant_id, tool_name, key))`
   - `audit_events(audit_event_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id TEXT NOT NULL, req_id TEXT NOT NULL, session_id TEXT, principal_id TEXT, tool_name TEXT NOT NULL, status TEXT NOT NULL, error_code TEXT, duration_ms INTEGER NOT NULL, args_digest TEXT, created_at TIMESTAMPTZ NOT NULL)`
   - 索引：`uq_documents_tenant_hash(tenant_id, content_hash)`、`idx_audit_events_tenant_created(tenant_id, created_at DESC)`、`idx_audit_events_req_id(req_id)`、`idx_idempotency_keys_expires(expires_at)`。ID 由应用生成 UUIDv7/前缀 ID，时间统一 UTC `TIMESTAMPTZ`。
-- 幂等流程：service 先按 `(tenant_id, tool_name, key)` 计算 `request_hash` 查表；存在且 hash 相同→返回缓存状态/响应并加 `Idempotent-Replayed: true`；hash 不同→`409 CONFLICT`；不存在→短事务插入占位行（`status_code=0`、唯一约束防并发重复；冲突时回读并按上述规则处理），事务外执行工具后更新结果；崩溃留下的占位在 `expires_at` 过期后可被重试接管（`FOR UPDATE SKIP LOCKED`/条件更新）。校验工具参数后再占用幂等键；参数校验失败不占键；不把长执行包在数据库事务里。常规 CRUD 用 GORM v2，条件抢占/清理用 pgx 参数化 SQL。
+- 幂等流程：service 先按 `(tenant_id, tool_name, key)` 计算 `request_hash` 查表；存在且 hash 相同→返回缓存状态/响应并加 `Idempotent-Replayed: true`；hash 不同→`409 CONFLICT`；不存在→短事务插入占位行（`status_code=0`、唯一约束防并发重复；冲突时回读并按上述规则处理），事务外执行工具后更新结果；崩溃留下的占位在 `expires_at` 过期后可被重试接管（`FOR UPDATE SKIP LOCKED`/条件更新）。校验工具参数后再占用幂等键；参数校验失败不占键；不把长执行包在数据库事务里。常规 CRUD 用 GORM v2 模型，条件抢占/清理用同一 GORM 事务内参数化 Raw/Exec。
 - 并发/限流：`golang.org/x/sync/semaphore` 限制同时在途工具数；`golang.org/x/time/rate` 做令牌桶限流；超限立即 `429 RATE_LIMITED`（retryable=true）或 `503 SERVICE_UNAVAILABLE`（队列满），不无界排队。
-- 错误翻译：handler 解析失败（含未知字段被 `DisallowUnknownFields` 拒绝）→`INVALID_REQUEST`；未知工具/工具不存在→`NOT_FOUND`；工具执行逻辑失败→`TOOL_FAILED`；`pgx.ErrNoRows`/GORM `ErrRecordNotFound`→`NOT_FOUND`；唯一冲突 SQLSTATE `23505`→`CONFLICT`；外键冲突→校验/冲突；序列化失败 `40001`/死锁 `40P01` 回滚后有界重试，仍失败→`SERVICE_UNAVAILABLE`；DB 不可用/连接池耗尽→`SERVICE_UNAVAILABLE`/`UPSTREAM_UNAVAILABLE`；`context.DeadlineExceeded`→`UPSTREAM_TIMEOUT`；`context.Canceled`→`CANCELLED`；其余→`INTERNAL_ERROR`（日志留 cause，不含 SQL 参数）。
+- 错误翻译：handler 解析失败（含未知字段被 `DisallowUnknownFields` 拒绝）→`INVALID_REQUEST`；未知工具/工具不存在→`NOT_FOUND`；工具执行逻辑失败→`TOOL_FAILED`；GORM `ErrRecordNotFound`→`NOT_FOUND`；唯一冲突 SQLSTATE `23505`→`CONFLICT`；外键冲突→校验/冲突；序列化失败 `40001`/死锁 `40P01` 回滚后有界重试，仍失败→`SERVICE_UNAVAILABLE`；DB 不可用/连接池耗尽→`SERVICE_UNAVAILABLE`/`UPSTREAM_UNAVAILABLE`；`context.DeadlineExceeded`→`UPSTREAM_TIMEOUT`；`context.Canceled`→`CANCELLED`；其余→`INTERNAL_ERROR`（日志留 cause，不含 SQL 参数）。
 - 审计：service 在调用前后通过自身 domain 的 `AuditRecorder` 端口记录耗时/状态/错误码/参数摘要（SHA-256 截断或字段级脱敏）；`modules/audit/adapter` 实现该端口并经 `modules/audit/repository` 写 `audit_events`（tool 模块不 import audit service/handler、不自写审计 SQL）；写失败记 ERROR 日志，不影响工具结果。日志字段遵守 contracts。
 
 ### D4 网关与 Python 运行时基础
@@ -160,7 +160,7 @@ python/src/cairn/
 |---|---|---|---|
 | toolservice handler | JSON/参数/路由失败 | 400/404/405/413/415?（按 `contracts/error-codes.json`） | `request_start`/`error`，不记原始敏感参数 |
 | toolservice service | 工具逻辑失败、限流、幂等冲突、超时 | `TOOL_FAILED`/`RATE_LIMITED`/`CONFLICT`/`UPSTREAM_TIMEOUT`/`SERVICE_UNAVAILABLE` | `tool_start`/`tool_end` + audit，参数摘要 |
-| toolservice repository | `pgx.ErrNoRows`/`23505`/`40001`/`40P01`/连接失败 | `NOT_FOUND`/`CONFLICT`/`SERVICE_UNAVAILABLE`/`UPSTREAM_UNAVAILABLE` | `error` 含操作名/SQLSTATE/cause（内部，不含 SQL 参数） |
+| toolservice repository | `gorm.ErrRecordNotFound`/`23505`/`40001`/`40P01`/连接失败 | `NOT_FOUND`/`CONFLICT`/`SERVICE_UNAVAILABLE`/`UPSTREAM_UNAVAILABLE` | `error` 含操作名/SQLSTATE/cause（内部，不含 SQL 参数） |
 | Python tool client | httpx timeout/connect/status | `UPSTREAM_TIMEOUT`/`UPSTREAM_UNAVAILABLE`/`TOOL_FAILED`/`INVALID_REQUEST` | `tool_end`/`error` |
 | Python agent/service | LLM 错误/预算/输出畸形 | `UPSTREAM_*`/`BUDGET_EXCEEDED`/`INTERNAL_ERROR` | `upstream_*`/`stream_end`/`error`；不记 prompt 全文 |
 | Go gateway | 上游连不上/超时/取消/panic | 502/504/取消/`INTERNAL_ERROR` | `upstream_*`/`stream_end`/`error`，响应脱敏 |
@@ -178,7 +178,7 @@ python/src/cairn/
 - [工具并发与幂等复杂] → 最小实现用数据库唯一约束 + 进程内信号量/限流；分布式场景列为扩展；测试覆盖并发同 key、超时、重试。
 - [SSRF/路径穿越绕过] → 自定义 DialContext 二次校验、拒绝重定向到私网、统一路径规范化测试；测试含 IPv4/IPv6/内网/元数据地址。
 - [日志脱敏遗漏] → 集中 `redaction` helper + 日志测试扫描密钥/PII 标记；code review 检查。
-- [Go 依赖增加] → 按 ADR 0000 锁定最小必需集（pgx v5、GORM v2、golang-migrate、Viper、x/time/rate、x/sync、testcontainers-go）；不残留未使用 `go.mod` 依赖，新增依赖需许可确认。
+- [Go 依赖增加] → 按 ADR 0000 锁定最小必需集（GORM v2 与 postgres 驱动（内部 pgx）、golang-migrate、Viper、x/time/rate、x/sync、testcontainers-go）；不残留未使用 `go.mod` 依赖，新增依赖需许可确认。
 - [文档/报告工作量大] → 模板化、脚本校验、按阶段增量；I5 只做基线，不提前堆细节。
 
 ## Migration Plan

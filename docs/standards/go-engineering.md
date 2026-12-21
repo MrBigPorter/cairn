@@ -4,7 +4,7 @@
 
 ## 1. 启动与生命周期
 
-> 目标目录为 `internal/platform` + `internal/modules/<capability>` + `internal/apps/<process>`（见 [architecture.md](../architecture.md) §7.2）。迁移 change 完成前，现有 gateway 模块（identity、im 及 B2 后续 service/repository/handler）统一留在 `internal/gateway` 遗留路径白名单，不并行创建 `internal/modules` 副本；迁移时由独立 change 一次整体搬迁。白名单之外的新模块/新进程才按目标结构落位；当前允许的目录由 `go/test/architecture` 固定检查。
+> 目标目录为 `internal/platform` + `internal/modules/<capability>` + `internal/apps/<process>`（见 [architecture.md](../architecture.md) §7.2）。`migrate-go-module-layout` 已完成整体迁移：现行代码全部在目标目录，`internal/gateway`、`transport/` 与 `gateway/middleware` 已删除，目录白名单与 legacy 例外清零；`go/test/architecture` 拒绝 `gateway/**`、泛名目录与越权跨模块 import。
 
 - `cmd/<process>/main.go` 只负责三件事：解析少量 flags、接信号、决定退出码。用 `run() int` + `os.Exit(run())`，避免 `os.Exit` 跳过 `signal.NotifyContext` 的 `defer stop()`；业务与装配逻辑一律放 `internal/apps/<process>/app`。
 - 启动顺序：配置加载与校验（`apps/<process>/config`）→ 日志初始化（`platform/logging`）→ 连库/检查/依赖装配（`apps/<process>/app` composition root）→ 监听（`apps/<process>/router`）→ 优雅关闭；所有错误向上返回由 `main` 决定退出码。
@@ -35,7 +35,7 @@
 - **RateLimit**：优先 `x/time/rate`；限流/冷却返回 429 必须带 `Retry-After`。
 - **Timeout/Deadline**：按路由组设置请求 deadline，超时且尚未写响应时返回统一 504；超时后取消下游上下文并传导到 SQL/上游客户端。
 - **BodyLimit**：用 `http.MaxBytesReader` 替换 `Request.Body`，不提前读取；超限错误在真正读取时由 handler 转为契约规定的错误码。
-- **Auth/principal**：认证失败与鉴权查询失败分开映射（如 DB 不可用返回 503 而不是 401，避免客户端误清有效 token）；内部令牌/principal 头只由网关写入。鉴权逻辑（验签/`kid`/回查/scope）归 `modules/identity`，中间件只做协议适配，并把中性的 `app_id/principal_id/type/scopes` 写入 `platform/requestcontext`；其他模块只读请求上下文，不 import identity handler，不在 `platform` 定义业务 principal 实体。
+- **Auth/principal**：认证失败与鉴权查询失败分开映射（如 DB 不可用返回 503 而不是 401，避免客户端误清有效 token）；内部令牌/principal 头只由网关写入。鉴权逻辑（验签/`kid`/回查/scope/participant）归 `modules/identity`，中间件只做协议适配，并把中性的 `app_id/principal_id/principal_type/scopes/participant_id` 写入 `platform/requestcontext`；其他模块只读请求上下文，不 import identity handler，不在 `platform` 定义业务 principal 实体。
 - **Recovery**：捕获 panic，只记录 panic 类型与安全字段，不写堆栈或 panic 原文；若响应尚未写出返回统一 500 JSON，已写出则不再写第二份；设置标记供后续状态统计；必须 abort 后续 handler。
 - 注意上下文复用：异步日志/回调/goroutine 中不要继续引用请求框架的上下文对象，先把需要的值读成局部变量。
 
@@ -57,10 +57,10 @@
 
 ### 3.2 模块协议适配、审计与过渡边界
 
-- 鉴权协议适配与凭据解析属于模块 `handler/`，使用明确语义文件名（如 `authentication.go`、`credentials.go`）；验签、`kid`、回查、scope 与资源授权仍在 identity service/domain。协议适配只把中性的 `app_id/principal_id/type/scopes` 写入 `platform/requestcontext`，其他模块只读，不 import identity handler/middleware；`platform/requestid` 只承载请求关联 ID。
+- 鉴权协议适配与凭据解析属于模块 `handler/`，使用明确语义文件名（如 `authentication.go`、`credentials.go`）；验签、`kid`、回查、scope 与资源授权仍在 identity service/domain。协议适配只把中性的 `app_id/principal_id/principal_type/scopes/participant_id` 写入 `platform/requestcontext`，其他模块只读，不 import identity handler/middleware；`platform/requestid` 只承载请求关联 ID。
 - 审计事件由 service 通过本模块 domain 定义的审计端口记录，由 `modules/audit/adapter` 实现；不把审计日志/事件构造逻辑塞进 handler 或通用 transport。
 - 进程级 `/health`、`/ready` 探针 handler 放 `apps/<process>/router`，不放进业务模块 `handler/`。
-- 目标结构不设通用 `transport/` 目录。当前 `internal/gateway/transport`（错误映射/凭据解析/审计）与 `internal/gateway/middleware`（identity 鉴权与自建请求上下文）是迁移前过渡路径，不得作为新代码模板；迁移归属见 [architecture.md](../architecture.md) §7.2，迁移后删除过渡目录并清零白名单。
+- 目标结构不设通用 `transport/` 目录；`internal/gateway/transport` 与 `internal/gateway/middleware` 已随 `migrate-go-module-layout` 删除，`go/test/architecture` 拒绝重建。模块间只允许提供方 `adapter/` import 消费方 `domain` 端口接口（如 `im/adapter`、`audit/adapter` → identity domain），其他跨模块 import 一律拒绝。
 
 ## 4. 配置
 

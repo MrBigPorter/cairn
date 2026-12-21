@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: PostgreSQL 任务表与租约状态机
-系统 SHALL 在 Go ragservice 独占的 `cairn_ragservice` PostgreSQL 17 数据库维护任务表与事件表（golang-migrate；GORM v2 CRUD + pgx v5 锁/复杂 SQL；禁止跨服务 SQL 与 AutoMigrate）。任务字段至少含 `state`、`lease_until`、`attempt`、`heartbeat_at`、`next_run_at`、`dedupe_key`、`error_code`、`payload`、`progress`、`result`、租户与时间戳；状态限于 `queued`/`running`/`retry`/`succeeded`/`failed`/`cancelled`，终态不可再变。
+系统 SHALL 在 Go ragservice 独占的 `cairn_ragservice` PostgreSQL 17 数据库维护任务表与事件表（golang-migrate；GORM v2 模型 + 同事务参数化 Raw/Exec/Clauses（锁/复杂 SQL），pgx 仅平台驱动实现细节；禁止跨服务 SQL 与 AutoMigrate）。任务字段至少含 `state`、`lease_until`、`attempt`、`heartbeat_at`、`next_run_at`、`dedupe_key`、`error_code`、`payload`、`progress`、`result`、租户与时间戳；状态限于 `queued`/`running`/`retry`/`succeeded`/`failed`/`cancelled`，终态不可再变。
 
 系统 MUST 建立队列、租约、活动去重唯一与租户列表索引，并通过 `FOR UPDATE SKIP LOCKED` 领取、心跳续租 CAS 与终态 CAS 防止双跑和失租覆盖；不引入 Redis/Celery。
 

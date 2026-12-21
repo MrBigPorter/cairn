@@ -60,7 +60,7 @@
 - **核心能力**：
   - Python 工具并发（`asyncio.gather` + semaphore）、每轮/总调用上限、单工具超时、部分失败隔离、有限重试（瞬时错误、复用幂等键、4xx 不重试）、结果截断与不可信标记、循环保护与取消传播
   - Go `toolservice`：`POST /v1/tools/{name}` 白名单（calculator / 受限 read_file / SSRF 防护 http_get / search_docs）、参数校验、幂等/冲突/并发上限、超时与限流、PostgreSQL 17 + golang-migrate migration/事务/参数化 SQL、审计
-  - 技术栈基线：PostgreSQL 17 自定义镜像（pgvector + `pg_textsearch` + 中文分词）+ GORM v2/pgx v5 + golang-migrate、Viper 显式配置、Python pydantic-settings，详见 [ADR 0000](adr/0000-tech-stack.md) 与 [database.md](database.md)
+  - 技术栈基线：PostgreSQL 17 自定义镜像（pgvector + `pg_textsearch` + 中文分词）+ GORM v2（唯一业务 SQL/事务 API，pgx 仅平台驱动/连接池细节）+ golang-migrate、Viper 显式配置、Python pydantic-settings，详见 [ADR 0000](adr/0000-tech-stack.md) 与 [database.md](database.md)
   - 分层重构：Go `cmd/` + `internal/platform|modules|apps` + `migrations/`；Python `api/services/domain/infrastructure`；依赖方向与架构检查（import 边界）
   - 统一错误码/envelope（`contracts/error-codes.json` + 契约测试）、结构化日志与脱敏、`/health` + `/ready`、请求大小/deadline/优雅退出、`APP_ENV` 环境分层与 prod 安全闸门、非 root 多阶段 Dockerfile + 最小 compose、`make check`
   - 最小文档体系落地（`docs/README.md`、architecture/development/environment/database 扩展/operations/security/testing、ADR、runbooks、测试报告模板）
@@ -90,7 +90,7 @@
 > 目标：知识可上传、可更新、可删除、可重建、可引用、可拒答，数据生命周期、版本回退与故障降级完整。
 
 - **核心能力**：
-  - Go `ragservice` 拥有 PostgreSQL 17 + pgvector schema/golang-migrate/写入/KNN 查询（GORM 常规 CRUD + pgx 向量 SQL）；Python 负责 markdown 切分、embedding 编排（默认确定性 mock，真实默认 BGE-M3 1024 维、超时重试、维度校验）、阈值/拒答、context 预算、引用组装与校验，不直连数据库
+  - Go `ragservice` 拥有 PostgreSQL 17 + pgvector schema/golang-migrate/写入/KNN 查询（统一经 GORM 模型与同事务参数化 Raw SQL）；Python 负责 markdown 切分、embedding 编排（默认确定性 mock，真实默认 BGE-M3 1024 维、超时重试、维度校验）、阈值/拒答、context 预算、引用组装与校验，不直连数据库
   - 数据生命周期：上传/更新（事务替换）/删除/列表/全量重建索引、幂等 hash、不可变 `rag_document_versions` 与活动版本指针、独立向量代际表/归档、局部+整体更新与回退基线、来源元数据、租户过滤（详见 [database.md](database.md)）
   - 检索与安全：余弦相似度、top_k/阈值、无证据拒答、引用防伪造、文档注入隔离（不可信标记）、`use_rag` 与 `search_knowledge` 对话集成
   - 韧性：embedding/DB 不可用与超时、4xx 不重试、维度不匹配/NaN 向量拒绝、模型/索引版本漂移 stale 检测、混合版本拒绝、空索引 vs 故障区分、备份恢复与索引重建演练

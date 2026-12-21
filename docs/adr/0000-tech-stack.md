@@ -1,6 +1,6 @@
 # ADR 0000：技术栈基线
 
-> 状态：已接受（2026-12-19；2026-12-21 修订 Go HTTP 框架为 Gin，见下）
+> 状态：已接受（2026-12-19；2026-12-21 修订 Go HTTP 框架为 Gin；2026-12-22 修订 Go 数据访问为 GORM 单一业务 API，见下）
 > 权威范围：本文件锁定 cairn 的运行时、框架、数据、检索、模型服务、存储、异步、测试与部署选型。数据表结构、迁移与索引细则见 [database.md](../database.md)；接口与错误契约见 [contracts.md](../contracts.md)；工程规范见 [standards/](../standards/)。
 > 变更规则：任何选型变化先更新本 ADR（新增编号或修订本节并记录日期与原因），再在同一 change 同步 OpenSpec 与依赖文件；不允许代码与规格各自漂移。
 
@@ -14,7 +14,7 @@
 | 检索与模型服务 | PostgreSQL 17 + `pg_textsearch`（真 BM25）+ pgvector HNSW 两路召回 → RRF（k=60）→ 候选重排与降级；中文分词在实现首日用合成评测锁定（`zhparser`/`pg_jieba` 候选） | `pg_textsearch` 需 `shared_preload_libraries`，索引与查询共用中文 `text_config`；模型服务默认 Infinity 单容器（BGE-M3 + bge-reranker-v2-m3） |
 | Python 测试/质量 | pytest、pytest-asyncio、pytest-cov、ruff、import-linter、jsonschema、mypy、httpx `MockTransport` | mock LLM/embedding/rerank/vision 服务用 FastAPI 实现 |
 | Go 基础 | Gin（`gin.New()`，禁用默认 Logger/Recovery，固定 `router.Use` 顺序，release 模式）+ 标准库 `net/http`（底层 `http.Server` 与四类超时）、`log/slog`、Viper（显式 `viper.New()` + `BindEnv` + mapstructure 强类型 + 启动校验）、stdlib crypto/secrets；`x/time/rate`、`x/sync` | 不使用全局 viper 单例；导入时不读环境变量或连 DB；Gin 仅用显式装配，不使用 `gin.Default()` |
-| Go 数据 | PostgreSQL 17；GORM v2 做常规 CRUD；pgx v5 + pgvector-go 做向量/复杂事务/锁/批量 SQL；`golang-migrate` 版本化 SQL + embed | 生产禁用 GORM AutoMigrate；迁移与运行时数据库角色分离 |
+| Go 数据 | PostgreSQL 17；GORM v2 是 repository 唯一业务 SQL/事务 API（常规 CRUD 用模型，复杂查询/锁/向量用参数化 `Raw`/`Exec`/`Clauses`）；底层驱动为 pgx v5（仅 `internal/platform/database` 连接池/驱动实现细节）；`golang-migrate` 版本化 SQL + embed | 生产禁用 GORM AutoMigrate 与隐式关联写入；迁移与运行时数据库角色分离；pgx 不作为业务编程接口 |
 | Go 测试/质量 | `go test -race`、goleak、golangci-lint（standard 集，见 `.golangci.yml`）；testcontainers-go 启动与 compose 同源的自定义 PostgreSQL 17 镜像；`TEST_DATABASE_URL` 可覆盖 | 缺 Docker/测试库时显式失败，不静默跳过 |
 | 解析与图片 | 第一阶段 OCR + 可选 VLM 描述文本嵌入（复用 pgvector） | 暂不引入 ColPali/多模态向量；云解析只保留 parser 端口 adapter |
 | 存储/异步 | Cloudflare R2（S3 API，`aws-sdk-go-v2` 单一实现）；PostgreSQL 任务表 + `FOR UPDATE SKIP LOCKED` 租约；Python 无状态 worker | 不做本地存储后端切换；不引入 Redis/Celery；R2 凭证只在 Go `ragservice` |
@@ -25,6 +25,7 @@
 ## 1.1 修订记录
 
 - **2026-12-21 — Go HTTP 框架由标准库 `ServeMux` 修订为 Gin**：原因是在保持统一错误体、`req_id`、脱敏日志与固定中间件顺序约束的前提下，复用 Gin 的路由分组、`router.Use` 声明式中间件与 `ShouldBindJSON`（validator）能力，避免手写绑定/链路胶水；底层仍由 `http.Server` 提供监听、四类超时与优雅关闭。约束：必须 `gin.New()`（禁止 `gin.Default()`/`gin.Logger()`/`gin.Recovery()`）、release 模式与 `EnableDecoderDisallowUnknownFields` 由 `internal/platform/httpx.Configure()` 经 `sync.Once` 统一设置（composition root 通过 `gateway.NewServer` 触发，不依赖 `GIN_MODE`）、`RedirectTrailingSlash=false`、`RedirectFixedPath=false`、`HandleMethodNotAllowed=true`、405/404 返回统一错误体并保留 `Allow` 头。详见 [go-engineering.md](../standards/go-engineering.md) §2。
+- **2026-12-22 — Go 业务数据访问统一为 GORM v2**：原因是一期实现直接用 pgx 编写全部仓储与事务，与 ADR 声明的 GORM 技术栈漂移，且双数据访问路径增加模型/事务/错误翻译分叉。约束：Go repository 的唯一业务 SQL/事务 API 是 GORM v2——简单 CRUD 用 `repository/model` 模型与显式列投影，复杂 SQL（CTE、`unnest`、窗口函数、JSONB、`FOR UPDATE`/`SKIP LOCKED`、向量查询）在同一 GORM 事务句柄内用参数化 `Raw`/`Exec`/`Clauses`；pgx 只存在于 `internal/platform/database` 的 `pgxpool`/`stdlib` 驱动实现内部，不暴露给仓储、service、CLI 装配或测试作为业务 SQL API；禁用 AutoMigrate、隐式关联写入与 GORM 默认事务（`SkipDefaultTransaction`），关闭 SQL 参数日志。GORM 不直接覆盖的 pgx 独占特性（`CopyFrom`、原生 `Batch`、`LISTEN/NOTIFY`）当前不使用，未来若确需必须另立变更并修订本 ADR。详见 [database.md](../database.md) §1 与 [go-engineering.md](../standards/go-engineering.md) §5。
 
 ## 2. 关键决策与理由
 
@@ -32,7 +33,7 @@
 
 - **决策**：I5 起所有服务数据统一使用 PostgreSQL 17，每服务独立数据库、独立迁移目录与独立角色；不再使用嵌入式单机数据库或裸 `database/sql` 驱动。
 - **理由**：单套数据库模型覆盖事务、唯一约束、`FOR UPDATE`/`SKIP LOCKED`、并发写入与向量检索；避免从嵌入式单机库二次迁移到 PostgreSQL 的语义分叉；pgvector + `pg_textsearch` 可在同库完成向量与 BM25 混合召回。
-- **边界**：常规 CRUD 用 GORM v2；向量、复杂 SQL、锁与批量操作走 pgx v5 + pgvector-go；migration 使用 `golang-migrate` 独立 SQL 文件并 `embed`，生产禁用 AutoMigrate。具体职责、版本策略与索引矩阵见 [database.md](../database.md)。
+- **边界**：GORM v2 是 repository 唯一业务 SQL/事务 API，常规 CRUD 用模型，复杂 SQL/锁/向量检索在同事务内用参数化 `Raw`/`Exec`/`Clauses`（驱动为 pgx v5，仅平台层内部使用）；migration 使用 `golang-migrate` 独立 SQL 文件并 `embed`，生产禁用 AutoMigrate。具体职责、版本策略与索引矩阵见 [database.md](../database.md)。
 - **替代方案**：嵌入式单机数据库仅适合单机小数据，无法满足并发锁、任务租约与混合检索；单独引入向量库/搜索服务（Qdrant/Elasticsearch）增加一致性与运维成本，后置。
 
 ### 2.2 BM25 使用 `pg_textsearch`

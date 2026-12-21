@@ -30,24 +30,24 @@
 
 ```text
 go/cmd/ragservice/main.go                         # 进程入口：flags/信号/退出码
-go/internal/apps/ragservice/{app,config,router}/  # composition root（Viper 配置→logger→GORM/pgx 连接池→golang-migrate/schema 校验→generation resolver→repositories→service→handler）、配置、/health /ready 与路由注册
+go/internal/apps/ragservice/{app,config,router}/  # composition root（Viper 配置→logger→GORM 连接池（内部 pgxpool）→golang-migrate/schema 校验→generation resolver→repositories→service→handler）、配置、/health /ready 与路由注册
 go/internal/modules/rag/
   handler/rag_handler.go admin_handler.go rag_dto.go
                                                    # /internal/v1/rag/{documents,search,embedding-versions,reindex}；内部令牌、body 限制、严格 JSON（/health、/ready 由 router 提供）
   service/rag_service.go version_service.go       # 用例：局部索引/更新/删除/列表、检索元数据校验、代际构建进度/门禁/切换/回滚/GC 触发
   domain/document.go version.go embedding_version.go chunk.go search.go errors.go ports.go
-                                                   # 实体、不可变版本规则、模型元数据/维度/代际规则、状态机、端口（GORM/pgx repository、GenerationResolver、Clock）
+                                                   # 实体、不可变版本规则、模型元数据/维度/代际规则、状态机、端口（GORM repository、GenerationResolver、Clock）
   repository/
     document_repository.go version_repository.go chunk_repository.go search_repository.go
     embedding_version_repository.go health_repository.go transaction.go mappers.go
-                                                   # GORM v2 常规 CRUD；pgx v5 向量/复杂 SQL/锁/批量；WithTx；SQLSTATE 翻译；row↔domain
+                                                   # GORM v2 模型与同事务参数化 Raw/Exec/Clauses（含向量/复杂 SQL/锁/批量）；WithinTransaction/FromContext；SQLSTATE 翻译；row↔domain
     generation_resolver.go                        # 根据活动代际注册表解析真实的 rag_embeddings_g<id>/归档表名（白名单校验，不拼接不可信输入）
   generation/                                      # 代际表构建/影子重建/切换/GC 辅助（DDL 预建，运行时无 DDL）
 go/migrations/ragservice/
   0001_create_rag_schema.sql                       # 文档/版本/chunk/embedding 版本注册表/meta/索引
   0002_create_generation_tables.sql                # 预建初始活动代际向量表与归档表、HNSW/btree 索引
 go/internal/platform/
-  database/postgres.go                             # GORM/pgx 连接池、ping、golang-migrate embed runner、schema/扩展校验
+  database/postgres.go                             # GORM 连接池（内部 pgxpool）、ping、golang-migrate embed runner、schema/扩展校验
   config/ logging/ apperror/ middleware/ ...       # 复用 I5 平台能力
 go/test/integration/rag_index_test.go              # testcontainers-go 自定义 PostgreSQL 17（或 TEST_DATABASE_URL）集成测试
 deploy/docker/postgres.Dockerfile                  # 自定义 PostgreSQL 17 镜像（pgvector + pg_textsearch + 中文分词，锁版本/digest）
@@ -80,7 +80,7 @@ python/tests/{unit,integration,contract,e2e}/  # 单测 fake、真实 ragservice
 
 - 镜像：自定义 `deploy/docker/postgres.Dockerfile`，基于 `postgres:17`（精确补丁 tag/digest 在实现首日锁定并记录于 `environment.md`），包含 pgvector、`pg_textsearch`、中文分词扩展（zhparser/pg_jieba 候选在 I7.5 基准后锁定；本 change 迁移先校验 `vector`，I7.5 增补 `pg_textsearch`/`text_config`）；`shared_preload_libraries='pg_textsearch'`；compose 与 testcontainers-go 测试同源镜像，支持 `TEST_DATABASE_URL`。
 - 数据库/角色：独立 `cairn_ragservice` 数据库与 `go/migrations/ragservice/`；迁移角色拥有 DDL，运行时角色仅 DML；启动前 `golang-migrate`（embed SQL，`schema_migrations`）校验版本与必需扩展，不兼容或 dirty fail-fast；生产禁止 AutoMigrate。
-- ORM 边界：GORM v2 处理文档/版本/注册表常规 CRUD；pgx v5 + `github.com/pgvector/pgvector-go` 处理向量读写、KNN、锁、批量插入与复杂事务。所有 SQL 参数化并携带 `ctx`/deadline；`statement_timeout`/`lock_timeout` 在连接池固定。
+- ORM 边界：GORM v2 是唯一业务 SQL/事务 API：文档/版本/注册表常规 CRUD 用模型，向量读写、KNN、锁、批量插入与复杂事务用同一 GORM 事务内参数化 Raw/Exec/Clauses（`github.com/pgvector/pgvector-go` 仅提供向量值/驱动支持）；pgx 仅作为 `internal/platform/database` 的连接池/驱动实现细节。所有 SQL 参数化并携带 `ctx`/deadline；`statement_timeout`/`lock_timeout` 在连接池固定。
 - 标识/时间/JSON：应用生成带前缀 ID 或 UUIDv7（沿用约定）；时间 `TIMESTAMPTZ` 存 UTC；JSONB 只存明确 schema 的元数据（bbox/结构元数据在 I7.5 扩展）。
 
 **核心表（逻辑，具体类型在 migration 固定）**

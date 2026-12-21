@@ -48,7 +48,7 @@ toolservice SHALL 支持 `X-Idempotency-Key`：同一 key 重放 MUST 返回首�
 
 ### Requirement: 受限工具后端与数据访问安全
 
-toolservice SHALL 通过 repository 执行 PostgreSQL 17 查询与文件索引访问（GORM v2 常规 CRUD、pgx v5 复杂/锁 SQL；运行于独立数据库 `cairn_toolservice`，禁止跨服务 SQL），仅使用参数化 SQL；文件读取 MUST 限制在配置根目录内并拒绝路径穿越；`http_get` 类工具 MUST 执行 SSRF 防护（仅允许配置协议/主机，拒绝内网、回环、链路本地与云元数据地址）；工具级权限 MUST 基于可信网关透传的 principal 校验。
+toolservice SHALL 通过 repository 执行 PostgreSQL 17 查询与文件索引访问（GORM v2 模型与同事务参数化 Raw/Exec/Clauses（复杂/锁 SQL），pgx 仅平台驱动实现细节；运行于独立数据库 `cairn_toolservice`，禁止跨服务 SQL），仅使用参数化 SQL；文件读取 MUST 限制在配置根目录内并拒绝路径穿越；`http_get` 类工具 MUST 执行 SSRF 防护（仅允许配置协议/主机，拒绝内网、回环、链路本地与云元数据地址）；工具级权限 MUST 基于可信网关透传的 principal 校验。
 
 #### Scenario: 合成业务数据查询（正面）
 - **WHEN** 模型调用 `search_docs` 查询预置合成文档索引

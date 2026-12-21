@@ -92,3 +92,58 @@ func TestWriteHTTP_IncludesDetailsWhenSet(t *testing.T) {
 		t.Fatalf("details = %#v", body["details"])
 	}
 }
+
+type guardedErrorWriter struct {
+	header       http.Header
+	status       int
+	body         []byte
+	written      bool
+	writeHeaders int
+}
+
+func newGuardedErrorWriter() *guardedErrorWriter {
+	return &guardedErrorWriter{header: make(http.Header)}
+}
+
+func (w *guardedErrorWriter) Header() http.Header { return w.header }
+
+func (w *guardedErrorWriter) WriteHeader(status int) {
+	w.writeHeaders++
+	if w.written {
+		return
+	}
+	w.status = status
+	w.written = true
+}
+
+func (w *guardedErrorWriter) Write(p []byte) (int, error) {
+	if !w.written {
+		w.WriteHeader(http.StatusOK)
+	}
+	w.body = append(w.body, p...)
+	return len(p), nil
+}
+
+func (w *guardedErrorWriter) Written() bool { return w.written }
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: adversarial
+func TestWriteHTTP_DoesNotWriteSecondEnvelope(t *testing.T) {
+	w := newGuardedErrorWriter()
+	WriteHTTP(w, "req-1", New(CodeNotFound))
+	WriteHTTP(w, "req-2", New(CodeInternalError))
+
+	if w.status != http.StatusNotFound {
+		t.Fatalf("status = %d, want first 404", w.status)
+	}
+	if w.writeHeaders != 1 {
+		t.Fatalf("WriteHeader calls = %d, want 1", w.writeHeaders)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.body, &body); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if body["code"] != string(CodeNotFound) || body["request_id"] != "req-1" {
+		t.Fatalf("second write replaced envelope: %v", body)
+	}
+}

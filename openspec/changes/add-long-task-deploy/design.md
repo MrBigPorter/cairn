@@ -63,7 +63,7 @@ Makefile                                    # up/down/logs/e2e/prod-gate/backup/
 
 ### D2 任务数据模型与状态机（gateway PostgreSQL 17，`0002_create_task_tables.sql`）
 
-任务属于 gateway 独占数据库 `cairn_gateway` 的追加迁移（golang-migrate 管理，不修改 `0001`；迁移/运行时角色分离，运行时无 DDL）；常规 CRUD 用 GORM v2，claim/租约/CAS/事件序号分配用 pgx v5 参数化 SQL。表使用 UUIDv7 ID、`TIMESTAMPTZ` UTC、JSONB 明确 schema。
+任务属于 gateway 独占数据库 `cairn_gateway` 的追加迁移（golang-migrate 管理，不修改 `0001`；迁移/运行时角色分离，运行时无 DDL）；GORM v2 是唯一业务 SQL/事务 API：常规 CRUD 用模型，claim/租约/CAS/事件序号分配用同事务参数化 Raw/Exec/Clauses（pgx 仅平台驱动/连接池细节）。表使用 UUIDv7 ID、`TIMESTAMPTZ` UTC、JSONB 明确 schema。
 
 ```sql
 CREATE TABLE tasks (

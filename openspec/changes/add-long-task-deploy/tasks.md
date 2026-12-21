@@ -12,7 +12,7 @@
 
 - [ ] 2.1 新增 `go/migrations/gateway/0002_create_task_tables.sql`（tasks 含 `state`/`lease_until`/`attempt`/`heartbeat_at`/`next_run_at`/`dedupe_key`/`error_code`/`payload`/`last_event_seq`、task_events、队列/租约/dedupe/list 索引；UUIDv7/TIMESTAMPTZ/JSONB）与 golang-migrate + embed、migration 测试（空库/上一版本升级/重复/dirty 阻断/约束与索引验证）；更新 `docs/database.md`
 - [ ] 2.2 实现 gateway task domain（Task/TaskStatus/TaskEvent、合法迁移、重试分类/退避计算、取消规则、归属/幂等规则、端口）与纯单测
-- [ ] 2.3 实现 repository（GORM v2 常规 CRUD + pgx v5 `FOR UPDATE SKIP LOCKED` claim/租约续期 CAS/终态 CAS/恢复扫描/事件 seq 分配/人工重试、列表分页、row mapper、SQLSTATE 翻译：`23505`→CONFLICT、`40001`/`40P01` 有界重试、WithTx）与 testcontainers-go 自定义 PostgreSQL 17（或 `TEST_DATABASE_URL`）集成测试（正/反/并发 claim 不双跑/约束冲突/查询计划）
+- [ ] 2.3 实现 repository（GORM v2 模型 + 同事务参数化 Raw/Exec/Clauses（`FOR UPDATE SKIP LOCKED` claim/租约续期 CAS/终态 CAS/恢复扫描/事件 seq 分配/人工重试）、列表分页、row mapper、SQLSTATE 翻译：`23505`→CONFLICT、`40001`/`40P01` 有界重试、WithinTransaction/FromContext）与 testcontainers-go 自定义 PostgreSQL 17（或 `TEST_DATABASE_URL`）集成测试（正/反/并发 claim 不双跑/约束冲突/查询计划）
 - [ ] 2.4 实现 task handler/API：`POST /v1/tasks`（幂等 202/200/409/400/413/403）、`GET /v1/tasks`、`GET /v1/tasks/{id}`、`POST /v1/tasks/{id}/cancel`；httptest 覆盖 200/202/400/401/403/404/409/413
 
 ## 3. Worker、执行器、取消与恢复

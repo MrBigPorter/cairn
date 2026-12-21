@@ -33,7 +33,7 @@
 ```text
 go/cmd/gateway/main.go                     # 进程入口：flags/信号/退出码
 go/internal/apps/gateway/
-  app/                                     # composition root：Viper 配置→logger→PostgreSQL 17 连接池→schema/扩展校验→repositories(GORM/pgx)→agent client→services→handlers
+  app/                                     # composition root：Viper 配置→logger→PostgreSQL 17 连接池→schema/扩展校验→repositories(GORM)→agent client→services→handlers
   config/                                  # gateway 配置聚合与校验
   router/                                  # gin.New、固定全局中间件顺序、health/ready 路由与路由组注册
 go/internal/modules/conversation/
@@ -55,7 +55,7 @@ go/internal/modules/conversation/
   repository/
     session_repository.go message_repository.go message_event_repository.go
     approval_repository.go handoff_repository.go idempotency_repository.go
-    transaction.go mappers.go  # WithTx（pgx.Tx/GORM 事务）、row↔domain、PostgreSQL SQLSTATE/GORM ErrRecordNotFound→领域错误
+    transaction.go mappers.go  # WithinTransaction/FromContext（GORM 事务）、row↔domain、PostgreSQL SQLSTATE/GORM ErrRecordNotFound→领域错误
   client/agent_client.go    # 调 agent /v1/chat（流式）、携带内部令牌/principal/deadline/idempotency，翻译错误
   # 鉴权适配在 modules/identity/handler；通用中间件（含 internal guard、metrics/trace 注入）在 platform/middleware；路由组注册在 apps/gateway/router
 go/internal/modules/audit/
@@ -99,7 +99,7 @@ python/tests/{unit,integration,contract,e2e,fakes}/
 
 ### D2 数据模型（gateway PostgreSQL 17，`0001_create_state_tables.sql`）
 
-- gateway 独占数据库 `cairn_gateway`（cairn-gateway 迁移目录 `go/migrations/gateway/` 与专属迁移/运行时角色；运行时角色无 DDL 权限）；常规 CRUD 使用 GORM v2，涉及 `SELECT ... FOR UPDATE`、自增序号分配、CAS 与批量查询走 pgx v5 参数化 SQL；生产禁止 `AutoMigrate`，DDL 只存在于 golang-migrate 版本化迁移文件中。
+- gateway 独占数据库 `cairn_gateway`（cairn-gateway 迁移目录 `go/migrations/gateway/` 与专属迁移/运行时角色；运行时角色无 DDL 权限）；GORM v2 是唯一业务 SQL/事务 API：常规 CRUD 用模型，涉及 `SELECT ... FOR UPDATE`、自增序号分配、CAS 与批量查询在同一 GORM 事务内用参数化 Raw/Exec/Clauses；pgx 仅平台驱动/连接池细节；生产禁止 `AutoMigrate`，DDL 只存在于 golang-migrate 版本化迁移文件中。
 - 标识与类型约定：应用生成 UUIDv7 主键（`id UUID PRIMARY KEY`）；时间一律 `TIMESTAMPTZ` 存 UTC，JSON 字段使用 `JSONB` 并约束明确 schema；字符串长度/状态枚举用 `CHECK` 约束；所有唯一约束与查询索引以 `tenant_id`/`principal_id`/`session_id` 为前缀。所有 SQL 接收 `ctx` 并受请求 deadline/statement_timeout 约束。
 - `sessions(id UUID PK, tenant_id TEXT NOT NULL DEFAULT 'default', principal_id TEXT NOT NULL, title TEXT, summary TEXT, summary_until_seq BIGINT, total_input_tokens BIGINT NOT NULL DEFAULT 0, total_output_tokens BIGINT NOT NULL DEFAULT 0, total_cost_micros BIGINT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL, status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','paused')))`；索引 `idx_sessions_principal_updated (principal_id, updated_at DESC)`。`sessions` 行兼作回合互斥锁对象：回合开始时短事务 `SELECT ... FOR UPDATE` 更新状态/分配序号，不在 DB 事务内持有长流。
 - `messages(id UUID PK, tenant_id TEXT NOT NULL DEFAULT 'default', session_id UUID NOT NULL REFERENCES sessions(id), seq BIGINT NOT NULL, role TEXT NOT NULL CHECK(role IN ('user','assistant','tool','system','operator')), content TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('streaming','done','cancelled','error')), finish_reason TEXT, error_code TEXT, usage_json JSONB, metadata_json JSONB, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL)`；`CONSTRAINT uq_messages_session_seq UNIQUE(session_id, seq)`；索引 `idx_messages_session_seq (session_id, seq)`；部分唯一索引 `uq_messages_session_streaming ON messages(session_id) WHERE status='streaming'` 保证同一会话最多一条进行中助手消息（跨实例/重启兜底，进程内仍有 per-session mutex）。用户消息 `status='done'`；助手消息开始时 `streaming`；操作员人工回复 role=`operator`、`status='done'`。

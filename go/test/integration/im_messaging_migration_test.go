@@ -8,9 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"github.com/MrBigPorter/cairn/go/internal/platform/database"
 	gatewaymigrations "github.com/MrBigPorter/cairn/go/migrations/gateway"
@@ -29,7 +27,7 @@ type messagingActor struct {
 	ParticipantID string
 }
 
-func setupIMB2MigrationDatabase(t *testing.T) (string, *pgxpool.Pool) {
+func setupIMB2MigrationDatabase(t *testing.T) (string, *integrationDB) {
 	t.Helper()
 	dbURL := createTempDatabase(t, testDatabaseURL(t))
 	if err := database.MigrateUp(dbURL, gatewaymigrations.Files); err != nil {
@@ -38,7 +36,7 @@ func setupIMB2MigrationDatabase(t *testing.T) (string, *pgxpool.Pool) {
 	return dbURL, openMigrationTestPool(t, dbURL)
 }
 
-func createMessagingActors(t *testing.T, pool *pgxpool.Pool, appCode string, count int) (string, []messagingActor) {
+func createMessagingActors(t *testing.T, pool *integrationDB, appCode string, count int) (string, []messagingActor) {
 	t.Helper()
 	appID := queryID(t, pool, `INSERT INTO apps (code, name) VALUES ($1, $1) RETURNING id::text`, appCode)
 	actors := make([]messagingActor, 0, count)
@@ -58,41 +56,38 @@ func assertSQLState(t *testing.T, err error, wantCode string) {
 	if err == nil {
 		t.Fatalf("error = nil, want PostgreSQL SQLSTATE %s", wantCode)
 	}
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) {
-		t.Fatalf("error = %v, want *pgconn.PgError with SQLSTATE %s", err, wantCode)
+	got := database.SQLState(err)
+	if got == "" {
+		t.Fatalf("error = %v, want SQLSTATE %s", err, wantCode)
 	}
-	if pgErr.Code != wantCode {
-		t.Fatalf("SQLSTATE = %s (%s), want %s", pgErr.Code, pgErr.Message, wantCode)
+	if got != wantCode {
+		t.Fatalf("SQLSTATE = %s, want %s", got, wantCode)
 	}
 }
 
-func expectSQLFailureCode(t *testing.T, pool *pgxpool.Pool, name, wantCode, query string, args ...any) {
+func expectSQLFailureCode(t *testing.T, pool *integrationDB, name, wantCode, query string, args ...any) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
-		_, err := pool.Exec(context.Background(), query, args...)
+		err := pool.Exec(context.Background(), query, args...)
 		assertSQLState(t, err, wantCode)
 	})
 }
 
-func expectRuntimeSQLFailureCode(t *testing.T, pool *pgxpool.Pool, name, wantCode, query string, args ...any) {
+func expectRuntimeSQLFailureCode(t *testing.T, pool *integrationDB, name, wantCode, query string, args ...any) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		ctx := context.Background()
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatalf("begin runtime tx: %v", err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		if _, err := tx.Exec(ctx, `SET LOCAL ROLE cairn_runtime`); err != nil {
-			t.Fatalf("set local role: %v", err)
-		}
-		_, err = tx.Exec(ctx, query, args...)
+		err := pool.gorm.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Exec(`SET LOCAL ROLE cairn_runtime`).Error; err != nil {
+				return err
+			}
+			return tx.Exec(query, args...).Error
+		})
 		assertSQLState(t, err, wantCode)
 	})
 }
 
-func constraintExists(t *testing.T, pool *pgxpool.Pool, name string) bool {
+func constraintExists(t *testing.T, pool *integrationDB, name string) bool {
 	t.Helper()
 	var exists bool
 	if err := pool.QueryRow(context.Background(),
@@ -102,12 +97,12 @@ func constraintExists(t *testing.T, pool *pgxpool.Pool, name string) bool {
 	return exists
 }
 
-func tableColumnNames(t *testing.T, pool *pgxpool.Pool, table string) []string {
+func tableColumnNames(t *testing.T, pool *integrationDB, table string) []string {
 	t.Helper()
-	rows, err := pool.Query(context.Background(), `SELECT column_name
+	rows, err := pool.gorm.WithContext(context.Background()).Raw(`SELECT column_name
 		FROM information_schema.columns
 		WHERE table_schema = 'public' AND table_name = $1
-		ORDER BY ordinal_position`, table)
+		ORDER BY ordinal_position`, table).Rows()
 	if err != nil {
 		t.Fatalf("query columns for %s: %v", table, err)
 	}
@@ -468,51 +463,51 @@ func TestIMB2MigrationConstraints(t *testing.T) {
 		secondAppID, actors[0].PrincipalID, secondMessageID)
 
 	ctx := context.Background()
-	crossAppTx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin deferred cross-app FK tx: %v", err)
+	crossAppTx := pool.gorm.WithContext(ctx).Begin()
+	if crossAppTx.Error != nil {
+		t.Fatalf("begin deferred cross-app FK tx: %v", crossAppTx.Error)
 	}
-	defer func() { _ = crossAppTx.Rollback(ctx) }()
-	if _, err := crossAppTx.Exec(ctx, `INSERT INTO message_idempotency
+	defer func() { _ = crossAppTx.Rollback().Error }()
+	if err := crossAppTx.Exec(`INSERT INTO message_idempotency
 		(app_id, principal_id, operation, idempotency_key_hash, request_hash, message_id)
 		VALUES ($1::uuid, $2::uuid, 'CROSS_APP', decode(repeat('0d', 32), 'hex'), decode(repeat('0e', 32), 'hex'), $3::uuid)`,
-		appID, actors[0].PrincipalID, secondMessageID); err != nil {
+		appID, actors[0].PrincipalID, secondMessageID).Error; err != nil {
 		t.Fatalf("deferred cross-app message FK insert inside tx error = %v", err)
 	}
-	assertSQLState(t, crossAppTx.Commit(ctx), "23503")
+	assertSQLState(t, crossAppTx.Commit().Error, "23503")
 
-	missingMessageTx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin deferred FK tx: %v", err)
+	missingMessageTx := pool.gorm.WithContext(ctx).Begin()
+	if missingMessageTx.Error != nil {
+		t.Fatalf("begin deferred FK tx: %v", missingMessageTx.Error)
 	}
-	defer func() { _ = missingMessageTx.Rollback(ctx) }()
-	if _, err := missingMessageTx.Exec(ctx, `INSERT INTO message_idempotency
+	defer func() { _ = missingMessageTx.Rollback().Error }()
+	if err := missingMessageTx.Exec(`INSERT INTO message_idempotency
 		(app_id, principal_id, operation, idempotency_key_hash, request_hash, message_id)
 		VALUES ($1::uuid, $2::uuid, 'MISSING', decode(repeat('09', 32), 'hex'), decode(repeat('0a', 32), 'hex'), gen_random_uuid())`,
-		appID, actors[0].PrincipalID); err != nil {
+		appID, actors[0].PrincipalID).Error; err != nil {
 		t.Fatalf("deferred FK insert inside tx error = %v", err)
 	}
-	assertSQLState(t, missingMessageTx.Commit(ctx), "23503")
+	assertSQLState(t, missingMessageTx.Commit().Error, "23503")
 
-	claimTx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin claim tx: %v", err)
+	claimTx := pool.gorm.WithContext(ctx).Begin()
+	if claimTx.Error != nil {
+		t.Fatalf("begin claim tx: %v", claimTx.Error)
 	}
-	defer func() { _ = claimTx.Rollback(ctx) }()
+	defer func() { _ = claimTx.Rollback().Error }()
 	claimedMessageID := queryID(t, pool, `SELECT gen_random_uuid()::text`)
-	if _, err := claimTx.Exec(ctx, `INSERT INTO message_idempotency
+	if err := claimTx.Exec(`INSERT INTO message_idempotency
 		(app_id, principal_id, operation, idempotency_key_hash, request_hash, message_id)
 		VALUES ($1::uuid, $2::uuid, 'SEND_MESSAGE', decode(repeat('0b', 32), 'hex'), decode(repeat('0c', 32), 'hex'), $3::uuid)`,
-		appID, actors[1].PrincipalID, claimedMessageID); err != nil {
+		appID, actors[1].PrincipalID, claimedMessageID).Error; err != nil {
 		t.Fatalf("claim insert before message error = %v", err)
 	}
-	if _, err := claimTx.Exec(ctx, `INSERT INTO messages
+	if err := claimTx.Exec(`INSERT INTO messages
 		(id, app_id, conversation_id, seq, sender_participant_id, type, content, meta)
 		VALUES ($1::uuid, $2::uuid, $3::uuid, 20, $4::uuid, 'TEXT', 'claimed', '{}'::jsonb)`,
-		claimedMessageID, appID, groupID, p0); err != nil {
+		claimedMessageID, appID, groupID, p0).Error; err != nil {
 		t.Fatalf("message insert after claim error = %v", err)
 	}
-	if err := claimTx.Commit(ctx); err != nil {
+	if err := claimTx.Commit().Error; err != nil {
 		t.Fatalf("claim + message commit error = %v", err)
 	}
 }
@@ -585,36 +580,33 @@ func TestRuntimeRolePrivileges(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	runtimeTx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin runtime DML tx: %v", err)
+	runtimeTx := pool.gorm.WithContext(ctx).Begin()
+	if runtimeTx.Error != nil {
+		t.Fatalf("begin runtime DML tx: %v", runtimeTx.Error)
 	}
-	if _, err := runtimeTx.Exec(ctx, `SET LOCAL ROLE cairn_runtime`); err != nil {
-		_ = runtimeTx.Rollback(ctx)
+	defer func() { _ = runtimeTx.Rollback().Error }()
+	if err := runtimeTx.Exec(`SET LOCAL ROLE cairn_runtime`).Error; err != nil {
 		t.Fatalf("set local role: %v", err)
 	}
 	runtimeConversationID := queryIDFromTx(t, runtimeTx, `INSERT INTO conversations
 		(app_id, type, name, created_by_participant_id)
 		VALUES ($1::uuid, 'SUPPORT', 'Runtime support', $2::uuid) RETURNING id::text`, appID, p0)
-	if _, err := runtimeTx.Exec(ctx, `INSERT INTO conversation_members (conversation_id, participant_id, app_id, role)
-		VALUES ($1::uuid, $2::uuid, $3::uuid, 'MEMBER')`, runtimeConversationID, p0, appID); err != nil {
-		_ = runtimeTx.Rollback(ctx)
+	if err := runtimeTx.Exec(`INSERT INTO conversation_members (conversation_id, participant_id, app_id, role)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'MEMBER')`, runtimeConversationID, p0, appID).Error; err != nil {
 		t.Fatalf("runtime member insert: %v", err)
 	}
-	if _, err := runtimeTx.Exec(ctx, `INSERT INTO conversation_sequences (conversation_id, app_id)
-		VALUES ($1::uuid, $2::uuid)`, runtimeConversationID, appID); err != nil {
-		_ = runtimeTx.Rollback(ctx)
+	if err := runtimeTx.Exec(`INSERT INTO conversation_sequences (conversation_id, app_id)
+		VALUES ($1::uuid, $2::uuid)`, runtimeConversationID, appID).Error; err != nil {
 		t.Fatalf("runtime sequence insert: %v", err)
 	}
 	runtimeMessageID := queryIDFromTx(t, runtimeTx, `INSERT INTO messages
 		(app_id, conversation_id, seq, sender_participant_id, type, content, meta)
 		VALUES ($1::uuid, $2::uuid, 1, $3::uuid, 'TEXT', 'runtime', '{}'::jsonb) RETURNING id::text`,
 		appID, runtimeConversationID, p0)
-	if _, err := runtimeTx.Exec(ctx, `INSERT INTO message_idempotency
+	if err := runtimeTx.Exec(`INSERT INTO message_idempotency
 		(app_id, principal_id, operation, idempotency_key_hash, request_hash, message_id)
 		VALUES ($1::uuid, $2::uuid, 'SEND_MESSAGE', decode(repeat('11', 32), 'hex'), decode(repeat('12', 32), 'hex'), $3::uuid)`,
-		appID, actors[0].PrincipalID, runtimeMessageID); err != nil {
-		_ = runtimeTx.Rollback(ctx)
+		appID, actors[0].PrincipalID, runtimeMessageID).Error; err != nil {
 		t.Fatalf("runtime idempotency insert: %v", err)
 	}
 	for _, query := range []string{
@@ -622,12 +614,11 @@ func TestRuntimeRolePrivileges(t *testing.T) {
 		`UPDATE conversation_members SET muted_until = now() WHERE conversation_id = '` + runtimeConversationID + `'`,
 		`UPDATE conversation_sequences SET last_seq = 1, last_activity_at = now() WHERE conversation_id = '` + runtimeConversationID + `'`,
 	} {
-		if _, err := runtimeTx.Exec(ctx, query); err != nil {
-			_ = runtimeTx.Rollback(ctx)
+		if err := runtimeTx.Exec(query).Error; err != nil {
 			t.Fatalf("runtime allowed update failed: %v", err)
 		}
 	}
-	if err := runtimeTx.Commit(ctx); err != nil {
+	if err := runtimeTx.Commit().Error; err != nil {
 		t.Fatalf("commit runtime DML tx: %v", err)
 	}
 
@@ -657,10 +648,10 @@ func TestRuntimeRolePrivileges(t *testing.T) {
 		`ALTER TABLE messages ADD COLUMN tampered text`)
 }
 
-func queryIDFromTx(t *testing.T, tx pgx.Tx, query string, args ...any) string {
+func queryIDFromTx(t *testing.T, tx *gorm.DB, query string, args ...any) string {
 	t.Helper()
 	var id string
-	if err := tx.QueryRow(context.Background(), query, args...).Scan(&id); err != nil {
+	if err := tx.Raw(query, args...).Row().Scan(&id); err != nil {
 		t.Fatalf("query %q: %v", query, err)
 	}
 	return id
@@ -716,7 +707,7 @@ func TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty(t *testing.T)
 	if version != 3 || !dirty {
 		t.Fatalf("schema_migrations after failed 0003 = version %d dirty %v, want version 3 dirty true", version, dirty)
 	}
-	probe := database.NewSchemaProbe(pool, 3)
+	probe := database.NewSchemaProbe(pool.gorm, 3)
 	if err := probe.Check(ctx); !errors.Is(err, database.ErrSchemaDirty) {
 		t.Fatalf("probe after failed 0003 = %v, want ErrSchemaDirty", err)
 	}
@@ -724,7 +715,7 @@ func TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty(t *testing.T)
 		t.Fatal("MigrateUp() with dirty schema succeeded, want error")
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE schema_migrations SET version = 2, dirty = false`); err != nil {
+	if err := pool.Exec(ctx, `UPDATE schema_migrations SET version = 2, dirty = false`); err != nil {
 		t.Fatalf("recover dirty schema_migrations: %v", err)
 	}
 	if err := database.MigrateUp(dbURL, gatewaymigrations.Files); err != nil {

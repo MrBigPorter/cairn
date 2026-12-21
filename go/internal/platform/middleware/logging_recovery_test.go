@@ -185,6 +185,36 @@ func TestAccessLogAndRecovery_NeverLogHeadersBodyOrQueryCredentials(t *testing.T
 	}
 }
 
+// Req: IM 运行时、迁移与生产安全基线
+// Type: positive
+func TestRecovery_SetsPanicMarkerAndSafeLogFields(t *testing.T) {
+	logs := newTestLogBuffer(t)
+	var marked bool
+	engine := newTestEngine(func(c *gin.Context) {
+		c.Next()
+		_, marked = c.Get(panicMarkerKey)
+	}, Recovery(logs.logger), RequestID)
+	engine.GET("/panic-marker", func(*gin.Context) {
+		panic("marker panic")
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/panic-marker", nil)
+	req.Header.Set("X-Request-Id", "req-panic-marker")
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	if !marked {
+		t.Fatal("panic marker was not set on gin context")
+	}
+	entry := lastLogEntry(t, logs.buf.Bytes())
+	if entry["error_code"] != "INTERNAL_ERROR" || entry["error_type"] != "panic" {
+		t.Fatalf("panic log lacks safe error fields: %v", entry)
+	}
+}
+
 func lastLogEntry(t *testing.T, raw []byte) map[string]any {
 	t.Helper()
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")

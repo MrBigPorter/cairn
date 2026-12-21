@@ -1,6 +1,6 @@
 ## Purpose
 
-为 Agent 对话提供服务端持久化的会话状态与可靠消息生命周期：Go 网关作为唯一写者把 session、消息、事件与幂等键存入其独占的 PostgreSQL 17 数据库 `cairn_gateway`（GORM v2 + pgx v5，golang-migrate 版本化迁移），保证顺序、幂等、取消落库、并发回合互斥与重启恢复，让无状态流式对话升级为可恢复、可审计的完整闭环。
+为 Agent 对话提供服务端持久化的会话状态与可靠消息生命周期：Go 网关作为唯一写者把 session、消息、事件与幂等键存入其独占的 PostgreSQL 17 数据库 `cairn_gateway`（GORM v2 统一业务 SQL/事务、golang-migrate 版本化迁移；pgx 仅平台驱动/连接池细节），保证顺序、幂等、取消落库、并发回合互斥与重启恢复，让无状态流式对话升级为可恢复、可审计的完整闭环。
 
 ## ADDED Requirements
 

@@ -5,7 +5,7 @@
 ## ADDED Requirements
 
 ### Requirement: 任务持久化与状态机
-系统 SHALL 在 Go gateway 独占的 PostgreSQL 17 数据库 `cairn_gateway` 持久化任务记录（类型、归属 principal/tenant、payload、state、attempt、max_retries、next_run_at、lease_until、heartbeat_at、worker_id、dedupe_key、progress、result、error_code、时间戳）与有序任务事件（golang-migrate 版本化迁移；GORM v2 常规 CRUD + pgx v5 锁/CAS/批量 SQL）；对外任务状态限于 `pending`、`running`、`succeeded`、`failed`、`cancelled`（`queued`/`retry` 映射为 `pending`），状态迁移 MUST 遵循合法路径（终态不可再变）；输入与结果 SHALL 有大小上限且不存密钥/明文敏感字段。系统 SHALL 提供提交、查询与列表接口，仅任务所属 principal 可访问（越权返回 `403`/`404`）。
+系统 SHALL 在 Go gateway 独占的 PostgreSQL 17 数据库 `cairn_gateway` 持久化任务记录（类型、归属 principal/tenant、payload、state、attempt、max_retries、next_run_at、lease_until、heartbeat_at、worker_id、dedupe_key、progress、result、error_code、时间戳）与有序任务事件（golang-migrate 版本化迁移；GORM v2 模型/同事务参数化 Raw SQL（pgx 仅平台驱动））；对外任务状态限于 `pending`、`running`、`succeeded`、`failed`、`cancelled`（`queued`/`retry` 映射为 `pending`），状态迁移 MUST 遵循合法路径（终态不可再变）；输入与结果 SHALL 有大小上限且不存密钥/明文敏感字段。系统 SHALL 提供提交、查询与列表接口，仅任务所属 principal 可访问（越权返回 `403`/`404`）。
 
 #### Scenario: 提交并成功完成（正面）
 - **WHEN** 客户端提交合法的 `agent_chat` 任务且执行成功

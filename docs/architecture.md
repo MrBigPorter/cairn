@@ -189,7 +189,7 @@
 
 ### 7.1 分层与依赖规则
 
-> 以下 Go 分层与目录是**目标结构**，自 `add-platform-architecture` 冻结并经过 `clarify-go-module-layering` 细化；当前代码尚未迁移（仍为 `internal/gateway/{domain,handler,...}`），迁移由后续独立 change 按 §7.2 归属表与 [add-platform-architecture/design.md](../openspec/changes/add-platform-architecture/design.md) 的映射一次整体搬迁现有 gateway 模块。**过渡期统一规则**：迁移 change 完成前，现有 gateway 模块（identity、im 及 B2 后续 service/repository/handler）统一留在 `internal/gateway` 白名单，不为同一模块并行创建 `internal/modules` 副本；迁移时一次整体搬迁。白名单外的新模块/新进程才按目标结构落位；由 `go/test/architecture` 自动检查。
+> 以下 Go 分层与目录自 `add-platform-architecture` 冻结并经过 `clarify-go-module-layering` 细化；`migrate-go-module-layout` 已完成整体迁移，现行代码落位 `internal/platform`、`internal/modules/{identity,im,audit}` 与 `internal/apps/{gateway,identityctl,migrate}`，`internal/gateway` 与旧 `transport/`/`gateway/middleware` 已删除。目录白名单与 legacy 例外均已清零，`go/test/architecture` 拒绝重建 `gateway/**` 或泛名目录；新增代码直接按目标结构落位。
 
 - **三层结构**：
   - `internal/platform/<concern>`：跨服务通用基础设施（config/logging/apperror/response/httpx/requestcontext/requestid/middleware/database/cache/bloom/objectstore/httpclient/worker/resilience/metrics/tracing/websocket/redaction/identifier/clock/crypto/version/pagination/testsupport 等）；**不放业务**，不 import `modules/ apps/ cmd/`。
@@ -203,13 +203,13 @@
 - **Platform**：只放跨服务基础设施与无业务小工具（见 §7.2 与 [go-engineering.md](standards/go-engineering.md) §2–§5）；不设 `go/pkg/`、顶层 `models/`/`model/`、`errors/`、`response/`、`middleware/`、`cache/`、`bloom/`、`common/`、`shared/`、`utils/`、`helpers/`、`misc/`。
 - **Composition root**：Go `apps/<process>/app`（`cmd/<process>/main.go` 只处理 flags、信号与退出码）；Python `api/app.py` 的 `create_app()`。显式构造函数注入，禁止包级可变单例/隐式 service locator/import 时读环境变量或连 DB；不引入 DI 容器、装饰器或反射式模块扫描。模块通过只接收路由接口的注册方法暴露路由（如 `Register(gin.IRoutes)`），由 `apps/<process>/router` 显式调用。
 - **依赖方向**：`handler → service → domain ← repository/infra`；domain 不 import service/api/infra；repository/infra 不 import handler。`apps/<service>/router` 只依赖模块暴露的路由注册接口、已构造中间件与进程级探针依赖，不 import repository、不碰 DB/业务 service。
-- **跨模块规则**：禁止 import 其他模块的 repository/service/handler，禁止直接用其他模块 domain 实体做业务，禁止跨模块 JOIN。消费方在自己 `domain` 定义中性端口（只用 ID/基础类型/中性 DTO），提供方在 `adapter/` 实现；**唯一允许的跨模块 import 是提供方 adapter 引用消费方 `domain` 端口接口**（如 im 实现 identity 的 `ParticipantProvisioner`、audit adapter 实现业务模块的审计端口），并在 `apps/<service>/app` 注入，不得形成包循环。跨模块请求身份/作用域只走 `platform/requestcontext`（identity 写入中性字段 `app_id/principal_id/type/scopes`，其他模块只读），不 import 其他模块 handler/middleware；当前迁移前 identity 鉴权中间件在 `internal/gateway/middleware/authentication.go` 自建请求身份 context，属过渡实现，迁移时改为协议适配归 `modules/identity/handler` 并写入 `platform/requestcontext`。审计事件由业务模块在自身 domain 定义审计端口由 `modules/audit/adapter` 实现，禁止业务模块直接 import audit service/handler 或自写 `audit_events` SQL。
+- **跨模块规则**：禁止 import 其他模块的 repository/service/handler，禁止直接用其他模块 domain 实体做业务，禁止跨模块 JOIN。消费方在自己 `domain` 定义中性端口（只用 ID/基础类型/中性 DTO），提供方在 `adapter/` 实现；**唯一允许的跨模块 import 是提供方 adapter 引用消费方 `domain` 端口接口**（如 im 实现 identity 的 `ParticipantProvisioner`、audit adapter 实现业务模块的审计端口），并在 `apps/<service>/app` 注入，不得形成包循环。跨模块请求身份/作用域只走 `platform/requestcontext`（identity 写入中性字段 `app_id/principal_id/principal_type/scopes/participant_id`，其他模块只读），不 import 其他模块 handler/middleware；identity 鉴权协议适配归 `modules/identity/handler` 并写入 `platform/requestcontext`，验签/回查/scope/participant 与资源授权判定在 identity service/domain。审计事件由业务模块在自身 domain 定义审计端口由 `modules/audit/adapter` 实现，禁止业务模块直接 import audit service/handler 或自写 `audit_events` SQL。
 - **Platform 依赖无环**：`apperror` 为叶子；`requestcontext/requestid/config/logging/redaction/identifier/clock/crypto/version/pagination` 不依赖 `httpx`/`middleware`；`middleware` 可依赖 `apperror/requestid/requestcontext/logging/redaction/response`；`httpx` 可依赖 `apperror/requestid/logging`；`response` 只依赖标准库，不 import Gin、`middleware`、`requestcontext` 与 `apperror`（错误体统一由 `apperror` 写）；`database` 不依赖 HTTP 层；`testsupport` 仅供测试导入，可依赖测试库与其他 `platform/*`（含 `httpx`/`cache`/`bloom`）。完整矩阵见 [go-engineering.md](standards/go-engineering.md) §2 与 change design。
 - **数据边界**：DTO / domain model / DB row 分离并有显式 mapper；Python 不持有 Go 数据库连接；Go 优先由 gateway service 持有状态，避免 Python 与 gateway 循环同步调用；SQL 只在 repository。
 
-### 7.2 目标目录结构（迁移目标，后续由独立 change 落地）
+### 7.2 目标目录结构（当前布局与预留归位）
 
-本树是全仓库唯一完整目标目录说明；`README.md` 目录章节只列当前内容并链接本节。**当前已存在：`cmd/{gateway,identityctl,migrate}`、`internal/apps/{gateway/{app,router},identityctl/app,migrate/app}`、`internal/gateway/*`、`internal/platform/{apperror,config,database,httpx,logging,middleware,redaction,requestid,response,version}`、`migrations/gateway/`、`test/{architecture,integration,contract}/`；其余目录为冻结的迁移目标或预留归位点，预留项不提交空目录、不提前实现，首次落地由对应 OpenSpec change 创建。** 当前实现到目标的映射见本节迁移归属表、[add-platform-architecture/design.md](../openspec/changes/add-platform-architecture/design.md) 与 [naming-conventions.md](standards/naming-conventions.md) §2–§3。
+本树是全仓库唯一完整目标目录说明；`README.md` 目录章节只列当前内容并链接本节。**当前已存在：`cmd/{gateway,identityctl,migrate}`、`internal/apps/{gateway/{app,router},identityctl/app,migrate/app}`、`internal/modules/{identity/{domain,service,repository,token,handler},im/{domain,repository,adapter},audit/adapter}`、`internal/platform/{apperror,config,database,httpx,logging,middleware,redaction,requestcontext,requestid,response,version}`、`migrations/gateway/`、`test/{architecture,integration,contract}/`；`internal/gateway` 已删除。** 其余目录为冻结的预留归位点，不提交空目录、不提前实现，首次落地由对应 OpenSpec change 创建。迁移落点见本节归属表、[migrate-go-module-layout/design.md](../openspec/changes/migrate-go-module-layout/design.md) 与 [naming-conventions.md](standards/naming-conventions.md) §2–§3。
 
 ```text
 go/
@@ -226,7 +226,7 @@ go/
   │   ├── apperror/                   # 错误类型、契约错误码、分类/包装、FromError、统一错误信封写出
   │   ├── response/                   # 成功响应：JSON、无内容、SSE/流式、响应头
   │   ├── httpx/                      # Gin 进程级配置、NewEngine、严格路由、BindJSON/校验、404/405
-  │   ├── requestcontext/             # 跨模块唯一请求身份通道：req_id/session_id/deadline/中性 principal(app_id/principal_id/type/scopes)/trace
+  │   ├── requestcontext/             # 跨模块唯一请求身份通道：req_id/session_id/deadline/中性 principal(app_id/principal_id/principal_type/scopes/participant_id)/trace
   │   ├── requestid/                  # 中性叶子包：仅存取请求关联 ID，不承载 principal/作用域
   │   ├── middleware/                 # 通用中间件：recover/request-id/logging/CORS/rate-limit/timeout/body-limit/readiness/幂等头解析
   │   ├── websocket/                  # 预留：WS upgrade/读写 deadline/ping-pong/连接生命周期（业务 hub 在 modules/im）
@@ -277,7 +277,7 @@ go/
   │   │   └── client/
   │   ├── task/                       # 规划 I8：长任务状态机、worker、进度事件
   │   │   └── domain/ service/ repository/{,model/} handler/
-  │   ├── audit/                      # 规划：审计端口适配与存储（各服务自有 audit_events 表）
+  │   ├── audit/                      # 已落地 adapter（实现业务模块 domain 审计端口）；domain/service/repository/handler 按后续查询需求预留（各服务自有 audit_events 表）
   │   │   ├── domain/ service/ repository/{,model/} handler/（查询需要时）
   │   │   └── adapter/                # 实现业务模块 domain 定义的审计端口，经本模块 repository 写表
   │   └── <新能力>/                    # 先走 OpenSpec，再按同一模板新增
@@ -296,7 +296,7 @@ go/
   ├── toolservice/                    # 规划 I5
   └── ragservice/                     # 规划 I7
   test/
-  ├── architecture/                   # 架构边界测试：目录归属、import 方向、禁泛名目录（目标结构不设 transport/）、model 仅 repository 导入、过渡白名单
+  ├── architecture/                   # 架构边界测试：目录归属（拒绝 gateway/**）、import 方向（跨模块仅 adapter→domain）、禁泛名目录（不设 transport/）、model 仅 repository 导入，无白名单/例外
   ├── integration/                    # 真实 PostgreSQL 17 / 完整链路
   └── contract/                       # contracts/*.json 契约
 python/
@@ -314,11 +314,11 @@ scripts/ops/      # 运维/演练脚本（kebab-case）
 mock/             # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test，禁止 prod）
 ```
 
-#### 现有 `internal/gateway/*` → 目标目录归属（迁移参考，本阶段不执行）
+#### `internal/gateway/*` → 目标目录归属（`migrate-go-module-layout` 已完成）
 
-> 下表只说明过渡白名单中各目录最终搬到哪里与如何拆分；迁移由后续独立 change 一次整体执行，迁移前不并行创建 `internal/modules` 副本。目标结构不设通用 `transport/` 目录，`transport/` 与 `gateway/middleware` 仅为过渡路径，不得作为新代码模板。
+> 下表记录已完成的迁移落点；原 `internal/gateway/` 整树已删除，`transport/` 与 `gateway/middleware` 不再存在，目录白名单清零。目标结构不设通用 `transport/` 目录，也不得重建 `internal/gateway`。
 
-| 现有位置（`internal/gateway/` 下） | 目标位置 | 归属与拆分说明 |
+| 原位置（已删除的 `internal/gateway/` 下） | 现行位置 | 归属与拆分说明 |
 |---|---|---|
 | `domain/identity/` | `modules/identity/domain/` | 实体/值对象/领域错误/端口；迁移时清理 B1 路径基线例外 |
 | `service/identity/` | `modules/identity/service/` | 换票、鉴权、provisioning 用例与事务边界 |
@@ -333,7 +333,7 @@ mock/             # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test，�
 | `domain/im/`、`repository/im/`（含 `model/`） | `modules/im/{domain,repository}/` | 当前已有 domain/repository 的归属迁移 |
 | `service/im/`、`handler/im/`（B2 后续） | `modules/im/{service,handler}/` | 后续新增按模块竖切落位，handler 遵守 `<resource>_handler.go` + `<resource>_dto.go` + `errors.go` 布局 |
 
-迁移完成后上述过渡路径删除，`internal/gateway/*` 白名单清零；通用中间件保留在 `platform/middleware`，不保留 `gateway/middleware` 通用目录。
+上述迁移已完成，过渡路径全部删除；通用中间件保留在 `platform/middleware`，不保留 `gateway/middleware` 或 `transport/`。
 
 ### 7.3 统一错误治理
 
@@ -343,7 +343,7 @@ mock/             # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test，�
 
 ### 7.4 配置、上下文、中间件、migration、测试分层
 
-- 请求上下文显式传递 `req_id/session_id/deadline/principal/trace`：Go 使用 `platform/requestcontext` 中的中性类型承载（`app_id/principal_id/type/scopes` 仅为中性值，不引入模块类型），经 `context.Context` 传递；Python 使用 `RequestContext`，日志可用 contextvar 辅助。identity 模块负责写入，其他模块只读 `platform/requestcontext`，不得 import 其他模块 handler/middleware/domain。`platform/requestid` 是只存取请求关联 ID 的中性叶子包，不承载 principal 或作用域，也不替代 `platform/requestcontext`。当前迁移前 identity 鉴权中间件在 `internal/gateway/middleware/authentication.go` 自建请求身份 context，属过渡实现，迁移时按 §7.2 归属表替换。
+- 请求上下文显式传递 `req_id/session_id/deadline/principal/trace`：Go 使用 `platform/requestcontext` 中的中性类型承载（`app_id/principal_id/principal_type/scopes/participant_id` 仅为中性值，不引入模块类型），经 `context.Context` 传递；Python 使用 `RequestContext`，日志可用 contextvar 辅助。identity 模块负责写入，其他模块只读 `platform/requestcontext`，不得 import 其他模块 handler/middleware/domain。`platform/requestid` 是只存取请求关联 ID 的中性叶子包，不承载 principal 或作用域，也不替代 `platform/requestcontext`。identity 鉴权协议适配已归 `modules/identity/handler`，不再使用自建请求身份 context。
 - 配置在 `apps/<service>/config` 与 composition root 一次性加载为强类型对象并注入模块 Options，模块不读环境变量；Python 在 `create_app()` 注入。
 - 中间件顺序固定并写入 design：Recovery → RequestID → AccessLog → CORS → RateLimit → Timeout → BodyLimit → ReadinessGate → auth → handler；仅由 `apps/<service>/router` 注册一次，鉴权中间件是 `modules/identity/handler` 的协议适配，通用中间件在 `platform/middleware`；JSON 解码拒绝未知字段；SSE 路由逐事件 flush 并在断开时取消上游。
 - 缓存与布隆仅作加速，DB 是真相源：缓存不可用降级查 DB；布隆只做“肯定不存在”的负向判断，误判回源 DB，可从 DB 重建；均经端口注入，默认不引入 Redis；outbox 事件与状态同事务写库，由后台 worker 租约投递，不依赖内存 emit/MQ。

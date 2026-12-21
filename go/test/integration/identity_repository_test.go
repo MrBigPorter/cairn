@@ -8,47 +8,41 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	identitydomain "github.com/MrBigPorter/cairn/go/internal/gateway/domain/identity"
-	identityrepo "github.com/MrBigPorter/cairn/go/internal/gateway/repository/identity"
-	imrepo "github.com/MrBigPorter/cairn/go/internal/gateway/repository/im"
+	identitydomain "github.com/MrBigPorter/cairn/go/internal/modules/identity/domain"
+	identityrepo "github.com/MrBigPorter/cairn/go/internal/modules/identity/repository"
+	imadapter "github.com/MrBigPorter/cairn/go/internal/modules/im/adapter"
+	imrepo "github.com/MrBigPorter/cairn/go/internal/modules/im/repository"
 	"github.com/MrBigPorter/cairn/go/internal/platform/database"
 	gatewaymigrations "github.com/MrBigPorter/cairn/go/migrations/gateway"
 )
 
-func newRepositoryIntegrationPool(t *testing.T, databaseURL string) *pgxpool.Pool {
+func newRepositoryIntegrationDB(t *testing.T, databaseURL string) *integrationDB {
 	t.Helper()
-	pool, err := database.NewPool(testDatabaseConfig(databaseURL), "identity-repository-test")
-	if err != nil {
-		t.Fatalf("NewPool() error = %v", err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
+	return newIntegrationDB(t, databaseURL, "identity-repository-test")
 }
 
-func setupIdentityRepositoryDatabase(t *testing.T) (string, *pgxpool.Pool) {
+func setupIdentityRepositoryDatabase(t *testing.T) (string, *integrationDB) {
 	t.Helper()
 	maintenanceURL := testDatabaseURL(t)
 	dbURL := createTempDatabase(t, maintenanceURL)
 	if err := database.MigrateUp(dbURL, gatewaymigrations.Files); err != nil {
 		t.Fatalf("MigrateUp() error = %v", err)
 	}
-	return dbURL, newRepositoryIntegrationPool(t, dbURL)
+	return dbURL, newRepositoryIntegrationDB(t, dbURL)
 }
 
-func insertTestApp(t *testing.T, pool *pgxpool.Pool, code string) string {
+func insertTestApp(t *testing.T, pool *integrationDB, code string) string {
 	t.Helper()
 	return queryID(t, pool, `INSERT INTO apps (code, name) VALUES ($1, $1) RETURNING id::text`, code)
 }
 
-func insertTestSource(t *testing.T, pool *pgxpool.Pool, appID, provider, issuer string) {
+func insertTestSource(t *testing.T, pool *integrationDB, appID, provider, issuer string) {
 	t.Helper()
 	execSQL(t, pool, `INSERT INTO app_identity_sources (app_id, provider, issuer)
 		VALUES ($1::uuid, $2, $3)`, appID, provider, issuer)
 }
 
-func insertTestAPIKey(t *testing.T, pool *pgxpool.Pool, appID, name, rawKey string) string {
+func insertTestAPIKey(t *testing.T, pool *integrationDB, appID, name, rawKey string) string {
 	t.Helper()
 	prefix, ok := identitydomain.ParseAPIKey(rawKey)
 	if !ok {
@@ -71,17 +65,16 @@ type repositoryExchangeResult struct {
 
 func runRepositoryExchange(
 	ctx context.Context,
-	pool *pgxpool.Pool,
+	pool *integrationDB,
 	appID string,
 	input identitydomain.ExternalIdentityInput,
 	principalType identitydomain.PrincipalType,
 	displayName *string,
 ) (repositoryExchangeResult, error) {
-	txManager := database.NewTxManager(pool)
-	identityRepository := identityrepo.NewIdentityRepository(pool)
-	participantRepository := imrepo.NewParticipantRepository(pool)
+	identityRepository := identityrepo.NewIdentityRepository(pool.gorm)
+	participantRepository := imadapter.NewParticipantAdapter(imrepo.NewParticipantRepository(pool.gorm))
 	var result repositoryExchangeResult
-	err := txManager.WithinTransaction(ctx, func(txCtx context.Context) error {
+	err := database.WithinTransaction(ctx, pool.gorm, func(txCtx context.Context) error {
 		account, externalIdentity, err := identityRepository.EnsureAccountForExternalIdentity(txCtx, input)
 		if err != nil {
 			return err
@@ -114,7 +107,7 @@ func runRepositoryExchange(
 	return result, err
 }
 
-func countRows(t *testing.T, pool *pgxpool.Pool, table string) int {
+func countRows(t *testing.T, pool *integrationDB, table string) int {
 	t.Helper()
 	var count int
 	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM "+table).Scan(&count); err != nil {
@@ -141,14 +134,14 @@ func TestIdentityRepository_ConcurrentExchangeCreatesSingleIdentityRows(t *testi
 		wg.Add(1)
 		go func(index int) {
 			defer wg.Done()
-			pool, err := database.NewPool(testDatabaseConfig(dbURL), fmt.Sprintf("identity-repo-concurrent-%d", index))
+			workerDB, err := openIntegrationDB(dbURL, fmt.Sprintf("identity-repo-concurrent-%d", index))
 			if err != nil {
 				errs[index] = err
 				return
 			}
-			defer pool.Close()
+			defer workerDB.Close()
 			<-start
-			result, err := runRepositoryExchange(ctx, pool, appID,
+			result, err := runRepositoryExchange(ctx, workerDB, appID,
 				identitydomain.ExternalIdentityInput{Provider: "joymini", Issuer: "user", Subject: "42"},
 				identitydomain.PrincipalTypeHuman, testDisplayNamePtr("Joy User"))
 			results[index] = result
@@ -202,7 +195,7 @@ func TestIdentityRepository_SameAppKeysShareIdentityAndDifferentAppsIsolate(t *t
 	insertTestAPIKey(t, pool, app1, "joymini-admin", key2Raw)
 	insertTestAPIKey(t, pool, app2, "partner-client", key3Raw)
 
-	apiKeys := identityrepo.NewAPIKeyRepository(pool)
+	apiKeys := identityrepo.NewAPIKeyRepository(pool.gorm)
 	checkKey := func(raw string) identitydomain.APIKey {
 		t.Helper()
 		prefix, ok := identitydomain.ParseAPIKey(raw)
@@ -304,7 +297,7 @@ func TestAppIdentitySourceRepository_UnregisteredSourceHasNoWrites(t *testing.T)
 	_, pool := setupIdentityRepositoryDatabase(t)
 	appID := insertTestApp(t, pool, "joymini")
 	insertTestSource(t, pool, appID, "joymini", "user")
-	sourceRepo := identityrepo.NewAppIdentitySourceRepository(pool)
+	sourceRepo := identityrepo.NewAppIdentitySourceRepository(pool.gorm)
 
 	allowed, err := sourceRepo.Exists(context.Background(), appID, "joymini", "user")
 	if err != nil || !allowed {
@@ -330,10 +323,9 @@ func TestIdentityRepository_TransactionFailureRollsBackAllIdentityWrites(t *test
 	insertTestSource(t, pool, app1, "joymini", "user")
 	ctx := context.Background()
 
-	txManager := database.NewTxManager(pool)
-	identityRepository := identityrepo.NewIdentityRepository(pool)
-	participantRepository := imrepo.NewParticipantRepository(pool)
-	err := txManager.WithinTransaction(ctx, func(txCtx context.Context) error {
+	identityRepository := identityrepo.NewIdentityRepository(pool.gorm)
+	participantRepository := imadapter.NewParticipantAdapter(imrepo.NewParticipantRepository(pool.gorm))
+	err := database.WithinTransaction(ctx, pool.gorm, func(txCtx context.Context) error {
 		account, _, err := identityRepository.EnsureAccountForExternalIdentity(txCtx,
 			identitydomain.ExternalIdentityInput{Provider: "joymini", Issuer: "user", Subject: "42"})
 		if err != nil {
@@ -385,7 +377,7 @@ func TestAPIKeyRepository_RevokedKeyAndDatabaseFailure(t *testing.T) {
 	keyID := insertTestAPIKey(t, pool, appID, "revoked-client", rawKey)
 	execSQL(t, pool, `UPDATE api_keys SET status = 'REVOKED', revoked_at = now() WHERE id = $1::uuid`, keyID)
 
-	repo := identityrepo.NewAPIKeyRepository(pool)
+	repo := identityrepo.NewAPIKeyRepository(pool.gorm)
 	prefix, _ := identitydomain.ParseAPIKey(rawKey)
 	key, found, err := repo.FindByPrefix(context.Background(), prefix)
 	if err != nil || !found {
@@ -403,12 +395,12 @@ func TestAPIKeyRepository_RevokedKeyAndDatabaseFailure(t *testing.T) {
 	}
 
 	// Closed pool surfaces as persistence unavailable.
-	closedPool, err := database.NewPool(testDatabaseConfig(dbURL), "identity-repository-closed-test")
+	closedDB, closeDB, err := database.Open(testDatabaseConfig(dbURL), "identity-repository-closed-test")
 	if err != nil {
-		t.Fatalf("NewPool() error = %v", err)
+		t.Fatalf("database.Open() error = %v", err)
 	}
-	closedPool.Close()
-	closedRepo := identityrepo.NewAPIKeyRepository(closedPool)
+	closeDB()
+	closedRepo := identityrepo.NewAPIKeyRepository(closedDB)
 	if _, _, err := closedRepo.FindByPrefix(context.Background(), prefix); !errors.Is(err, identitydomain.ErrPersistenceUnavailable) {
 		t.Fatalf("FindByPrefix() on closed pool = %v, want ErrPersistenceUnavailable", err)
 	}

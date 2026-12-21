@@ -39,45 +39,12 @@ var bannedDirectorySegments = map[string]bool{
 	"pkg":     true,
 }
 
-// B1 identity still contains legacy generic filenames. The exception is exact
-// per path so new violations cannot inherit it; the architecture migration
-// change removes these entries after relocating the files by concept.
-var legacyDomainFileExceptions = map[string]bool{
-	"gateway/domain/identity/types.go":    true,
-	"gateway/domain/identity/entities.go": true,
-}
-
-var legacyTestFileExceptions = map[string]bool{
-	"gateway/domain/identity/identity_test.go": true,
-}
-
-var allowedGatewayDirectories = map[string]bool{
-	"gateway":                     true,
-	"gateway/domain/identity":     true,
-	"gateway/domain/im":           true,
-	"gateway/service/identity":    true,
-	"gateway/service/im":          true,
-	"gateway/repository/identity": true,
-	"gateway/repository/im":       true,
-	"gateway/handler":             true,
-	"gateway/handler/identity":    true,
-	"gateway/handler/im":          true,
-	"gateway/middleware":          true,
-	"gateway/token":               true,
-	"gateway/transport":           true,
-}
-
-var allowedGatewayContainers = map[string]bool{
-	"gateway/domain":     true,
-	"gateway/service":    true,
-	"gateway/repository": true,
-}
-
 var allowedPlatformConcerns = map[string]bool{
 	"apperror":       true,
 	"response":       true,
 	"httpx":          true,
 	"requestcontext": true,
+	"requestid":      true,
 	"middleware":     true,
 	"websocket":      true,
 	"config":         true,
@@ -128,8 +95,6 @@ func scanInternal(root string) ([]string, error) {
 	}
 
 	var violations []string
-	legacyModules := make(map[string]bool)
-	targetModules := make(map[string]bool)
 	seenDirs := make(map[string]bool)
 	goFileDirs := make(map[string]bool)
 	err = filepath.WalkDir(root, func(current string, entry fs.DirEntry, walkErr error) error {
@@ -152,12 +117,6 @@ func scanInternal(root string) ([]string, error) {
 		}
 		dirRel := path.Dir(rel)
 		goFileDirs[dirRel] = true
-		if module := legacyModuleName(dirRel); module != "" {
-			legacyModules[module] = true
-		}
-		if module := targetModuleName(dirRel); module != "" {
-			targetModules[module] = true
-		}
 		if isDomainDirectory(dirRel) {
 			domainViolations, err := validateDomainFile(root, rel)
 			if err != nil {
@@ -165,6 +124,16 @@ func scanInternal(root string) ([]string, error) {
 			}
 			violations = append(violations, domainViolations...)
 		}
+		modelViolations, err := validateModelImports(root, rel)
+		if err != nil {
+			return err
+		}
+		violations = append(violations, modelViolations...)
+		moduleViolations, err := validateModuleImports(root, rel)
+		if err != nil {
+			return err
+		}
+		violations = append(violations, moduleViolations...)
 		return nil
 	})
 	if err != nil {
@@ -173,34 +142,8 @@ func scanInternal(root string) ([]string, error) {
 	for dirRel := range seenDirs {
 		violations = append(violations, validateDirectories(dirRel, goFileDirs[dirRel])...)
 	}
-	for module := range targetModules {
-		if legacyModules[module] {
-			violations = append(violations, fmt.Sprintf("modules/%s: module coexists in internal/modules and legacy gateway; migrate it atomically in a dedicated change", module))
-		}
-	}
 	sort.Strings(violations)
 	return violations, nil
-}
-
-func legacyModuleName(dirRel string) string {
-	segments := strings.Split(dirRel, "/")
-	if len(segments) < 3 || segments[0] != "gateway" {
-		return ""
-	}
-	switch segments[1] {
-	case "domain", "service", "repository", "handler":
-		return segments[2]
-	default:
-		return ""
-	}
-}
-
-func targetModuleName(dirRel string) string {
-	segments := strings.Split(dirRel, "/")
-	if len(segments) >= 3 && segments[0] == "modules" {
-		return segments[1]
-	}
-	return ""
 }
 
 func validateDirectories(dirRel string, hasGoFiles bool) []string {
@@ -216,13 +159,7 @@ func validateDirectories(dirRel string, hasGoFiles bool) []string {
 
 	switch segments[0] {
 	case "gateway":
-		if allowedGatewayDirectories[dirRel] {
-			return nil
-		}
-		if !hasGoFiles && allowedGatewayContainers[dirRel] {
-			return nil
-		}
-		return []string{fmt.Sprintf("%s: directory is not allowed in the legacy gateway allowlist", dirRel)}
+		return []string{fmt.Sprintf("%s: legacy gateway directory is not allowed; place code under internal/modules or internal/apps", dirRel)}
 	case "platform":
 		if dirRel == "platform" && !hasGoFiles {
 			return nil
@@ -282,11 +219,11 @@ func validateDomainFile(root, rel string) ([]string, error) {
 	if strings.HasSuffix(fileName, "_test.go") {
 		fileName = strings.TrimSuffix(fileName, "_test.go") + ".go"
 	}
-	if bannedDomainFileNames[fileName] && !legacyDomainFileExceptions[rel] {
+	if bannedDomainFileNames[fileName] {
 		violations = append(violations, fmt.Sprintf("%s: prohibits generic domain file name %q; name the file after its aggregate or concept", rel, base))
 	}
 
-	if strings.HasSuffix(base, "_test.go") && base != "architecture_test.go" && !legacyTestFileExceptions[rel] {
+	if strings.HasSuffix(base, "_test.go") && base != "architecture_test.go" {
 		source := strings.TrimSuffix(base, "_test.go") + ".go"
 		sourcePath := filepath.Join(root, filepath.FromSlash(dirRel), source)
 		if _, err := os.Stat(sourcePath); err != nil {
@@ -318,4 +255,105 @@ func validateDomainFile(root, rel string) ([]string, error) {
 func isStandardLibrary(importPath string) bool {
 	first := strings.SplitN(importPath, "/", 2)[0]
 	return !strings.Contains(first, ".")
+}
+
+const internalImportPrefix = "github.com/MrBigPorter/cairn/go/internal/"
+
+func validateModelImports(root, rel string) ([]string, error) {
+	filePath := filepath.Join(root, filepath.FromSlash(rel))
+	parsed, err := parser.ParseFile(token.NewFileSet(), filePath, nil, parser.ImportsOnly)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", rel, err)
+	}
+	importerDir := path.Dir(rel)
+	var violations []string
+	for _, imp := range parsed.Imports {
+		importPath, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			return nil, fmt.Errorf("unquote import in %s: %w", rel, err)
+		}
+		module, ok := modelImportModule(importPath)
+		if !ok {
+			continue
+		}
+		if allowedModelImporter(importerDir, module) {
+			continue
+		}
+		violations = append(violations, fmt.Sprintf(
+			"%s: repository model %q may be imported only by %s repository",
+			rel, importPath, module,
+		))
+	}
+	return violations, nil
+}
+
+func modelImportModule(importPath string) (string, bool) {
+	if !strings.HasPrefix(importPath, internalImportPrefix) {
+		return "", false
+	}
+	rel := strings.TrimPrefix(importPath, internalImportPrefix)
+	segments := strings.Split(rel, "/")
+	if len(segments) == 4 && segments[0] == "modules" && segments[2] == "repository" && segments[3] == "model" {
+		return segments[1], true
+	}
+	return "", false
+}
+
+func allowedModelImporter(importerDir, module string) bool {
+	targetRepository := "modules/" + module + "/repository"
+	if importerDir == targetRepository {
+		return true
+	}
+	if strings.HasPrefix(importerDir, targetRepository+"/") && !strings.HasPrefix(importerDir, targetRepository+"/model") {
+		return true
+	}
+	return false
+}
+
+func validateModuleImports(root, rel string) ([]string, error) {
+	importerDir := path.Dir(rel)
+	importerModule, importerLayer := moduleLocation(importerDir)
+	if importerModule == "" {
+		return nil, nil
+	}
+	filePath := filepath.Join(root, filepath.FromSlash(rel))
+	parsed, err := parser.ParseFile(token.NewFileSet(), filePath, nil, parser.ImportsOnly)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", rel, err)
+	}
+	var violations []string
+	for _, imp := range parsed.Imports {
+		importPath, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			return nil, fmt.Errorf("unquote import in %s: %w", rel, err)
+		}
+		if !strings.HasPrefix(importPath, internalImportPrefix) {
+			continue
+		}
+		importRel := strings.TrimPrefix(importPath, internalImportPrefix)
+		segments := strings.Split(importRel, "/")
+		if len(segments) < 2 || segments[0] != "modules" {
+			continue
+		}
+		targetModule := segments[1]
+		if targetModule == importerModule {
+			continue
+		}
+		if importerLayer == "adapter" && importRel == "modules/"+targetModule+"/domain" {
+			continue
+		}
+		violations = append(violations, fmt.Sprintf(
+			"%s: cross-module import %q is forbidden; only modules/<provider>/adapter may import another module's domain",
+			rel, importPath,
+		))
+	}
+	return violations, nil
+}
+
+func moduleLocation(dirRel string) (module, layer string) {
+	segments := strings.Split(dirRel, "/")
+	if len(segments) < 3 || segments[0] != "modules" {
+		return "", ""
+	}
+	return segments[1], segments[2]
 }

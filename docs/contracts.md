@@ -43,7 +43,7 @@
 | I4（契约已冻结；旧实现已删除） | SSE 网关：转发、可选鉴权、超时、取消、request id、`/health` | FastAPI 服务：工具循环、流式模型调用 | `POST /v1/chat`（SSE）、`GET /health` |
 | I5 `add-tool-core` | toolservice 最小执行服务、PostgreSQL 17 工具索引、幂等/并发/限流、统一错误与日志、平台化结构 | 工具并发/超时/部分失败/重试、循环保护、统一错误与日志、分层重构 | `POST /v1/tools/{name}`、`/health`、`/ready`、统一错误体 |
 | I6 `add-core-loop-closure` | PostgreSQL 17 会话/消息/审批/审计、消息状态/seq/幂等/回合锁、审批暂停恢复、trace/指标、migration 与备份恢复 | 上下文裁剪/摘要、prompt/输出校验、预算与记账、PII 脱敏、流式 heartbeat/空闲超时、评测 | 会话/消息/审批 API、SSE 扩展事件、`make eval` |
-| I7 `add-minimal-rag` | PostgreSQL 17 + pgvector schema/写入、pgx 向量 KNN 查询、文档/版本/向量代际基线、文档生命周期 API、`/ready` DB/schema/扩展检查 | markdown 切分、embedding 编排（默认 1024 维）、阈值/context 预算、引用组装、文档注入防护 | 文档/检索 API、Go 向量查询契约、降级规则 |
+| I7 `add-minimal-rag` | PostgreSQL 17 + pgvector schema/写入、GORM 参数化 Raw SQL 向量 KNN 查询、文档/版本/向量代际基线、文档生命周期 API、`/ready` DB/schema/扩展检查 | markdown 切分、embedding 编排（默认 1024 维）、阈值/context 预算、引用组装、文档注入防护 | 文档/检索 API、Go 向量查询契约、降级规则 |
 | I7.5 `add-multiformat-rag` | 多格式解析/ingestion worker、`pg_textsearch` BM25 + pgvector 混合检索/RRF/rerank、R2 资产上传代理、PostgreSQL 任务表租约、embedding 代际影子重建/切换/回退 | 文件/MIME 限制、VLM 描述、评测映射、观测与告警 | 上传 `202+job_id`/进度/图片引用、检索降级与版本状态契约 |
 | I8 `add-long-task-deploy` | PostgreSQL 17 任务状态机/worker/恢复、进度 SSE 重连、全栈 compose、发布/备份/回滚 | 模型步骤幂等配合、trace 字段、日志 | 任务 API、进度 SSE 事件、部署与就绪契约 |
 

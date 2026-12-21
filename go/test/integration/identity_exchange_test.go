@@ -12,14 +12,16 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
-	identitydomain "github.com/MrBigPorter/cairn/go/internal/gateway/domain/identity"
-	identityhandler "github.com/MrBigPorter/cairn/go/internal/gateway/handler/identity"
-	identityrepo "github.com/MrBigPorter/cairn/go/internal/gateway/repository/identity"
-	imrepo "github.com/MrBigPorter/cairn/go/internal/gateway/repository/im"
-	serviceidentity "github.com/MrBigPorter/cairn/go/internal/gateway/service/identity"
-	tokengateway "github.com/MrBigPorter/cairn/go/internal/gateway/token"
+	auditadapter "github.com/MrBigPorter/cairn/go/internal/modules/audit/adapter"
+	identitydomain "github.com/MrBigPorter/cairn/go/internal/modules/identity/domain"
+	identityhandler "github.com/MrBigPorter/cairn/go/internal/modules/identity/handler"
+	identityrepo "github.com/MrBigPorter/cairn/go/internal/modules/identity/repository"
+	serviceidentity "github.com/MrBigPorter/cairn/go/internal/modules/identity/service"
+	tokengateway "github.com/MrBigPorter/cairn/go/internal/modules/identity/token"
+	imadapter "github.com/MrBigPorter/cairn/go/internal/modules/im/adapter"
+	imrepo "github.com/MrBigPorter/cairn/go/internal/modules/im/repository"
 	"github.com/MrBigPorter/cairn/go/internal/platform/database"
 	"github.com/MrBigPorter/cairn/go/internal/platform/httpx"
 	"github.com/MrBigPorter/cairn/go/internal/platform/middleware"
@@ -35,7 +37,7 @@ func integrationTokenBody(scopes string) string {
 	return `{"provider":"joymini","issuer":"user","subject":"user-42","principal_type":"HUMAN","scopes":` + scopes + `,"profile":{"display_name":"Joy User","avatar_url":"https://cdn.example.test/u.png"}}`
 }
 
-func newIntegrationExchangeRouter(t *testing.T, pool *pgxpool.Pool, mutate func(*serviceidentity.ExchangeDependencies)) (*gin.Engine, *tokengateway.Issuer) {
+func newIntegrationExchangeRouter(t *testing.T, db *gorm.DB, mutate func(*serviceidentity.ExchangeDependencies)) (*gin.Engine, *tokengateway.Issuer) {
 	t.Helper()
 	tokens, err := tokengateway.New(tokengateway.Config{
 		SigningKey:   integrationSigningKey,
@@ -47,12 +49,13 @@ func newIntegrationExchangeRouter(t *testing.T, pool *pgxpool.Pool, mutate func(
 	}
 	deps := serviceidentity.ExchangeDependencies{
 		Verifier:                    serviceidentity.NewTrustedBackendAssertionVerifier(),
-		IdentityRepository:          identityrepo.NewIdentityRepository(pool),
-		APIKeyRepository:            identityrepo.NewAPIKeyRepository(pool),
-		AppIdentitySourceRepository: identityrepo.NewAppIdentitySourceRepository(pool),
-		ParticipantProvisioner:      imrepo.NewParticipantRepository(pool),
+		IdentityRepository:          identityrepo.NewIdentityRepository(db),
+		APIKeyRepository:            identityrepo.NewAPIKeyRepository(db),
+		AppIdentitySourceRepository: identityrepo.NewAppIdentitySourceRepository(db),
+		ParticipantProvisioner:      imadapter.NewParticipantAdapter(imrepo.NewParticipantRepository(db)),
 		TokenIssuer:                 tokens,
-		Transactor:                  identityrepo.NewTransactor(database.NewTxManager(pool)),
+		Transactor:                  identityrepo.NewTransactor(db),
+		AuditSink:                   auditadapter.NewAuditAdapter(),
 	}
 	if mutate != nil {
 		mutate(&deps)
@@ -95,7 +98,7 @@ func TestIdentityExchange_IntegrationSuccessIdempotencySameAppKeysAndCrossAppIso
 	key2ID := insertTestAPIKey(t, pool, app1, "joymini-admin", key2Raw)
 	insertTestAPIKey(t, pool, app2, "partner-client", key3Raw)
 
-	engine, tokens := newIntegrationExchangeRouter(t, pool, nil)
+	engine, tokens := newIntegrationExchangeRouter(t, pool.gorm, nil)
 	body := integrationTokenBody(`["im"]`)
 
 	rec, resp := doIntegrationTokenExchange(engine, "/v1/auth/token", key1Raw, body)
@@ -195,7 +198,7 @@ func TestIdentityExchange_IntegrationTransactionFailureRollsBackAndReturns503(t 
 	rawKey := integrationRawKey("introollbk")
 	keyID := insertTestAPIKey(t, pool, appID, "rollback-client", rawKey)
 
-	engine, _ := newIntegrationExchangeRouter(t, pool, func(deps *serviceidentity.ExchangeDependencies) {
+	engine, _ := newIntegrationExchangeRouter(t, pool.gorm, func(deps *serviceidentity.ExchangeDependencies) {
 		deps.ParticipantProvisioner = failAfterParticipantProvisioner{inner: deps.ParticipantProvisioner}
 	})
 	rec, resp := doIntegrationTokenExchange(engine, "/v1/auth/token", rawKey, integrationTokenBody(`["im"]`))
@@ -222,7 +225,7 @@ func TestIdentityExchange_IntegrationTransactionFailureRollsBackAndReturns503(t 
 	}
 
 	// A healthy service can immediately exchange using the same key, proving no partial rows/locks remain.
-	healthy, _ := newIntegrationExchangeRouter(t, pool, nil)
+	healthy, _ := newIntegrationExchangeRouter(t, pool.gorm, nil)
 	rec, _ = doIntegrationTokenExchange(healthy, "/v1/auth/token", rawKey, integrationTokenBody(`["im"]`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("retry exchange after rollback status = %d: %s", rec.Code, rec.Body.String())
@@ -246,7 +249,7 @@ func TestIdentityExchange_IntegrationRejectionsReturnContractStatuses(t *testing
 	revokedID := insertTestAPIKey(t, pool, appID, "revoked-client", revokedKey)
 	execSQL(t, pool, `UPDATE api_keys SET status = 'REVOKED', revoked_at = now() WHERE id = $1::uuid`, revokedID)
 
-	engine, _ := newIntegrationExchangeRouter(t, pool, func(deps *serviceidentity.ExchangeDependencies) {
+	engine, _ := newIntegrationExchangeRouter(t, pool.gorm, func(deps *serviceidentity.ExchangeDependencies) {
 		deps.KnownScopes = []string{identitydomain.ScopeIM, "ai"}
 	})
 
@@ -291,14 +294,13 @@ func TestIdentityExchange_IntegrationRejectionsReturnContractStatuses(t *testing
 // Req: 平台访问令牌换发
 // Type: negative
 func TestIdentityExchange_IntegrationDatabaseOutageReturns503(t *testing.T) {
-	dbURL, mainPool := setupIdentityRepositoryDatabase(t)
-	_ = mainPool
-	closedPool, err := database.NewPool(testDatabaseConfig(dbURL), "identity-exchange-closed-test")
+	dbURL, _ := setupIdentityRepositoryDatabase(t)
+	closedDB, closeDB, err := database.Open(testDatabaseConfig(dbURL), "identity-exchange-closed-test")
 	if err != nil {
-		t.Fatalf("NewPool() error = %v", err)
+		t.Fatalf("database.Open() error = %v", err)
 	}
-	closedPool.Close()
-	engine, _ := newIntegrationExchangeRouter(t, closedPool, nil)
+	closeDB()
+	engine, _ := newIntegrationExchangeRouter(t, closedDB, nil)
 	rec, resp := doIntegrationTokenExchange(engine, "/v1/auth/token", integrationRawKey("intclosed"), integrationTokenBody(`["im"]`))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503: %s", rec.Code, rec.Body.String())
@@ -319,7 +321,7 @@ func TestIdentityExchange_IntegrationConcurrentNamedKeysShareSingleIdentity(t *t
 	key1ID := insertTestAPIKey(t, pool, appID, "joymini-client", key1Raw)
 	key2ID := insertTestAPIKey(t, pool, appID, "joymini-admin", key2Raw)
 
-	engine, tokens := newIntegrationExchangeRouter(t, pool, nil)
+	engine, tokens := newIntegrationExchangeRouter(t, pool.gorm, nil)
 	body := integrationTokenBody(`["im"]`)
 	const workers = 4
 	start := make(chan struct{})

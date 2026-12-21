@@ -5,20 +5,32 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 
 	"github.com/MrBigPorter/cairn/go/internal/platform/config"
 )
 
-// NewPool creates a lazy PostgreSQL connection pool with session timeouts and
-// application_name applied to every connection.
-func NewPool(cfg config.DatabaseConfig, serviceName string) (*pgxpool.Pool, error) {
+// Open creates a lazy GORM handle backed by pgxpool. The returned close
+// function is idempotent and closes the GORM/sql.DB wrapper before the
+// underlying pgxpool. Logging stays silent unless WithLogger is provided.
+func Open(cfg config.DatabaseConfig, serviceName string, opts ...Option) (*gorm.DB, func(), error) {
+	options := openOptions{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&options)
+		}
+	}
+
 	poolConfig, err := pgxpool.ParseConfig(cfg.URL)
 	if err != nil {
-		return nil, errors.New("database: invalid connection configuration")
+		return nil, nil, errors.New("database: invalid connection configuration")
 	}
 	if cfg.MaxConns > 0 {
 		poolConfig.MaxConns = cfg.MaxConns
@@ -49,9 +61,45 @@ func NewPool(cfg config.DatabaseConfig, serviceName string) (*pgxpool.Pool, erro
 	}
 	pool, err := pgxpool.NewWithConfig(context.Background(), poolConfig)
 	if err != nil {
-		return nil, errors.New("database: pool creation failed")
+		return nil, nil, errors.New("database: pool creation failed")
 	}
-	return pool, nil
+
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	var dbLogger gormlogger.Interface = gormlogger.Discard
+	if options.logger != nil {
+		dbLogger = newCtxLogger(options.logger, options.slowThreshold)
+	}
+	db, err := gorm.Open(postgres.New(postgres.Config{
+		Conn: sqlDB,
+	}), &gorm.Config{
+		SkipDefaultTransaction:                   true,
+		DisableAutomaticPing:                     true,
+		DisableForeignKeyConstraintWhenMigrating: true,
+		Logger:                                   dbLogger,
+	})
+	if err != nil {
+		_ = sqlDB.Close()
+		pool.Close()
+		return nil, nil, errors.New("database: gorm initialization failed")
+	}
+	closeDB := newCloser(func() {
+		_ = sqlDB.Close()
+	}, pool.Close)
+	return db, closeDB, nil
+}
+
+func newCloser(first, second func()) func() {
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			if first != nil {
+				first()
+			}
+			if second != nil {
+				second()
+			}
+		})
+	}
 }
 
 func milliseconds(duration time.Duration) string {
@@ -60,44 +108,52 @@ func milliseconds(duration time.Duration) string {
 
 // SchemaProbe verifies database availability and migration state.
 type SchemaProbe struct {
-	pool            *pgxpool.Pool
+	db              *gorm.DB
 	expectedVersion int
 }
 
 // NewSchemaProbe creates a readiness probe expecting expectedVersion.
-func NewSchemaProbe(pool *pgxpool.Pool, expectedVersion int) *SchemaProbe {
-	return &SchemaProbe{pool: pool, expectedVersion: expectedVersion}
+func NewSchemaProbe(db *gorm.DB, expectedVersion int) *SchemaProbe {
+	return &SchemaProbe{db: db, expectedVersion: expectedVersion}
 }
 
 // Check returns nil only when the database is reachable, schema_migrations is
 // clean, and the applied version matches the expected version.
 func (p *SchemaProbe) Check(ctx context.Context) error {
-	if p == nil || p.pool == nil {
+	if p == nil || p.db == nil {
 		return ErrDatabaseUnavailable
 	}
-	var tableExists bool
-	if err := p.pool.QueryRow(ctx, `SELECT EXISTS (
+	var existsRow struct {
+		Present bool `gorm:"column:present"`
+	}
+	result := p.db.WithContext(ctx).Raw(`SELECT EXISTS (
 		SELECT 1 FROM information_schema.tables
 		WHERE table_schema = current_schema() AND table_name = 'schema_migrations'
-	)`).Scan(&tableExists); err != nil {
+	) AS present`).Scan(&existsRow)
+	if result.Error != nil {
 		return ErrDatabaseUnavailable
 	}
-	if !tableExists {
+	if !existsRow.Present {
 		return ErrSchemaNotInitialized
 	}
-	var version int64
-	var dirty bool
-	if err := p.pool.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations LIMIT 1`).Scan(&version, &dirty); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrSchemaNotInitialized
-		}
+	var migrationRow struct {
+		Version int64 `gorm:"column:version"`
+		Dirty   bool  `gorm:"column:dirty"`
+	}
+	result = p.db.WithContext(ctx).Raw(
+		`SELECT version, dirty FROM schema_migrations LIMIT 1`,
+	).Scan(&migrationRow)
+	if result.Error != nil {
 		return ErrDatabaseUnavailable
 	}
-	if dirty {
-		return fmt.Errorf("%w: version %d", ErrSchemaDirty, version)
+	if result.RowsAffected == 0 {
+		return ErrSchemaNotInitialized
 	}
-	if version != int64(p.expectedVersion) {
-		return fmt.Errorf("%w: expected %d, got %d", ErrSchemaVersionMismatch, p.expectedVersion, version)
+	if migrationRow.Dirty {
+		return fmt.Errorf("%w: version %d", ErrSchemaDirty, migrationRow.Version)
+	}
+	if migrationRow.Version != int64(p.expectedVersion) {
+		return fmt.Errorf("%w: expected %d, got %d", ErrSchemaVersionMismatch, p.expectedVersion, migrationRow.Version)
 	}
 	return nil
 }

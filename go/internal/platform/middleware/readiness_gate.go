@@ -3,12 +3,13 @@ package middleware
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/MrBigPorter/cairn/go/internal/platform/apperror"
-	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
+	"github.com/MrBigPorter/cairn/go/internal/platform/requestid"
 )
 
 // ReadinessChecker reports whether current profile dependencies are ready.
@@ -33,11 +34,14 @@ func ReadinessGate(logger *slog.Logger, checker ReadinessChecker, timeout time.D
 			err := checker.Check(ctx)
 			cancel()
 			if err != nil {
-				requestID := RequestIDFromContext(c.Request.Context())
-				logging.FromContextOrDefault(c.Request.Context(), logger).Warn("readiness_gate_rejected",
+				requestID := requestid.FromContext(c.Request.Context())
+				logger.Warn("readiness_gate_rejected",
+					"req_id", requestID,
+					"error_code", string(apperror.CodeServiceUnavailable),
+					"status", http.StatusServiceUnavailable,
 					"method", c.Request.Method,
 					"path", path,
-					"reason", err.Error(),
+					"error_type", "dependency_unavailable",
 				)
 				apperror.WriteHTTP(c.Writer, requestID, apperror.New(apperror.CodeServiceUnavailable))
 				c.Abort()

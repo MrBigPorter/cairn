@@ -13,19 +13,22 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
-	"github.com/MrBigPorter/cairn/go/internal/gateway"
-	identitydomain "github.com/MrBigPorter/cairn/go/internal/gateway/domain/identity"
-	"github.com/MrBigPorter/cairn/go/internal/gateway/middleware"
-	identityrepo "github.com/MrBigPorter/cairn/go/internal/gateway/repository/identity"
-	imrepo "github.com/MrBigPorter/cairn/go/internal/gateway/repository/im"
-	serviceidentity "github.com/MrBigPorter/cairn/go/internal/gateway/service/identity"
-	tokengateway "github.com/MrBigPorter/cairn/go/internal/gateway/token"
-	"github.com/MrBigPorter/cairn/go/internal/gateway/transport"
+	"github.com/MrBigPorter/cairn/go/internal/apps/gateway/router"
+	auditadapter "github.com/MrBigPorter/cairn/go/internal/modules/audit/adapter"
+	identitydomain "github.com/MrBigPorter/cairn/go/internal/modules/identity/domain"
+	identityhandler "github.com/MrBigPorter/cairn/go/internal/modules/identity/handler"
+	identityrepo "github.com/MrBigPorter/cairn/go/internal/modules/identity/repository"
+	serviceidentity "github.com/MrBigPorter/cairn/go/internal/modules/identity/service"
+	tokengateway "github.com/MrBigPorter/cairn/go/internal/modules/identity/token"
+	imadapter "github.com/MrBigPorter/cairn/go/internal/modules/im/adapter"
+	imrepo "github.com/MrBigPorter/cairn/go/internal/modules/im/repository"
 	"github.com/MrBigPorter/cairn/go/internal/platform/config"
 	"github.com/MrBigPorter/cairn/go/internal/platform/database"
 	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
+	platformmw "github.com/MrBigPorter/cairn/go/internal/platform/middleware"
+	"github.com/MrBigPorter/cairn/go/internal/platform/requestcontext"
 	gatewaymigrations "github.com/MrBigPorter/cairn/go/migrations/gateway"
 )
 
@@ -84,7 +87,7 @@ type smokeHarness struct {
 	client       *http.Client
 }
 
-func newSmokeHarness(t *testing.T, pool *pgxpool.Pool, clock identitydomain.Clock, knownScopes []string, crossAppTarget string) *smokeHarness {
+func newSmokeHarness(t *testing.T, db *gorm.DB, clock identitydomain.Clock, knownScopes []string, crossAppTarget string) *smokeHarness {
 	t.Helper()
 	tokens, err := tokengateway.New(tokengateway.Config{
 		SigningKey:   smokeSigningKey,
@@ -95,10 +98,10 @@ func newSmokeHarness(t *testing.T, pool *pgxpool.Pool, clock identitydomain.Cloc
 	if err != nil {
 		t.Fatalf("token.New() error = %v", err)
 	}
-	identities := identityrepo.NewIdentityRepository(pool)
-	apiKeys := identityrepo.NewAPIKeyRepository(pool)
-	sources := identityrepo.NewAppIdentitySourceRepository(pool)
-	participants := imrepo.NewParticipantRepository(pool)
+	identities := identityrepo.NewIdentityRepository(db)
+	apiKeys := identityrepo.NewAPIKeyRepository(db)
+	sources := identityrepo.NewAppIdentitySourceRepository(db)
+	participants := imadapter.NewParticipantAdapter(imrepo.NewParticipantRepository(db))
 	exchanger, err := serviceidentity.NewExchangeService(serviceidentity.ExchangeDependencies{
 		Verifier:                    serviceidentity.NewTrustedBackendAssertionVerifier(),
 		IdentityRepository:          identities,
@@ -106,22 +109,28 @@ func newSmokeHarness(t *testing.T, pool *pgxpool.Pool, clock identitydomain.Cloc
 		AppIdentitySourceRepository: sources,
 		ParticipantProvisioner:      participants,
 		TokenIssuer:                 tokens,
-		Transactor:                  identityrepo.NewTransactor(database.NewTxManager(pool)),
+		Transactor:                  identityrepo.NewTransactor(db),
 		Clock:                       clock,
 		KnownScopes:                 knownScopes,
+		AuditSink:                   auditadapter.NewAuditAdapter(),
 	})
 	if err != nil {
 		t.Fatalf("NewExchangeService() error = %v", err)
 	}
-	protectedAuth, err := middleware.Authentication(middleware.AuthDependencies{
+	authService, err := serviceidentity.NewAuthenticationService(serviceidentity.AuthenticationDependencies{
 		TokenVerifier:      tokens,
 		Identities:         identities,
 		Participants:       participants,
+		AuditSink:          auditadapter.NewAuditAdapter(),
 		RequiredScopes:     []string{identitydomain.ScopeIM},
 		RequireParticipant: true,
 	})
 	if err != nil {
-		t.Fatalf("middleware.Authentication() error = %v", err)
+		t.Fatalf("NewAuthenticationService() error = %v", err)
+	}
+	protectedAuth, err := identityhandler.Authentication(authService)
+	if err != nil {
+		t.Fatalf("Authentication() error = %v", err)
 	}
 
 	logs := &syncBuffer{}
@@ -150,66 +159,75 @@ func newSmokeHarness(t *testing.T, pool *pgxpool.Pool, clock identitydomain.Cloc
 			ReadTimeout:       5 * time.Second,
 			WriteTimeout:      5 * time.Second,
 			IdleTimeout:       10 * time.Second,
+			RequestTimeout:    4 * time.Second,
+			MaxBodyBytes:      1 << 20,
+			RateLimitRPS:      10000,
+			RateLimitBurst:    10000,
 		},
 		ReadinessTimeout: 2 * time.Second,
 		ShutdownTimeout:  2 * time.Second,
 	}
-	srv, err := gateway.NewServerWithOptions(
-		cfg,
-		logger,
-		database.NewSchemaProbe(pool, schemaVersion),
-		nil,
-		gateway.ServerOptions{
-			TokenExchanger: exchanger,
-			ProtectedAuth:  protectedAuth,
-			ProtectedRoutes: []func(*gin.RouterGroup){
-				func(group *gin.RouterGroup) {
-					group.GET("/v1/protected/im", func(c *gin.Context) {
-						identity, ok := middleware.RequestIdentityFromContext(c.Request.Context())
-						if !ok {
-							transport.WriteError(c, identitydomain.ErrInvalidCredential)
-							return
-						}
-						if err := identity.AuthorizeParticipant(identity.AppID, identity.ParticipantID); err != nil {
-							transport.WriteError(c, err)
-							return
-						}
-						c.JSON(http.StatusOK, gin.H{
-							"app_id":              identity.AppID,
-							"principal_id":        identity.PrincipalID,
-							"principal_type":      identity.PrincipalType,
-							"participant_id":      identity.ParticipantID,
-							"scopes":              identity.Scopes,
-							"header_app_id":       c.GetHeader(middleware.HeaderAppID),
-							"header_principal_id": c.GetHeader(middleware.HeaderPrincipalID),
-							"header_type":         c.GetHeader(middleware.HeaderPrincipalType),
-							"header_scopes":       c.GetHeader(middleware.HeaderScopes),
-						})
+	limiter, err := platformmw.NewRateLimiter(cfg.HTTP.RateLimitRPS, cfg.HTTP.RateLimitBurst)
+	if err != nil {
+		t.Fatalf("middleware.NewRateLimiter() error = %v", err)
+	}
+	t.Cleanup(limiter.Close)
+	engine, err := router.New(router.Options{
+		Config:         cfg,
+		Logger:         logger,
+		Probe:          database.NewSchemaProbe(db, schemaVersion),
+		RateLimiter:    limiter,
+		TokenExchanger: exchanger,
+		ProtectedAuth:  protectedAuth,
+		ProtectedRoutes: []func(*gin.RouterGroup){
+			func(group *gin.RouterGroup) {
+				group.GET("/v1/protected/im", func(c *gin.Context) {
+					neutral, ok := requestcontext.IdentityFromContext(c.Request.Context())
+					if !ok {
+						identityhandler.WriteError(c, identitydomain.ErrInvalidCredential)
+						return
+					}
+					identity := smokeAuthorizationIdentity(neutral)
+					if err := identity.AuthorizeParticipant(identity.AppID, identity.ParticipantID); err != nil {
+						identityhandler.WriteError(c, err)
+						return
+					}
+					c.JSON(http.StatusOK, gin.H{
+						"app_id":              neutral.AppID,
+						"principal_id":        neutral.PrincipalID,
+						"principal_type":      neutral.PrincipalType,
+						"participant_id":      neutral.ParticipantID,
+						"scopes":              neutral.Scopes,
+						"header_app_id":       c.GetHeader(identityhandler.HeaderAppID),
+						"header_principal_id": c.GetHeader(identityhandler.HeaderPrincipalID),
+						"header_type":         c.GetHeader(identityhandler.HeaderPrincipalType),
+						"header_scopes":       c.GetHeader(identityhandler.HeaderScopes),
 					})
-					group.GET("/v1/protected/cross-app", func(c *gin.Context) {
-						identity, ok := middleware.RequestIdentityFromContext(c.Request.Context())
-						if !ok {
-							transport.WriteError(c, identitydomain.ErrInvalidCredential)
-							return
-						}
-						if err := identity.AuthorizeApp(crossAppTarget); err != nil {
-							transport.WriteError(c, err)
-							return
-						}
-						c.Status(http.StatusOK)
-					})
-				},
+				})
+				group.GET("/v1/protected/cross-app", func(c *gin.Context) {
+					neutral, ok := requestcontext.IdentityFromContext(c.Request.Context())
+					if !ok {
+						identityhandler.WriteError(c, identitydomain.ErrInvalidCredential)
+						return
+					}
+					identity := smokeAuthorizationIdentity(neutral)
+					if err := identity.AuthorizeApp(crossAppTarget); err != nil {
+						identityhandler.WriteError(c, err)
+						return
+					}
+					c.Status(http.StatusOK)
+				})
 			},
 		},
-	)
+	})
 	if err != nil {
-		t.Fatalf("NewServerWithOptions() error = %v", err)
+		t.Fatalf("router.New() error = %v", err)
 	}
-	httpSrv := httptest.NewServer(srv.Handler())
+	httpSrv := httptest.NewServer(engine)
 	t.Cleanup(httpSrv.Close)
 
 	provisioning, err := serviceidentity.NewProvisioningService(serviceidentity.ProvisioningDependencies{
-		Repository: identityrepo.NewProvisioningRepository(pool),
+		Repository: identityrepo.NewProvisioningRepository(db),
 	})
 	if err != nil {
 		t.Fatalf("NewProvisioningService() error = %v", err)
@@ -321,13 +339,23 @@ func waitForLog(t *testing.T, logs *syncBuffer, needle string) {
 	}
 }
 
+func smokeAuthorizationIdentity(neutral requestcontext.Identity) identitydomain.AuthorizationIdentity {
+	return identitydomain.AuthorizationIdentity{
+		AppID:         neutral.AppID,
+		PrincipalID:   neutral.PrincipalID,
+		PrincipalType: identitydomain.PrincipalType(neutral.PrincipalType),
+		Scopes:        neutral.Scopes,
+		ParticipantID: neutral.ParticipantID,
+	}
+}
+
 // Req: 平台访问令牌换发; 受保护接口鉴权与凭据安全; 接入平台、身份来源与主体模型
 // Type: positive
 func TestGatewayIdentitySmoke_FullStackFlowAndRejections(t *testing.T) {
 	_, pool := setupIdentityRepositoryDatabase(t)
 	clock := &smokeClock{now: time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)}
 	provisioning, err := serviceidentity.NewProvisioningService(serviceidentity.ProvisioningDependencies{
-		Repository: identityrepo.NewProvisioningRepository(pool),
+		Repository: identityrepo.NewProvisioningRepository(pool.gorm),
 		Clock:      clock,
 	})
 	if err != nil {
@@ -361,7 +389,7 @@ func TestGatewayIdentitySmoke_FullStackFlowAndRejections(t *testing.T) {
 		t.Fatalf("IssueAPIKey(partner-client) error = %v", err)
 	}
 
-	h := newSmokeHarness(t, pool, clock, nil, partner.ID)
+	h := newSmokeHarness(t, pool.gorm, clock, nil, partner.ID)
 
 	for _, path := range []string{"/health", "/ready"} {
 		resp := h.request(t, http.MethodGet, path, nil, "")
@@ -458,7 +486,7 @@ func TestGatewayIdentitySmoke_FullStackFlowAndRejections(t *testing.T) {
 	// Unregistered identity namespace and requested scope beyond key grant are forbidden without writes.
 	unregistered := h.exchange(t, clientKey.RawKey, strings.Replace(smokeTokenBody(`["im"]`), `"issuer":"user"`, `"issuer":"admin"`, 1))
 	expectSmokeError(t, unregistered, http.StatusForbidden, "FORBIDDEN")
-	scopeHarness := newSmokeHarness(t, pool, clock, []string{identitydomain.ScopeIM, "ai"}, partner.ID)
+	scopeHarness := newSmokeHarness(t, pool.gorm, clock, []string{identitydomain.ScopeIM, "ai"}, partner.ID)
 	scopeExceeded := scopeHarness.exchange(t, clientKey.RawKey, smokeTokenBody(`["ai"]`))
 	expectSmokeError(t, scopeExceeded, http.StatusForbidden, "FORBIDDEN")
 	for _, table := range []string{"accounts", "external_identities"} {
@@ -509,7 +537,7 @@ func TestGatewayIdentitySmoke_TokenExpiryReexchangeAndDisabledIdentities(t *test
 	_, pool := setupIdentityRepositoryDatabase(t)
 	clock := &smokeClock{now: time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)}
 	provisioning, err := serviceidentity.NewProvisioningService(serviceidentity.ProvisioningDependencies{
-		Repository: identityrepo.NewProvisioningRepository(pool),
+		Repository: identityrepo.NewProvisioningRepository(pool.gorm),
 		Clock:      clock,
 	})
 	if err != nil {
@@ -527,7 +555,7 @@ func TestGatewayIdentitySmoke_TokenExpiryReexchangeAndDisabledIdentities(t *test
 	if err != nil {
 		t.Fatalf("IssueAPIKey() error = %v", err)
 	}
-	h := newSmokeHarness(t, pool, clock, nil, app.ID)
+	h := newSmokeHarness(t, pool.gorm, clock, nil, app.ID)
 
 	token1 := tokenFromExchange(t, h.exchange(t, key.RawKey, smokeTokenBody(`["im"]`)))
 	if resp := h.protected(t, "/v1/protected/im", token1, nil); resp.status != http.StatusOK {

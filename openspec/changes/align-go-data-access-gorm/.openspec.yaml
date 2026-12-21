@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-22
+skip_specs: true
+goal: 将 Go 业务数据访问全面统一为 GORM v2：补齐 DB model 层，平台连接池与事务只经 GORM 暴露，移除仓储/事务/装配/测试中的直接 pgx 路径

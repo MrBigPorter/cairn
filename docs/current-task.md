@@ -1,28 +1,30 @@
 # 当前任务
 
-> 更新时间：2026-12-22（IM B2 设计已确认；0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2 类型/校验/端口、仓储 4.2/4.4 查询/通用创建与事务适配器已落地；Go 数据访问已统一 GORM v2，`align-go-data-access-gorm` 独立评审无阻塞项；`harden-go-runtime-encapsulation` 实施完成待独立评审；Go 模块分层规范文档已收敛，`clarify-go-module-layering` 待人工确认；下一步由人实现 B2 4.1/4.3 核心 SQL）
+> 更新时间：2026-12-22（IM B2 设计已确认；0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2 类型/校验/端口、仓储 4.2/4.4 查询/通用创建与事务适配器已落地；Go 数据访问已统一 GORM v2，`align-go-data-access-gorm` 独立评审无阻塞项；`harden-go-runtime-encapsulation` 实施完成待独立评审；`migrate-go-module-layout` 已完成一次性目录迁移并删除 `internal/gateway`，待鉴权关键 hunk 人工复核与独立评审；下一步由人实现 B2 4.1/4.3 核心 SQL，配置拆分另立 change）
 > 本文件只记录“现在做到哪、下一步做什么”；详细规格以 OpenSpec change 为准，不在此复述。
 
 ## 当前阶段
 
 - **已完成**：IM B1 `add-im-foundation` 已归档为 [2026-12-21-add-im-foundation](../openspec/changes/archive/2026-12-21-add-im-foundation/tasks.md)，主 spec 为 [openspec/specs/im-foundation/spec.md](../openspec/specs/im-foundation/spec.md)。
 - **下一步迭代**：IM B2（总设计 change：`add-im-core`）
-- **OpenSpec change**：`add-im-messaging`（`align-go-data-access-gorm` 评审收尾、`harden-go-runtime-encapsulation` 实施完成待独立评审、`clarify-go-module-layering` 规范文档已落地待人工确认；`add-go-architecture-gates` 已归档）
+- **OpenSpec change**：`add-im-messaging`（`align-go-data-access-gorm` 评审收尾、`harden-go-runtime-encapsulation` 实施完成待独立评审、`clarify-go-module-layering` 规范文档已落地待人工确认、`migrate-go-module-layout` 实施完成待独立评审；`add-go-architecture-gates` 已归档）
 - **规格入口**：[openspec/changes/add-im-messaging/tasks.md](../openspec/changes/add-im-messaging/tasks.md)
 - **设计入口**：[openspec/changes/add-im-messaging/design.md](../openspec/changes/add-im-messaging/design.md)
 - **架构门禁入口**：[openspec/changes/archive/2026-12-22-add-go-architecture-gates/tasks.md](../openspec/changes/archive/2026-12-22-add-go-architecture-gates/tasks.md)
-- **状态**：🟨 B2 实施中：`0003_im_messaging_baseline` 迁移与真实 PostgreSQL 17 迁移/权限测试（含约束、失败注入与 dirty 恢复）、`domain/im` tasks 3.1/3.2（枚举/外部引用/严格 payload/meta 校验/中性端口/类型化错误）、仓储 4.2/4.4（会话/成员/历史分页查询、keyset 列表与批量最后消息、通用创建事务与 Transactor）已落地并通过全量 `go test -race -count=1 ./...`；迁移核心约束/授权 hunk 与 domain 类型化 meta 契约已人工复审通过，tasks 2.1、4.2、4.4 已勾选，D6 已确认；`add-go-architecture-gates` 已实施完成并归档（过渡期目录规则、IM domain 按聚合/概念重排、`go/test/architecture` 门禁与 `make arch-check`）；Go 数据访问已按 `align-go-data-access-gorm` 全面统一为 GORM v2（平台层仅暴露 GORM 入口与事务、补齐 `repository/{identity,im}/model`、全部仓储/Transactor/集成测试迁移、架构门禁 model 边界、文档口径同步），实施任务已勾选并待独立评审；下一步由人实现 4.1/4.3 核心 SQL，其余 `[AI写]` 细节与 `[人写]` 核心按 tasks.md 推进。
+- **状态**：🟨 B2 实施中：`0003_im_messaging_baseline` 迁移与真实 PostgreSQL 17 迁移/权限测试（含约束、失败注入与 dirty 恢复）、`domain/im` tasks 3.1/3.2（枚举/外部引用/严格 payload/meta 校验/中性端口/类型化错误）、仓储 4.2/4.4（会话/成员/历史分页查询、keyset 列表与批量最后消息、通用创建事务与 Transactor）已落地并通过全量 `go test -race -count=1 ./...`；迁移核心约束/授权 hunk 与 domain 类型化 meta 契约已人工复审通过，tasks 2.1、4.2、4.4 已勾选，D6 已确认；`add-go-architecture-gates` 已实施完成并归档（过渡期目录规则、IM domain 按聚合/概念重排、`go/test/architecture` 门禁与 `make arch-check`）；Go 数据访问已按 `align-go-data-access-gorm` 全面统一为 GORM v2（平台层仅暴露 GORM 入口与事务、补齐 `repository/{identity,im}/model`、全部仓储/Transactor/集成测试迁移、架构门禁 model 边界、文档口径同步），实施任务已勾选并待独立评审；Go 目录已按 `migrate-go-module-layout` 一次性迁移到 `internal/platform` + `internal/modules/{identity,im,audit}` + `internal/apps`（删除 `internal/gateway`、拆分 identity handler/DTO/errors/credentials、鉴权判定下沉 service/domain、审计经 domain 端口 + `modules/audit/adapter`、IM participant adapter 解耦、架构门禁零白名单并新增跨模块 import 规则），待鉴权关键 hunk 人工复核与独立评审；下一步由人实现 4.1/4.3 核心 SQL，其余 `[AI写]` 细节与 `[人写]` 核心按 tasks.md 推进。
 
 ## 下一步
 
 - [ ] 按 tasks.md 推进第 4/5 节：由人实现 `[人写]` 4.1/4.3 核心 SQL（幂等/seq/消息插入与单聊 get-or-create），AI 在其端口上补齐 5.2/5.4 等用例与测试
-- [ ] 人工确认 `clarify-go-module-layering` 分层规范；确认后再决定是否按规范做 DTO/协议小收口（`token_handler` 拆分 DTO/mapper、模块 `errors.go`）与 identity 模块迁移试点
-- [ ] 另行安排 `harden-go-runtime-encapsulation` 独立评审发现的代码修复（含 GORM debug `Raw Scan` 参数脱敏等），不混入本轮文档变更
-- [ ] 人工确认 `add-platform-architecture` 架构冻结文档；确认后另立迁移 change 按 `internal/platform` + `internal/modules` + `internal/apps` 一次整体搬迁现有 gateway 模块
+- [ ] 完成 `migrate-go-module-layout` 鉴权关键 hunk 人工复核与 fresh 独立评审，修复后归档
+- [ ] 另行立项拆分 `platform/config` 服务专属配置（本轮明确不做）
+- [ ] 另行安排 `harden-go-runtime-encapsulation` 独立评审发现的代码修复（含 GORM debug `Raw Scan` 参数脱敏等），不混入本轮结构迁移
+- [ ] 人工确认 `add-platform-architecture` 与 `clarify-go-module-layering` 冻结规范
 - [ ] 后续按路线图推进 B3–B7 与 I5–I8 核心链路
 
 ## 最近完成
 
+- 2026-12-22：`migrate-go-module-layout`（`[AI写]`，鉴权关键 hunk 待人审）完成一次性 Go 目录迁移：新建 `platform/requestcontext` 中性身份（含 `participant_id`）；identity/im domain/service/repository/model/token 迁入 `internal/modules` 并按概念拆分 identity domain 泛名文件；token handler 拆为薄 handler + `token_dto.go`/`errors.go`/`credentials.go`；鉴权验签/回查/scope/participant 与资源授权判定下沉 identity service/domain，handler 仅协议适配并写内部 header + requestcontext；审计经 identity domain 端口 + `modules/audit/adapter` 保持事件名/字段/脱敏；IM participant 仓储改自有类型并经 `modules/im/adapter` 实现 identity 端口；health handler 迁入 `apps/gateway/router`；删除整个 `internal/gateway`；`go/test/architecture` 移除 legacy 白名单/例外与并存规则、拒绝 `gateway/**`、新增仅 adapter→consumer domain 跨模块 import 门禁；全量 `go test -race -count=1 ./...`（真实 PostgreSQL 17 集成）、`make arch-check`、`make docs-check`、`make validate-spec`、OpenSpec strict 与 `git diff --check` 通过；B2 `[人写]` 4.1/4.3/5.1/5.3 与 hardening 延后修复未动。
 - 2026-12-22：`clarify-go-module-layering`（`[AI写]`，纯文档）收敛 Go 模块分层规范：`architecture.md` §7.1/§7.2/§7.4 明确薄 handler、DTO/domain/repository model 分离与显式 mapper、`platform/requestcontext`（identity 写入/其他模块只读）与 `platform/requestid` 边界、进程级 `/health` `/ready` 探针归 `apps/<process>/router`、目标结构不设 `transport/`，并在 §7.2 增加 `internal/gateway/*` → 目标目录归属表（含 `transport`、`gateway/middleware`、`health_handler` 的拆分去向）；`go-engineering.md` §3 补 Handler/DTO/mapper、校验、模块 `errors.go`、鉴权/凭据协议文件与审计经 service/domain 端口规则；`naming-conventions.md` 禁止目标结构 `transport/` 并补协议与探针文件命名；`testing-standards.md` 补 DTO/mapper 测试与架构门禁覆盖；不改 `.go`/`.py`、迁移、B2 `[人写]` 核心或 hardening 状态。
 - 2026-12-22：`harden-go-runtime-encapsulation`（`[AI写]`）实施完成待独立评审：安全 GORM 日志（默认静默、慢查询/错误、请求 `req_id`、debug 脱敏、不记参数）与 DB options；仓储 `Resolve`/`IsNotFound`、UUID 大小写修复、事务 commit/rollback 失败测试；补齐 `RateLimit`/`Timeout`/`BodyLimit`/`CORS` 中间件与固定链顺序；`platform/requestid`、`platform/response`（`WriteJSON`/`WriteNoContent`/`OK`/`Created`）、`apperror` 防重复写与 5xx 超时安全日志；新增 `internal/apps/{gateway/{app,router},identityctl/app,migrate/app}` 进程壳并精简 `cmd/*/main.go`；B2 `[人写]` 4.1/4.3/5.1/5.3 未动。
 - 2026-12-22：`align-go-data-access-gorm`（`[AI写]`）实施完成待独立评审：Go 数据访问全面统一为 GORM v2——`internal/platform/database.Open` 内部经 `pgxpool` + `stdlib.OpenDBFromPool` + `gorm.io/driver/postgres` 获取 `*gorm.DB`，停用 AutoMigrate/隐式关联/默认事务并静默 SQL 日志，关闭顺序先 GORM/`sql.DB` 后 pool 且幂等；平台层提供 `WithinTransaction`/`FromContext`/`SQLState`/`SchemaProbe`，删除 `NewPool`/`Executor`/`ExecutorFromContext`/旧 `TxManager`；新增 `repository/{identity,im}/model` 并由显式 mapper 转换；identity/im 全部仓储与 Transactor 改注入 `*gorm.DB`，简单 CRUD 走模型、复杂 SQL 走同事务参数化 Raw/Exec/Clauses，错误经 `gorm.ErrRecordNotFound`/SQLSTATE 翻译且不泄露驱动细节；集成测试与 CLI 装配全部迁移，新增真实 PostgreSQL 17 模型+Raw 同事务/回滚/嵌套/panic/ctx 取消/错误翻译/日志脱敏/关闭幂等测试；架构门禁允许 `repository/.../model` 并拒绝跨层/跨模块导入；ADR/现行文档与活跃 change 同步 GORM 口径；全量 `go test -race -count=1 ./...`（26 包 ok + 2 包无测试文件）、`make docs-check`、`make validate-spec`、`make arch-check`、OpenSpec strict 与 `git diff --check` 通过；B2 `[人写]` 4.1/4.3/5.1/5.3 未代写。

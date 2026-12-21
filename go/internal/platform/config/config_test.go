@@ -20,6 +20,11 @@ var configEnvKeys = []string{
 	"GATEWAY_HTTP_READ_TIMEOUT_SECONDS",
 	"GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS",
 	"GATEWAY_HTTP_IDLE_TIMEOUT_SECONDS",
+	"GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS",
+	"GATEWAY_HTTP_MAX_BODY_BYTES",
+	"GATEWAY_HTTP_RATE_LIMIT_RPS",
+	"GATEWAY_HTTP_RATE_LIMIT_BURST",
+	"GATEWAY_CORS_ALLOWED_ORIGINS",
 	"GATEWAY_READINESS_TIMEOUT_SECONDS",
 	"GATEWAY_DATABASE_URL",
 	"GATEWAY_MIGRATION_DATABASE_URL",
@@ -88,6 +93,11 @@ func TestLoad_Defaults(t *testing.T) {
 		cfg.HTTP.ReadTimeout != 10*time.Second ||
 		cfg.HTTP.WriteTimeout != 10*time.Second ||
 		cfg.HTTP.IdleTimeout != 30*time.Second ||
+		cfg.HTTP.RequestTimeout != 5*time.Second ||
+		cfg.HTTP.MaxBodyBytes != 1048576 ||
+		cfg.HTTP.RateLimitRPS != 10 ||
+		cfg.HTTP.RateLimitBurst != 20 ||
+		len(cfg.HTTP.CORSAllowedOrigins) != 0 ||
 		cfg.ReadinessTimeout != 2*time.Second ||
 		cfg.ShutdownTimeout != 10*time.Second {
 		t.Fatalf("unexpected timeout defaults: %+v", cfg)
@@ -419,6 +429,145 @@ func TestLoad_EnforcesTimeoutAndPoolInvariants(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: adversarial
+func TestLoad_ValidatesMiddlewareBudgetRateLimitAndCORS(t *testing.T) {
+	tests := []struct {
+		name     string
+		env      map[string]string
+		wantKeys []string
+	}{
+		{
+			name:     "zero request timeout",
+			env:      map[string]string{"GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS": "0"},
+			wantKeys: []string{"GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS"},
+		},
+		{
+			name: "request timeout exceeds write timeout",
+			env: map[string]string{
+				"GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS": "6",
+				"GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS":   "5",
+				"GATEWAY_SHUTDOWN_TIMEOUT_SECONDS":     "10",
+			},
+			wantKeys: []string{"GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS", "GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS"},
+		},
+		{
+			name:     "zero body limit",
+			env:      map[string]string{"GATEWAY_HTTP_MAX_BODY_BYTES": "0"},
+			wantKeys: []string{"GATEWAY_HTTP_MAX_BODY_BYTES"},
+		},
+		{
+			name:     "non-integer body limit",
+			env:      map[string]string{"GATEWAY_HTTP_MAX_BODY_BYTES": "1MB"},
+			wantKeys: []string{"GATEWAY_HTTP_MAX_BODY_BYTES"},
+		},
+		{
+			name:     "zero rate limit rps",
+			env:      map[string]string{"GATEWAY_HTTP_RATE_LIMIT_RPS": "0"},
+			wantKeys: []string{"GATEWAY_HTTP_RATE_LIMIT_RPS"},
+		},
+		{
+			name:     "negative rate limit rps",
+			env:      map[string]string{"GATEWAY_HTTP_RATE_LIMIT_RPS": "-1"},
+			wantKeys: []string{"GATEWAY_HTTP_RATE_LIMIT_RPS"},
+		},
+		{
+			name:     "non-numeric rate limit rps",
+			env:      map[string]string{"GATEWAY_HTTP_RATE_LIMIT_RPS": "fast"},
+			wantKeys: []string{"GATEWAY_HTTP_RATE_LIMIT_RPS"},
+		},
+		{
+			name:     "zero rate limit burst",
+			env:      map[string]string{"GATEWAY_HTTP_RATE_LIMIT_BURST": "0"},
+			wantKeys: []string{"GATEWAY_HTTP_RATE_LIMIT_BURST"},
+		},
+		{
+			name:     "non-integer burst",
+			env:      map[string]string{"GATEWAY_HTTP_RATE_LIMIT_BURST": "many"},
+			wantKeys: []string{"GATEWAY_HTTP_RATE_LIMIT_BURST"},
+		},
+		{
+			name:     "invalid cors wildcard",
+			env:      map[string]string{"GATEWAY_CORS_ALLOWED_ORIGINS": "*"},
+			wantKeys: []string{"GATEWAY_CORS_ALLOWED_ORIGINS"},
+		},
+		{
+			name:     "invalid cors path",
+			env:      map[string]string{"GATEWAY_CORS_ALLOWED_ORIGINS": "https://app.example.com/path"},
+			wantKeys: []string{"GATEWAY_CORS_ALLOWED_ORIGINS"},
+		},
+		{
+			name:     "invalid cors trailing slash",
+			env:      map[string]string{"GATEWAY_CORS_ALLOWED_ORIGINS": "https://app.example.com/"},
+			wantKeys: []string{"GATEWAY_CORS_ALLOWED_ORIGINS"},
+		},
+		{
+			name:     "invalid cors scheme",
+			env:      map[string]string{"GATEWAY_CORS_ALLOWED_ORIGINS": "ftp://app.example.com"},
+			wantKeys: []string{"GATEWAY_CORS_ALLOWED_ORIGINS"},
+		},
+		{
+			name:     "invalid cors userinfo",
+			env:      map[string]string{"GATEWAY_CORS_ALLOWED_ORIGINS": "https://user@app.example.com"},
+			wantKeys: []string{"GATEWAY_CORS_ALLOWED_ORIGINS"},
+		},
+		{
+			name:     "one invalid cors origin in list",
+			env:      map[string]string{"GATEWAY_CORS_ALLOWED_ORIGINS": "https://app.example.com,not-an-origin"},
+			wantKeys: []string{"GATEWAY_CORS_ALLOWED_ORIGINS"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearConfigEnv(t)
+			for key, value := range tt.env {
+				t.Setenv(key, value)
+			}
+			_, err := Load(Options{})
+			if err == nil {
+				t.Fatal("Load() succeeded, want validation error")
+			}
+			for _, key := range tt.wantKeys {
+				if !strings.Contains(err.Error(), key) {
+					t.Errorf("error %q does not mention %s", err.Error(), key)
+				}
+			}
+		})
+	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: positive
+func TestLoad_ParsesRateLimitAndCORSOrigins(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS", "3")
+	t.Setenv("GATEWAY_HTTP_MAX_BODY_BYTES", "2048")
+	t.Setenv("GATEWAY_HTTP_RATE_LIMIT_RPS", "2.5")
+	t.Setenv("GATEWAY_HTTP_RATE_LIMIT_BURST", "7")
+	t.Setenv("GATEWAY_CORS_ALLOWED_ORIGINS", "https://app.example.com, http://localhost:3000,https://app.example.com")
+
+	cfg, err := Load(Options{})
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.HTTP.RequestTimeout != 3*time.Second ||
+		cfg.HTTP.MaxBodyBytes != 2048 ||
+		cfg.HTTP.RateLimitRPS != 2.5 ||
+		cfg.HTTP.RateLimitBurst != 7 {
+		t.Fatalf("unexpected middleware config: %+v", cfg.HTTP)
+	}
+	wantOrigins := []string{"https://app.example.com", "http://localhost:3000"}
+	if len(cfg.HTTP.CORSAllowedOrigins) != len(wantOrigins) {
+		t.Fatalf("CORSAllowedOrigins = %v, want %v", cfg.HTTP.CORSAllowedOrigins, wantOrigins)
+	}
+	for i, want := range wantOrigins {
+		if cfg.HTTP.CORSAllowedOrigins[i] != want {
+			t.Fatalf("CORSAllowedOrigins = %v, want %v", cfg.HTTP.CORSAllowedOrigins, wantOrigins)
+		}
 	}
 }
 

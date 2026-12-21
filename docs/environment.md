@@ -56,6 +56,11 @@
 | `GATEWAY_HTTP_READ_TIMEOUT_SECONDS` | `10` | 是 | 否 | HTTP 请求读取超时（秒） |
 | `GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS` | `10` | 是 | 否 | HTTP 响应写入超时（秒）；必须 ≥ `GATEWAY_READINESS_TIMEOUT_SECONDS` 且 ≤ `GATEWAY_SHUTDOWN_TIMEOUT_SECONDS` |
 | `GATEWAY_HTTP_IDLE_TIMEOUT_SECONDS` | `30` | 是 | 否 | HTTP keep-alive 空闲超时（秒） |
+| `GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS` | `5` | 是 | 否 | 单请求 deadline 超时（秒）；必须 > 0 且 ≤ `GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS` |
+| `GATEWAY_HTTP_MAX_BODY_BYTES` | `1048576` | 是 | 否 | 请求体最大字节数；必须 > 0，超限由 handler 映射为 `PAYLOAD_TOO_LARGE` |
+| `GATEWAY_HTTP_RATE_LIMIT_RPS` | `10` | 是 | 否 | 每客户端令牌桶补充速率（请求/秒）；必须 > 0 且为有限数 |
+| `GATEWAY_HTTP_RATE_LIMIT_BURST` | `20` | 是 | 否 | 每客户端令牌桶突发容量；必须 > 0 |
+| `GATEWAY_CORS_ALLOWED_ORIGINS` | 空 | 否 | 否 | 逗号分隔的精确 origin 白名单（如 `https://app.example.com,http://localhost:3000`）；默认空表示不启用 CORS；拒绝 `*`、路径、尾斜杠、userinfo 与非 http(s) scheme |
 | `GATEWAY_READINESS_TIMEOUT_SECONDS` | `2` | 是 | 否 | `/ready` 与业务就绪闸门探针超时（秒）；必须 ≤ `GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS` |
 | `GATEWAY_SHUTDOWN_TIMEOUT_SECONDS` | `10` | 是 | 否 | 优雅退出超时（秒）；必须 ≥ `GATEWAY_HTTP_WRITE_TIMEOUT_SECONDS` |
 | `GATEWAY_DB_CONNECT_TIMEOUT_SECONDS` | `5` | 是 | 否 | PostgreSQL 单连接建立超时（秒） |

@@ -161,8 +161,15 @@ type envelope struct {
 	Details   map[string]any `json:"details,omitempty"`
 }
 
-// WriteHTTP writes the unified JSON error envelope.
+type writtenChecker interface {
+	Written() bool
+}
+
+// WriteHTTP writes the unified JSON error envelope once per response.
 func WriteHTTP(w http.ResponseWriter, requestID string, err error) {
+	if w == nil || responseWritten(w) {
+		return
+	}
 	appErr := FromError(err)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(appErr.spec.HTTPStatus)
@@ -173,4 +180,28 @@ func WriteHTTP(w http.ResponseWriter, requestID string, err error) {
 		Retryable: appErr.spec.Retryable,
 		Details:   appErr.details,
 	})
+}
+
+// SafeErrorType classifies an error for structured logs without exposing its
+// raw cause text.
+func SafeErrorType(err error) string {
+	if err == nil {
+		return "none"
+	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline_exceeded"
+	}
+	var appErr *Error
+	if errors.As(err, &appErr) {
+		return "app_error"
+	}
+	return "internal"
+}
+
+func responseWritten(w http.ResponseWriter) bool {
+	checker, ok := w.(writtenChecker)
+	return ok && checker.Written()
 }

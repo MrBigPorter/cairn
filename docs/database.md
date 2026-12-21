@@ -31,7 +31,7 @@
 - 数据库角色分离：迁移角色拥有 DDL 权限，运行时角色只有 DML/必要序列权限，无 DDL、非超级用户；运行时角色不跨服务授权。
 - 所有业务表带 `tenant_id`（或通过不可变父表可推导且有复合外键约束）；唯一约束与查询索引以 `tenant_id` 为前缀；应用层强制租户条件。
 - 标识、时间、JSON：ID 由应用生成 UUIDv7 或带前缀 ID；时间列用 `TIMESTAMPTZ` 且全存 UTC；API JSON 时间统一 UTC ISO-8601；JSONB 只存有明确 schema 的元数据，不承载无约束大对象。
-- ORM 边界：GORM v2 仅用于常规 CRUD；向量、复杂 SQL、锁与批量操作使用 pgx v5 原生参数化 SQL；禁用 GORM AutoMigrate 与隐式自动关联写入；生产只执行 `golang-migrate` 迁移。
+- ORM 边界：GORM v2 是 Go repository 的唯一业务 SQL/事务 API。常规 CRUD 用 `repository/model` 模型与显式列投影；复杂 SQL（CTE、`unnest`、窗口函数、JSONB、`FOR UPDATE`/`SKIP LOCKED`、向量查询）在同一 GORM 事务句柄内用参数化 `Raw`/`Exec`/`Clauses`；pgx v5 仅作为 `internal/platform/database` 的连接池/驱动实现细节，不向仓储、service、CLI 或测试暴露业务 SQL API；禁用 GORM AutoMigrate、隐式自动关联写入与默认事务（`SkipDefaultTransaction`），关闭 SQL 参数日志；生产只执行 `golang-migrate` 迁移。
 - 连接池与超时在 composition root 配置：每服务独立 `MaxOpenConns`/`MaxIdleConns`/连接寿命，设置 `statement_timeout`、`lock_timeout`、`idle_in_transaction_session_timeout`，均受请求 deadline 约束；连接预算与容量表写入 `environment.md`/`operations.md`。
 
 ## 2. Schema 版本与 migration

@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-22
+skip_specs: true
+goal: 一次性将 internal/gateway 迁移到 platform/requestcontext、modules/{identity,im,audit} 与 apps/gateway/router，删除过渡目录并清零架构白名单

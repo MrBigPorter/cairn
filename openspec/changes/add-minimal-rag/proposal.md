@@ -8,7 +8,7 @@ I6 之后对话、工具、审批与观测闭环已具备，但 Agent 还不能�
 
 ## What Changes
 
-- 新增 Go `cmd/ragservice` + `internal/apps/ragservice/{app,config,router}` + `internal/modules/rag/{handler,service,domain,repository}`：拥有独立 PostgreSQL 17 数据库 `cairn_ragservice`（自定义镜像，含 pgvector + pg_textsearch + 中文分词扩展；golang-migrate 版本化 SQL + embed；GORM v2 常规 CRUD，pgx v5 + pgvector-go 处理向量/事务/锁/批量 SQL）、不可变文档版本、chunk、embedding/vector index 代际注册表、独立代际向量表与归档表、活动指针、参数化向量检索、租户/状态过滤、`/health`/`/ready`、统一错误与指标/日志；`go/migrations/ragservice/`。
+- 新增 Go `cmd/ragservice` + `internal/apps/ragservice/{app,config,router}` + `internal/modules/rag/{handler,service,domain,repository}`：拥有独立 PostgreSQL 17 数据库 `cairn_ragservice`（自定义镜像，含 pgvector + pg_textsearch + 中文分词扩展；golang-migrate 版本化 SQL + embed；GORM v2 统一业务 SQL/事务（常规 CRUD 用模型；向量读写/事务/锁/批量 SQL 用同事务参数化 Raw/Exec/Clauses，pgvector-go 提供向量值支持；pgx 仅平台驱动/连接池细节））、不可变文档版本、chunk、embedding/vector index 代际注册表、独立代际向量表与归档表、活动指针、参数化向量检索、租户/状态过滤、`/health`/`/ready`、统一错误与指标/日志；`go/migrations/ragservice/`。
 - Python 新增 `domain/rag`（切分、阈值/拒答、context 预算、引用组装、注入隔离规则、版本/模型元数据规则）与 `infrastructure/rag/`（embedding adapter：mock/openai，默认维度 1024 对应 BGE-M3；`RagServiceClient` 调 ragservice）；`RagService` 编排上传/局部更新/删除/检索/重建；可选接入对话工具 `search_knowledge` 与 `use_rag`。
 - 网关新增 `/v1/rag/*` 代理路由、principal/tenant 透传、大小限制与内部鉴权；配置管理统一 Go Viper 局部实例与 Python pydantic-settings。
 - 版本与重建：`rag_document_versions` 不可变；`rag_embedding_versions` 记录模型/revision/tokenizer/归一化/查询前缀/维度/度量/精度、pgvector 版本、HNSW 参数、构建代次与存储定位；每个代际独立向量表 `rag_embeddings_g<id>` 与归档表；局部更新只重嵌入该文档当前活动代际并切换活动版本指针；整体重建通过任务/同步批量创建新代际影子重建，门禁（覆盖率 100%、无待处理任务、离线评测通过）后在短事务内原子切换活动指针；支持代际回滚与保留 1 个旧代际后 GC；查询 fail-closed 校验模型 revision/维度一致。
