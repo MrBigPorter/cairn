@@ -26,7 +26,9 @@ func NewParticipantRepository(db *gorm.DB) *ParticipantRepository {
 // for a principal. Concurrent creation is resolved by the principal unique
 // constraint plus a reread.
 func (r *ParticipantRepository) EnsureParticipant(ctx context.Context, input imdomain.ParticipantProjectionInput) (imdomain.ParticipantProjection, error) {
-	if !database.IsUUID(input.AppID) || !database.IsUUID(input.PrincipalID) || !input.ParticipantType.Valid() {
+	appID, appOK := database.ParseUUID(input.AppID)
+	principalID, principalOK := database.ParseUUID(input.PrincipalID)
+	if !appOK || !principalOK || !input.ParticipantType.Valid() {
 		return imdomain.ParticipantProjection{}, imdomain.ErrInvalidRequest
 	}
 	db, err := r.resolve(ctx, "ensure participant")
@@ -36,10 +38,10 @@ func (r *ParticipantRepository) EnsureParticipant(ctx context.Context, input imd
 	var row model.Participant
 	result := db.Raw(`INSERT INTO participants
 		(app_id, principal_id, participant_type)
-		VALUES ($1::uuid, $2::uuid, $3)
+		VALUES ($1, $2, $3)
 		ON CONFLICT (principal_id) DO NOTHING
 		RETURNING `+participantProjectionColumns,
-		input.AppID, input.PrincipalID, string(input.ParticipantType)).
+		appID, principalID, string(input.ParticipantType)).
 		WithContext(ctx).
 		Scan(&row)
 	if result.Error != nil {
@@ -52,7 +54,7 @@ func (r *ParticipantRepository) EnsureParticipant(ctx context.Context, input imd
 	var existing model.Participant
 	err = db.Model(&model.Participant{}).
 		Select(participantProjectionColumns).
-		Where("principal_id = ?::uuid", input.PrincipalID).
+		Where("principal_id = ?", principalID).
 		Take(&existing).Error
 	if database.IsNotFound(err) {
 		return imdomain.ParticipantProjection{}, imPersistenceError("ensure participant conflict unresolved")
@@ -65,7 +67,9 @@ func (r *ParticipantRepository) EnsureParticipant(ctx context.Context, input imd
 
 // FindParticipant loads the IM participant projection for app and principal.
 func (r *ParticipantRepository) FindParticipant(ctx context.Context, appID, principalID string) (imdomain.ParticipantProjection, bool, error) {
-	if !database.IsUUID(appID) || !database.IsUUID(principalID) {
+	parsedAppID, appOK := database.ParseUUID(appID)
+	parsedPrincipalID, principalOK := database.ParseUUID(principalID)
+	if !appOK || !principalOK {
 		return imdomain.ParticipantProjection{}, false, nil
 	}
 	db, err := r.resolve(ctx, "find participant")
@@ -75,7 +79,7 @@ func (r *ParticipantRepository) FindParticipant(ctx context.Context, appID, prin
 	var row model.Participant
 	err = db.Model(&model.Participant{}).
 		Select(participantProjectionColumns).
-		Where("app_id = ?::uuid AND principal_id = ?::uuid", appID, principalID).
+		Where("app_id = ? AND principal_id = ?", parsedAppID, parsedPrincipalID).
 		Take(&row).Error
 	if database.IsNotFound(err) {
 		return imdomain.ParticipantProjection{}, false, nil

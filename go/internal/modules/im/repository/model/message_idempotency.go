@@ -1,15 +1,19 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // MessageIdempotency maps the message_idempotency table.
 type MessageIdempotency struct {
-	AppID              string    `gorm:"column:app_id;primaryKey"`
-	PrincipalID        string    `gorm:"column:principal_id;primaryKey"`
+	AppID              uuid.UUID `gorm:"column:app_id;primaryKey"`
+	PrincipalID        uuid.UUID `gorm:"column:principal_id;primaryKey"`
 	Operation          string    `gorm:"column:operation;primaryKey"`
 	IdempotencyKeyHash []byte    `gorm:"column:idempotency_key_hash"`
 	RequestHash        []byte    `gorm:"column:request_hash"`
-	MessageID          string    `gorm:"column:message_id"`
+	MessageID          uuid.UUID `gorm:"column:message_id"`
 	CreatedAt          time.Time `gorm:"column:created_at;autoCreateTime:false;default:now()"`
 }
 

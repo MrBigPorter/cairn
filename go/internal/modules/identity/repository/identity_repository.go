@@ -24,7 +24,8 @@ func NewIdentityRepository(db *gorm.DB) *IdentityRepository {
 
 // FindAppByID loads an app by UUID.
 func (r *IdentityRepository) FindAppByID(ctx context.Context, appID string) (identity.App, bool, error) {
-	if !database.IsUUID(appID) {
+	parsedAppID, ok := database.ParseUUID(appID)
+	if !ok {
 		return identity.App{}, false, nil
 	}
 	db, err := r.resolve(ctx, "find app")
@@ -33,8 +34,8 @@ func (r *IdentityRepository) FindAppByID(ctx context.Context, appID string) (ide
 	}
 	var row model.App
 	err = db.Model(&model.App{}).
-		Select("id::text AS id, code, name, status, created_at, updated_at").
-		Where("id = ?::uuid", appID).
+		Select("id, code, name, status, created_at, updated_at").
+		Where("id = ?", parsedAppID).
 		Take(&row).Error
 	if database.IsNotFound(err) {
 		return identity.App{}, false, nil
@@ -47,7 +48,8 @@ func (r *IdentityRepository) FindAppByID(ctx context.Context, appID string) (ide
 
 // FindAccountByID loads an account by UUID.
 func (r *IdentityRepository) FindAccountByID(ctx context.Context, accountID string) (identity.Account, bool, error) {
-	if !database.IsUUID(accountID) {
+	parsedAccountID, ok := database.ParseUUID(accountID)
+	if !ok {
 		return identity.Account{}, false, nil
 	}
 	db, err := r.resolve(ctx, "find account")
@@ -56,8 +58,8 @@ func (r *IdentityRepository) FindAccountByID(ctx context.Context, accountID stri
 	}
 	var row model.Account
 	err = db.Model(&model.Account{}).
-		Select("id::text AS id, status, created_at, updated_at").
-		Where("id = ?::uuid", accountID).
+		Select("id, status, created_at, updated_at").
+		Where("id = ?", parsedAccountID).
 		Take(&row).Error
 	if database.IsNotFound(err) {
 		return identity.Account{}, false, nil
@@ -70,7 +72,9 @@ func (r *IdentityRepository) FindAccountByID(ctx context.Context, accountID stri
 
 // FindPrincipalByID loads an app-scoped principal by app and principal ID.
 func (r *IdentityRepository) FindPrincipalByID(ctx context.Context, appID, principalID string) (identity.Principal, bool, error) {
-	if !database.IsUUID(appID) || !database.IsUUID(principalID) {
+	parsedAppID, appOK := database.ParseUUID(appID)
+	parsedPrincipalID, principalOK := database.ParseUUID(principalID)
+	if !appOK || !principalOK {
 		return identity.Principal{}, false, nil
 	}
 	db, err := r.resolve(ctx, "find principal")
@@ -80,7 +84,7 @@ func (r *IdentityRepository) FindPrincipalByID(ctx context.Context, appID, princ
 	var row model.Principal
 	err = db.Model(&model.Principal{}).
 		Select(principalColumns).
-		Where("app_id = ?::uuid AND id = ?::uuid", appID, principalID).
+		Where("app_id = ? AND id = ?", parsedAppID, parsedPrincipalID).
 		Take(&row).Error
 	if database.IsNotFound(err) {
 		return identity.Principal{}, false, nil
@@ -128,9 +132,9 @@ func (r *IdentityRepository) EnsureAccountForExternalIdentity(ctx context.Contex
 
 func findAccountAndExternalIdentity(ctx context.Context, db *gorm.DB, input identity.ExternalIdentityInput) (identity.Account, identity.ExternalIdentity, bool, error) {
 	var row accountExternalIdentityRow
-	result := db.Raw(`SELECT a.id::text AS account_id, a.status AS account_status,
+	result := db.Raw(`SELECT a.id AS account_id, a.status AS account_status,
 		a.created_at AS account_created_at, a.updated_at AS account_updated_at,
-		e.id::text AS external_identity_id, e.account_id::text AS external_account_id,
+		e.id AS external_identity_id, e.account_id AS external_account_id,
 		e.provider, e.issuer, e.subject,
 		e.created_at AS external_created_at, e.updated_at AS external_updated_at
 		FROM external_identities e
@@ -178,7 +182,7 @@ func insertAccountAndExternalIdentity(ctx context.Context, db *gorm.DB, input id
 		// Remove the unused candidate account in a separate statement so it is
 		// visible to the DELETE, then let the caller reread the winner.
 		if deleteErr := db.WithContext(ctx).
-			Where("id = ?::uuid", accountRow.ID).
+			Where("id = ?", accountRow.ID).
 			Delete(&model.Account{}).Error; deleteErr != nil {
 			return identity.Account{}, identity.ExternalIdentity{}, deleteErr
 		}
@@ -190,7 +194,9 @@ func insertAccountAndExternalIdentity(ctx context.Context, db *gorm.DB, input id
 // EnsurePrincipal returns the app-scoped account-backed principal, creating it
 // when absent. Unique conflicts reread the existing row.
 func (r *IdentityRepository) EnsurePrincipal(ctx context.Context, input identity.PrincipalUpsert) (identity.Principal, error) {
-	if !database.IsUUID(input.AppID) || !database.IsUUID(input.AccountID) || !input.PrincipalType.Valid() {
+	appID, appOK := database.ParseUUID(input.AppID)
+	accountID, accountOK := database.ParseUUID(input.AccountID)
+	if !appOK || !accountOK || !input.PrincipalType.Valid() {
 		return identity.Principal{}, identity.ErrInvalidIdentityInput
 	}
 	db, err := r.resolve(ctx, "ensure principal")
@@ -207,10 +213,10 @@ func (r *IdentityRepository) EnsurePrincipal(ctx context.Context, input identity
 	var row model.Principal
 	result := db.Raw(`INSERT INTO principals
 		(app_id, account_id, principal_type, display_name, avatar_url)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5)
+		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (app_id, account_id) WHERE account_id IS NOT NULL DO NOTHING
 		RETURNING `+principalColumns,
-		input.AppID, input.AccountID, string(input.PrincipalType), displayName, avatarURL).
+		appID, accountID, string(input.PrincipalType), displayName, avatarURL).
 		WithContext(ctx).
 		Scan(&row)
 	if result.Error != nil {
@@ -223,7 +229,7 @@ func (r *IdentityRepository) EnsurePrincipal(ctx context.Context, input identity
 	var existing model.Principal
 	err = db.Model(&model.Principal{}).
 		Select(principalColumns).
-		Where("app_id = ?::uuid AND account_id = ?::uuid", input.AppID, input.AccountID).
+		Where("app_id = ? AND account_id = ?", appID, accountID).
 		Take(&existing).Error
 	if database.IsNotFound(err) {
 		return identity.Principal{}, persistenceError("ensure principal conflict unresolved")

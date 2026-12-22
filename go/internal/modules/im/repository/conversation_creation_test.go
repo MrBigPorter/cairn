@@ -32,10 +32,10 @@ func TestBuildInitialMembers_NormalizesUUIDCaseForDedupAndOwner(t *testing.T) {
 	if len(members) != 2 {
 		t.Fatalf("member count = %d, want 2: %#v", len(members), members)
 	}
-	if members[0].ParticipantID != creatorLower || members[0].Role != string(imdomain.MemberRoleOwner) {
+	if members[0].ParticipantID.String() != creatorLower || members[0].Role != string(imdomain.MemberRoleOwner) {
 		t.Fatalf("creator member = %#v, want lowercase creator with OWNER role", members[0])
 	}
-	if members[1].ParticipantID != memberLower || members[1].Role != string(imdomain.MemberRoleMember) {
+	if members[1].ParticipantID.String() != memberLower || members[1].Role != string(imdomain.MemberRoleMember) {
 		t.Fatalf("second member = %#v, want lowercase member with MEMBER role", members[1])
 	}
 }

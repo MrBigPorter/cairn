@@ -186,6 +186,22 @@ func TestScanInternalRejectsLayoutViolations(t *testing.T) {
 			wantMessage: "modules/identity/repository/model/account.go: repository model \"github.com/MrBigPorter/cairn/go/internal/modules/im/repository/model\" may be imported only by im repository",
 		},
 		{
+			name: "repository model importing its own module domain",
+			files: map[string]string{
+				"modules/im/domain/conversation.go":           "package domain\n",
+				"modules/im/repository/model/conversation.go": "package model\n\nimport \"github.com/MrBigPorter/cairn/go/internal/modules/im/domain\"\n",
+			},
+			wantMessage: "modules/im/repository/model/conversation.go: repository model must not import module package",
+		},
+		{
+			name: "repository model importing another module domain",
+			files: map[string]string{
+				"modules/identity/domain/account.go":          "package domain\n",
+				"modules/im/repository/model/conversation.go": "package model\n\nimport \"github.com/MrBigPorter/cairn/go/internal/modules/identity/domain\"\n",
+			},
+			wantMessage: "modules/im/repository/model/conversation.go: cross-module import \"github.com/MrBigPorter/cairn/go/internal/modules/identity/domain\" is forbidden",
+		},
+		{
 			name: "module handler importing another module service",
 			files: map[string]string{
 				"modules/im/handler/handler.go": "package handler\n\nimport \"github.com/MrBigPorter/cairn/go/internal/modules/identity/service\"\n",
@@ -237,6 +253,8 @@ func TestScanInternalAllowsTargetLayoutAndAdapters(t *testing.T) {
 	writeGoFile(t, root, "modules/im/domain/conversation.go", "package domain\n")
 	writeGoFile(t, root, "modules/im/domain/conversation_test.go", "package domain\n")
 	writeGoFile(t, root, "modules/im/repository/model/message.go", "package model\n")
+	writeGoFile(t, root, "modules/im/repository/model/typed_message.go",
+		"package model\n\nimport (\n\t\"github.com/google/uuid\"\n\t\"github.com/MrBigPorter/cairn/go/internal/platform/database\"\n)\n\nvar _ uuid.UUID\nvar _ database.JSONB\n")
 	writeGoFile(t, root, "modules/im/repository/repository.go", "package repository\n\nimport \"github.com/MrBigPorter/cairn/go/internal/modules/im/repository/model\"\n")
 	writeGoFile(t, root, "modules/im/conversation/domain/message.go", "package domain\n")
 	writeGoFile(t, root, "modules/im/conversation/repository/model/message.go", "package model\n")

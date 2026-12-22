@@ -38,17 +38,14 @@ func (r *APIKeyRepository) FindByPrefix(ctx context.Context, keyPrefix string) (
 	if err != nil {
 		return identity.APIKey{}, false, persistenceError("find api key")
 	}
-	key, err := apiKeyFromModel(row)
-	if err != nil {
-		return identity.APIKey{}, false, persistenceError("find api key")
-	}
-	return key, true, nil
+	return apiKeyFromModel(row), true, nil
 }
 
 // TouchLastUsedAt atomically advances last_used_at for an active key only.
 // Revoked or missing keys return ErrCredentialDisabled.
 func (r *APIKeyRepository) TouchLastUsedAt(ctx context.Context, apiKeyID string, at time.Time) error {
-	if !database.IsUUID(apiKeyID) {
+	parsedID, ok := database.ParseUUID(apiKeyID)
+	if !ok {
 		return identity.ErrCredentialDisabled
 	}
 	db, err := r.resolve(ctx, "touch api key")
@@ -56,8 +53,9 @@ func (r *APIKeyRepository) TouchLastUsedAt(ctx context.Context, apiKeyID string,
 		return err
 	}
 	at = at.UTC()
+	// GREATEST keeps last_used_at monotonic when concurrent requests finish out of order.
 	result := db.Model(&model.APIKey{}).
-		Where("id = ?::uuid AND status = 'ACTIVE' AND revoked_at IS NULL", apiKeyID).
+		Where("id = ? AND status = 'ACTIVE' AND revoked_at IS NULL", parsedID).
 		UpdateColumn("last_used_at", gorm.Expr("GREATEST(COALESCE(last_used_at, ?), ?)", at, at))
 	if result.Error != nil {
 		return persistenceError("touch api key")

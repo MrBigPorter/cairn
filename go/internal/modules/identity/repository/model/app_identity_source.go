@@ -1,10 +1,14 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // AppIdentitySource maps the app_identity_sources table.
 type AppIdentitySource struct {
-	AppID     string    `gorm:"column:app_id"`
+	AppID     uuid.UUID `gorm:"column:app_id"`
 	Provider  string    `gorm:"column:provider"`
 	Issuer    string    `gorm:"column:issuer"`
 	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime:false;default:now()"`

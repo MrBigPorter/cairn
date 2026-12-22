@@ -1,21 +1,22 @@
 package identityrepo
 
 import (
-	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/MrBigPorter/cairn/go/internal/modules/identity/domain"
 	"github.com/MrBigPorter/cairn/go/internal/modules/identity/repository/model"
 )
 
 type accountExternalIdentityRow struct {
-	AccountID          string    `gorm:"column:account_id"`
+	AccountID          uuid.UUID `gorm:"column:account_id"`
 	AccountStatus      string    `gorm:"column:account_status"`
 	AccountCreatedAt   time.Time `gorm:"column:account_created_at"`
 	AccountUpdatedAt   time.Time `gorm:"column:account_updated_at"`
-	ExternalIdentityID string    `gorm:"column:external_identity_id"`
-	ExternalAccountID  string    `gorm:"column:external_account_id"`
+	ExternalIdentityID uuid.UUID `gorm:"column:external_identity_id"`
+	ExternalAccountID  uuid.UUID `gorm:"column:external_account_id"`
 	Provider           string    `gorm:"column:provider"`
 	Issuer             string    `gorm:"column:issuer"`
 	Subject            string    `gorm:"column:subject"`
@@ -42,7 +43,7 @@ func (row accountExternalIdentityRow) models() (model.Account, model.ExternalIde
 
 func appFromModel(row model.App) identity.App {
 	return identity.App{
-		ID:        row.ID,
+		ID:        row.ID.String(),
 		Code:      row.Code,
 		Name:      row.Name,
 		Status:    identity.Status(row.Status),
@@ -53,7 +54,7 @@ func appFromModel(row model.App) identity.App {
 
 func accountFromModel(row model.Account) identity.Account {
 	return identity.Account{
-		ID:        row.ID,
+		ID:        row.ID.String(),
 		Status:    identity.Status(row.Status),
 		CreatedAt: row.CreatedAt,
 		UpdatedAt: row.UpdatedAt,
@@ -62,23 +63,23 @@ func accountFromModel(row model.Account) identity.Account {
 
 func principalFromModel(row model.Principal) identity.Principal {
 	principal := identity.Principal{
-		ID:            row.ID,
-		AppID:         row.AppID,
+		ID:            row.ID.String(),
+		AppID:         row.AppID.String(),
 		PrincipalType: identity.PrincipalType(row.PrincipalType),
 		Status:        identity.Status(row.Status),
 		CreatedAt:     row.CreatedAt,
 		UpdatedAt:     row.UpdatedAt,
 	}
-	if row.AccountID != "" {
-		value := row.AccountID
+	if row.AccountID != nil {
+		value := row.AccountID.String()
 		principal.AccountID = &value
 	}
-	if row.DisplayName != "" {
-		value := row.DisplayName
+	if row.DisplayName != nil {
+		value := *row.DisplayName
 		principal.DisplayName = &value
 	}
-	if row.AvatarURL != "" {
-		value := row.AvatarURL
+	if row.AvatarURL != nil {
+		value := *row.AvatarURL
 		principal.AvatarURL = &value
 	}
 	return principal
@@ -86,8 +87,8 @@ func principalFromModel(row model.Principal) identity.Principal {
 
 func externalIdentityFromModel(row model.ExternalIdentity) identity.ExternalIdentity {
 	return identity.ExternalIdentity{
-		ID:        row.ID,
-		AccountID: row.AccountID,
+		ID:        row.ID.String(),
+		AccountID: row.AccountID.String(),
 		Provider:  row.Provider,
 		Issuer:    row.Issuer,
 		Subject:   row.Subject,
@@ -96,14 +97,12 @@ func externalIdentityFromModel(row model.ExternalIdentity) identity.ExternalIden
 	}
 }
 
-func apiKeyFromModel(row model.APIKey) (identity.APIKey, error) {
-	scopes, err := decodeScopes(row.Scopes)
-	if err != nil {
-		return identity.APIKey{}, err
-	}
+func apiKeyFromModel(row model.APIKey) identity.APIKey {
+	scopes := make([]string, len(row.Scopes))
+	copy(scopes, row.Scopes)
 	return identity.APIKey{
-		ID:         row.ID,
-		AppID:      row.AppID,
+		ID:         row.ID.String(),
+		AppID:      row.AppID.String(),
 		Name:       row.Name,
 		KeyPrefix:  row.KeyPrefix,
 		KeyHash:    row.KeyHash,
@@ -112,23 +111,12 @@ func apiKeyFromModel(row model.APIKey) (identity.APIKey, error) {
 		LastUsedAt: row.LastUsedAt,
 		CreatedAt:  row.CreatedAt,
 		RevokedAt:  row.RevokedAt,
-	}, nil
-}
-
-func decodeScopes(raw string) ([]string, error) {
-	if raw == "" {
-		return []string{}, nil
 	}
-	var scopes []string
-	if err := json.Unmarshal([]byte(raw), &scopes); err != nil {
-		return nil, fmt.Errorf("decode api key scopes: %w", err)
-	}
-	return scopes, nil
 }
 
 func appIdentitySourceFromModel(row model.AppIdentitySource) identity.AppIdentitySource {
 	return identity.AppIdentitySource{
-		AppID:     row.AppID,
+		AppID:     row.AppID.String(),
 		Provider:  row.Provider,
 		Issuer:    row.Issuer,
 		CreatedAt: row.CreatedAt,
@@ -136,12 +124,11 @@ func appIdentitySourceFromModel(row model.AppIdentitySource) identity.AppIdentit
 }
 
 func apiKeyColumns(prefix string) string {
-	return fmt.Sprintf(`%[1]sid::text AS id, %[1]sapp_id::text AS app_id, %[1]sname,
-		%[1]skey_prefix, %[1]skey_hash, array_to_json(%[1]sscopes)::text AS scopes,
-		%[1]sstatus, %[1]slast_used_at, %[1]screated_at, %[1]srevoked_at`, prefix)
+	return fmt.Sprintf(`%[1]sid AS id, %[1]sapp_id AS app_id, %[1]sname AS name,
+		%[1]skey_prefix AS key_prefix, %[1]skey_hash AS key_hash, %[1]sscopes AS scopes,
+		%[1]sstatus AS status, %[1]slast_used_at AS last_used_at,
+		%[1]screated_at AS created_at, %[1]srevoked_at AS revoked_at`, prefix)
 }
 
-const principalColumns = `id::text AS id, app_id::text AS app_id,
-	COALESCE(account_id::text, '') AS account_id, principal_type,
-	COALESCE(display_name, '') AS display_name, COALESCE(avatar_url, '') AS avatar_url,
-	status, created_at, updated_at`
+const principalColumns = `id, app_id, account_id, principal_type,
+	display_name, avatar_url, status, created_at, updated_at`

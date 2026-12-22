@@ -28,7 +28,9 @@ func NewMessageHistoryRepository(db *gorm.DB) *MessageHistoryRepository {
 // selects the nearest limit older messages. HasMore reports overflow in the
 // cursor direction (newer for AfterSeq, older otherwise).
 func (r *MessageHistoryRepository) ListHistory(ctx context.Context, query imdomain.MessageHistoryQuery) (imdomain.MessageHistoryPage, error) {
-	if !database.IsUUID(query.AppID) || !database.IsUUID(query.ConversationID) ||
+	parsedAppID, appOK := database.ParseUUID(query.AppID)
+	parsedConversationID, conversationOK := database.ParseUUID(query.ConversationID)
+	if !appOK || !conversationOK ||
 		query.Limit < imdomain.MinHistoryLimit || query.Limit > imdomain.MaxHistoryLimit {
 		return imdomain.MessageHistoryPage{}, imdomain.ErrInvalidRequest
 	}
@@ -49,8 +51,8 @@ func (r *MessageHistoryRepository) ListHistory(ctx context.Context, query imdoma
 
 	sql := `SELECT ` + messageColumns("m.") + `
 		FROM messages m
-		WHERE m.app_id = $1::uuid AND m.conversation_id = $2::uuid`
-	args := []any{query.AppID, query.ConversationID}
+		WHERE m.app_id = $1 AND m.conversation_id = $2`
+	args := []any{parsedAppID, parsedConversationID}
 	descending := true
 	switch {
 	case query.AfterSeq != nil:

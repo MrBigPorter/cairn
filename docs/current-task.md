@@ -1,13 +1,13 @@
 # 当前任务
 
-> 更新时间：2026-12-22（IM B2 设计已确认；0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2 类型/校验/端口、仓储 4.2/4.4 查询/通用创建与事务适配器已落地；Go 数据访问已统一 GORM v2，`align-go-data-access-gorm` 实施完成且独立评审无阻塞项；`harden-go-runtime-encapsulation` 实施完成待独立评审；`migrate-go-module-layout` 已完成一次性目录迁移并删除 `internal/gateway`，fresh 独立评审 0 Critical / 0 Important / 1 Minor 延后，待鉴权关键 hunk 人工复核；下一步由人实现 B2 4.1/4.3 核心 SQL，配置拆分另立 change）
+> 更新时间：2026-12-22（IM B2 设计已确认；0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2 类型/校验/端口、仓储 4.2/4.4 查询/通用创建与事务适配器已落地；Go 数据访问已统一 GORM v2，`align-go-data-access-gorm` 实施完成且独立评审无阻塞项；`align-go-repository-column-types` 已归档（2026-12-22；fresh 独立评审 0 Critical / 0 Important / 2 Minor，4.1 `[人写]` 文件已原样恢复并校验 sha256）；`harden-go-runtime-encapsulation` 实施完成待独立评审；`migrate-go-module-layout` 已完成一次性目录迁移并删除 `internal/gateway`，fresh 独立评审 0 Critical / 0 Important / 1 Minor 延后，待鉴权关键 hunk 人工复核；配置拆分另立 change）
 > 本文件只记录“现在做到哪、下一步做什么”；详细规格以 OpenSpec change 为准，不在此复述。
 
 ## 当前阶段
 
 - **已完成**：IM B1 `add-im-foundation` 已归档为 [2026-12-21-add-im-foundation](../openspec/changes/archive/2026-12-21-add-im-foundation/tasks.md)，主 spec 为 [openspec/specs/im-foundation/spec.md](../openspec/specs/im-foundation/spec.md)。
 - **下一步迭代**：IM B2（总设计 change：`add-im-core`）
-- **OpenSpec change**：`add-im-messaging`（`align-go-data-access-gorm` 独立评审完成待归档、`harden-go-runtime-encapsulation` 实施完成待独立评审、`clarify-go-module-layering` 规范文档已落地待人工确认、`migrate-go-module-layout` 实施完成且 fresh 独立评审通过待鉴权 hunk 人工复核；`add-go-architecture-gates` 已归档）
+- **OpenSpec change**：`add-im-messaging`（`align-go-repository-column-types` 已归档（2026-12-22）；`align-go-data-access-gorm` 独立评审完成待归档、`harden-go-runtime-encapsulation` 实施完成待独立评审、`clarify-go-module-layering` 规范文档已落地待人工确认、`migrate-go-module-layout` 实施完成且 fresh 独立评审通过待鉴权 hunk 人工复核；`add-go-architecture-gates` 已归档）
 - **规格入口**：[openspec/changes/add-im-messaging/tasks.md](../openspec/changes/add-im-messaging/tasks.md)
 - **设计入口**：[openspec/changes/add-im-messaging/design.md](../openspec/changes/add-im-messaging/design.md)
 - **架构门禁入口**：[openspec/changes/archive/2026-12-22-add-go-architecture-gates/tasks.md](../openspec/changes/archive/2026-12-22-add-go-architecture-gates/tasks.md)
@@ -15,7 +15,7 @@
 
 ## 下一步
 
-- [ ] 按 tasks.md 推进第 4/5 节：由人实现 `[人写]` 4.1/4.3 核心 SQL（幂等/seq/消息插入与单聊 get-or-create），AI 在其端口上补齐 5.2/5.4 等用例与测试
+- [ ] 按 tasks.md 推进第 4/5 节：由人实现 `[人写]` 4.1/4.3 核心 SQL（幂等/seq/消息插入与单聊 get-or-create），AI 在其端口上补齐 5.2/5.4 等用例与测试；4.1 文件已原样恢复且内容未改，不代写
 - [ ] 完成 `migrate-go-module-layout` 鉴权关键 hunk 人工复核，通过后勾选 1.4 并归档（fresh 独立评审已完成：0 Critical / 0 Important / 1 Minor 延后）
 - [ ] 另行立项拆分 `platform/config` 服务专属配置（本轮明确不做）
 - [ ] 完成 `harden-go-runtime-encapsulation` fresh 独立评审，并另行安排其代码修复（含 GORM debug `Raw Scan` 参数脱敏等），不混入本轮结构迁移
@@ -24,6 +24,8 @@
 
 ## 最近完成
 
+- 2026-12-22：`align-go-repository-column-types`（`[AI写]`）实施、全量验证与 fresh 独立评审完成并归档为 [2026-12-22-align-go-repository-column-types](../openspec/changes/archive/2026-12-22-align-go-repository-column-types/tasks.md)（0 Critical / 0 Important / 2 Minor：已补录 4.1 移出前/恢复后 sha256；GORM `Create(model)` 直接写 `JSONB`/`TextArray` 编码覆盖延后，当前生产路径均走 Raw/Exec 写入无缺陷）：新增 `database.ParseUUID`/`JSONB`/`TextArray`（`sql.Scanner`，不实现 `sql.Valuer`）与单测；12 个 repository model 改用 `uuid.UUID`/`*uuid.UUID`/`*string`/`jsonb`/`text[]` 类型；identity/im mapper 改裸列投影并作为唯一转换点（Meta 字节复制、scopes 直接使用 `[]string` 且空数组非 nil）；仓储入口 `ParseUUID` 并保持各方法非法 UUID 原语义，清理投影/参数 cast，仅保留带注释的 `GREATEST(COALESCE(...))`/`COALESCE(k.revoked_at, $3)` 业务表达式与 `unnest` `uuid[]` 参数声明；架构门禁新增拒绝 `repository/model` 导入本模块包规则及正反 fixture；真实 PostgreSQL 17 集成 round-trip 覆盖 text[]、jsonb、可空列、UUID 大小写、批量 `FindLastMessages` 与非法 UUID 回归；全量 `make test`（`go test -race -count=1 ./...`）、`make arch-check`、`make docs-check`、`make validate-spec`、OpenSpec strict 与 `git diff --check` 通过；4.1 `[人写]` 文件已按原路径原样恢复并校验 sha256 与移出前一致（`8d716ecaed7c3a7114f61c3fa93f52b0ba535aee91c27dce433fddcabc4a66a6`），内容未改，im repository 包仍待人完成 4.1 后编译。
+- 2026-12-22：`align-go-repository-column-types` 文档先行阶段完成：新建 OpenSpec change（proposal/design/tasks，`skip_specs: true`，全部 `[AI写]`，声明不触碰 B2 `[人写]` 4.1/4.3/5.1/5.3 并暂存原样恢复 4.1 文件）；更新 `docs/database.md`、`docs/standards/go-engineering.md`、`docs/architecture.md`、`docs/standards/naming-conventions.md` 的 model 列类型映射（`uuid.UUID`/`*uuid.UUID`/`*string`/`JSONB`/`TextArray`）、mapper 唯一转换点与允许 SQL cast 约束；登记 `docs/changes/README.md` 与 `docs/current-task.md`；代码尚未改动。
 - 2026-12-22：`migrate-go-module-layout`（`[AI写]`，鉴权关键 hunk 待人审）完成一次性 Go 目录迁移：新建 `platform/requestcontext` 中性身份（含 `participant_id`）；identity/im domain/service/repository/model/token 迁入 `internal/modules` 并按概念拆分 identity domain 泛名文件；token handler 拆为薄 handler + `token_dto.go`/`errors.go`/`credentials.go`；鉴权验签/回查/scope/participant 与资源授权判定下沉 identity service/domain，handler 仅协议适配并写内部 header + requestcontext；审计经 identity domain 端口 + `modules/audit/adapter` 保持事件名/字段/脱敏；IM participant 仓储改自有类型并经 `modules/im/adapter` 实现 identity 端口；health handler 迁入 `apps/gateway/router`；删除整个 `internal/gateway`；`go/test/architecture` 移除 legacy 白名单/例外与并存规则、拒绝 `gateway/**`、新增仅 adapter→consumer domain 跨模块 import 门禁；全量 `go test -race -count=1 ./...`（真实 PostgreSQL 17 集成）、`make arch-check`、`make docs-check`、`make validate-spec`、OpenSpec strict 与 `git diff --check` 通过；fresh 独立评审 0 Critical / 0 Important / 1 Minor（`duration_ms` 计时起点差异）延后；B2 `[人写]` 4.1/4.3/5.1/5.3 与 hardening 延后修复未动；已提交 `5aadb60`。
 - 2026-12-22：`clarify-go-module-layering`（`[AI写]`，纯文档）收敛 Go 模块分层规范：`architecture.md` §7.1/§7.2/§7.4 明确薄 handler、DTO/domain/repository model 分离与显式 mapper、`platform/requestcontext`（identity 写入/其他模块只读）与 `platform/requestid` 边界、进程级 `/health` `/ready` 探针归 `apps/<process>/router`、目标结构不设 `transport/`，并在 §7.2 增加 `internal/gateway/*` → 目标目录归属表（含 `transport`、`gateway/middleware`、`health_handler` 的拆分去向）；`go-engineering.md` §3 补 Handler/DTO/mapper、校验、模块 `errors.go`、鉴权/凭据协议文件与审计经 service/domain 端口规则；`naming-conventions.md` 禁止目标结构 `transport/` 并补协议与探针文件命名；`testing-standards.md` 补 DTO/mapper 测试与架构门禁覆盖；不改 `.go`/`.py`、迁移、B2 `[人写]` 核心或 hardening 状态。
 - 2026-12-22：`harden-go-runtime-encapsulation`（`[AI写]`）实施完成待独立评审：安全 GORM 日志（默认静默、慢查询/错误、请求 `req_id`、debug 脱敏、不记参数）与 DB options；仓储 `Resolve`/`IsNotFound`、UUID 大小写修复、事务 commit/rollback 失败测试；补齐 `RateLimit`/`Timeout`/`BodyLimit`/`CORS` 中间件与固定链顺序；`platform/requestid`、`platform/response`（`WriteJSON`/`WriteNoContent`/`OK`/`Created`）、`apperror` 防重复写与 5xx 超时安全日志；新增 `internal/apps/{gateway/{app,router},identityctl/app,migrate/app}` 进程壳并精简 `cmd/*/main.go`；B2 `[人写]` 4.1/4.3/5.1/5.3 未动。

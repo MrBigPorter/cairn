@@ -2,8 +2,8 @@ package imrepo
 
 import (
 	"context"
-	"strings"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	imdomain "github.com/MrBigPorter/cairn/go/internal/modules/im/domain"
@@ -30,8 +30,10 @@ func NewConversationCreationRepository(db *gorm.DB) *ConversationCreationReposit
 // transaction carried by ctx. GROUP assigns OWNER to the creator; SUPPORT and
 // BUSINESS assign MEMBER to every initial participant.
 func (r *ConversationCreationRepository) CreateConversation(ctx context.Context, input imdomain.ConversationCreate) (imdomain.Conversation, error) {
-	if !database.IsUUID(input.ID) || !database.IsUUID(input.AppID) ||
-		!database.IsUUID(input.CreatedByParticipantID) || input.CreatedAt.IsZero() ||
+	conversationID, idOK := database.ParseUUID(input.ID)
+	appID, appOK := database.ParseUUID(input.AppID)
+	creatorID, creatorOK := database.ParseUUID(input.CreatedByParticipantID)
+	if !idOK || !appOK || !creatorOK || input.CreatedAt.IsZero() ||
 		!input.Type.AllowsGeneralCreation() {
 		return imdomain.Conversation{}, imdomain.ErrInvalidRequest
 	}
@@ -45,7 +47,7 @@ func (r *ConversationCreationRepository) CreateConversation(ctx context.Context,
 	if !ok {
 		return imdomain.Conversation{}, imdomain.ErrInvalidRequest
 	}
-	memberIDs := make([]string, 0, len(members))
+	memberIDs := make([]uuid.UUID, 0, len(members))
 	for _, member := range members {
 		memberIDs = append(memberIDs, member.ParticipantID)
 	}
@@ -56,11 +58,12 @@ func (r *ConversationCreationRepository) CreateConversation(ctx context.Context,
 	}
 
 	var activeCount int64
+	// The uuid[] cast is required because PostgreSQL cannot infer unnest() parameter types.
 	if err := db.Raw(`SELECT count(*)
 		FROM participants p
-		JOIN unnest($2::text[]) AS requested(id) ON p.id = requested.id::uuid
-		WHERE p.app_id = $1::uuid AND p.status = 'ACTIVE'`,
-		input.AppID, memberIDs).
+		JOIN unnest($2::uuid[]) AS requested(id) ON p.id = requested.id
+		WHERE p.app_id = $1 AND p.status = 'ACTIVE'`,
+		appID, memberIDs).
 		WithContext(ctx).
 		Scan(&activeCount).Error; err != nil {
 		return imdomain.Conversation{}, imPersistenceError("validate conversation participants")
@@ -82,10 +85,10 @@ func (r *ConversationCreationRepository) CreateConversation(ctx context.Context,
 	if err := db.Raw(`INSERT INTO conversations
 		(id, app_id, type, status, name, external_ref_type, external_ref_id,
 		 created_by_participant_id, created_at, updated_at)
-		VALUES ($1::uuid, $2::uuid, $3, 'ACTIVE', $4, $5, $6, $7::uuid, $8, $8)
+		VALUES ($1, $2, $3, 'ACTIVE', $4, $5, $6, $7, $8, $8)
 		RETURNING `+conversationColumns(""),
-		input.ID, input.AppID, string(input.Type), name, refType, refID,
-		input.CreatedByParticipantID, input.CreatedAt).
+		conversationID, appID, string(input.Type), name, refType, refID,
+		creatorID, input.CreatedAt).
 		WithContext(ctx).
 		Scan(&row).Error; err != nil {
 		return imdomain.Conversation{}, imPersistenceError("insert conversation")
@@ -96,8 +99,8 @@ func (r *ConversationCreationRepository) CreateConversation(ctx context.Context,
 	}
 
 	sequence := model.ConversationSequence{
-		ConversationID: input.ID,
-		AppID:          input.AppID,
+		ConversationID: conversationID,
+		AppID:          appID,
 		LastSeq:        0,
 		LastActivityAt: input.CreatedAt,
 	}
@@ -107,36 +110,41 @@ func (r *ConversationCreationRepository) CreateConversation(ctx context.Context,
 	return conversationFromModel(row), nil
 }
 
-// buildInitialMembers validates, lowercases, and deduplicates initial
-// participant UUIDs and assigns roles. UUIDs are compared case-insensitively
+// buildInitialMembers validates, normalizes, and deduplicates initial
+// participant UUIDs and assigns roles. UUID values compare case-insensitively
 // to match PostgreSQL's uuid type.
 func buildInitialMembers(input imdomain.ConversationCreate) ([]model.ConversationMember, bool) {
 	if len(input.MemberParticipantIDs) > imdomain.MaxInitialMembers {
 		return nil, false
 	}
-	creatorID := strings.ToLower(input.CreatedByParticipantID)
-	ids := make([]string, 0, len(input.MemberParticipantIDs)+1)
-	seen := make(map[string]struct{}, len(input.MemberParticipantIDs)+1)
-	addMember := func(id string) bool {
-		normalized := strings.ToLower(id)
-		if !database.IsUUID(normalized) {
+	conversationID, idOK := database.ParseUUID(input.ID)
+	appID, appOK := database.ParseUUID(input.AppID)
+	creatorID, creatorOK := database.ParseUUID(input.CreatedByParticipantID)
+	if !idOK || !appOK || !creatorOK {
+		return nil, false
+	}
+	ids := make([]uuid.UUID, 0, len(input.MemberParticipantIDs)+1)
+	seen := make(map[uuid.UUID]struct{}, len(input.MemberParticipantIDs)+1)
+	addMember := func(raw string) bool {
+		parsed, ok := database.ParseUUID(raw)
+		if !ok {
 			return false
 		}
-		if _, ok := seen[normalized]; ok {
+		if _, exists := seen[parsed]; exists {
 			return true
 		}
 		if len(ids) >= imdomain.MaxInitialMembers {
 			return false
 		}
-		seen[normalized] = struct{}{}
-		ids = append(ids, normalized)
+		seen[parsed] = struct{}{}
+		ids = append(ids, parsed)
 		return true
 	}
-	if !addMember(creatorID) {
+	if !addMember(input.CreatedByParticipantID) {
 		return nil, false
 	}
-	for _, id := range input.MemberParticipantIDs {
-		if !addMember(id) {
+	for _, raw := range input.MemberParticipantIDs {
+		if !addMember(raw) {
 			return nil, false
 		}
 	}
@@ -148,9 +156,9 @@ func buildInitialMembers(input imdomain.ConversationCreate) ([]model.Conversatio
 			role = imdomain.MemberRoleOwner
 		}
 		members = append(members, model.ConversationMember{
-			ConversationID: input.ID,
+			ConversationID: conversationID,
 			ParticipantID:  participantID,
-			AppID:          input.AppID,
+			AppID:          appID,
 			Role:           string(role),
 			JoinedAt:       input.CreatedAt,
 		})

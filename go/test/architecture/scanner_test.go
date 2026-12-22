@@ -266,25 +266,41 @@ func validateModelImports(root, rel string) ([]string, error) {
 		return nil, fmt.Errorf("parse %s: %w", rel, err)
 	}
 	importerDir := path.Dir(rel)
+	modelModule, isModel := repositoryModelModule(importerDir)
 	var violations []string
 	for _, imp := range parsed.Imports {
 		importPath, err := strconv.Unquote(imp.Path.Value)
 		if err != nil {
 			return nil, fmt.Errorf("unquote import in %s: %w", rel, err)
 		}
-		module, ok := modelImportModule(importPath)
-		if !ok {
+		if module, ok := modelImportModule(importPath); ok {
+			if !allowedModelImporter(importerDir, module) {
+				violations = append(violations, fmt.Sprintf(
+					"%s: repository model %q may be imported only by %s repository",
+					rel, importPath, module,
+				))
+			}
 			continue
 		}
-		if allowedModelImporter(importerDir, module) {
-			continue
+		if isModel && strings.HasPrefix(importPath, internalImportPrefix+"modules/"+modelModule+"/") {
+			violations = append(violations, fmt.Sprintf(
+				"%s: repository model must not import module package %q",
+				rel, importPath,
+			))
 		}
-		violations = append(violations, fmt.Sprintf(
-			"%s: repository model %q may be imported only by %s repository",
-			rel, importPath, module,
-		))
 	}
 	return violations, nil
+}
+
+func repositoryModelModule(dirRel string) (string, bool) {
+	segments := strings.Split(dirRel, "/")
+	if len(segments) < 4 || segments[0] != "modules" {
+		return "", false
+	}
+	if segments[len(segments)-2] != "repository" || segments[len(segments)-1] != "model" {
+		return "", false
+	}
+	return segments[1], true
 }
 
 func modelImportModule(importPath string) (string, bool) {

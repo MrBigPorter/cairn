@@ -1,12 +1,16 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // ConversationMember maps the conversation_members table.
 type ConversationMember struct {
-	ConversationID string     `gorm:"column:conversation_id"`
-	ParticipantID  string     `gorm:"column:participant_id"`
-	AppID          string     `gorm:"column:app_id"`
+	ConversationID uuid.UUID  `gorm:"column:conversation_id"`
+	ParticipantID  uuid.UUID  `gorm:"column:participant_id"`
+	AppID          uuid.UUID  `gorm:"column:app_id"`
 	Role           string     `gorm:"column:role"`
 	MutedUntil     *time.Time `gorm:"column:muted_until"`
 	JoinedAt       time.Time  `gorm:"column:joined_at"`

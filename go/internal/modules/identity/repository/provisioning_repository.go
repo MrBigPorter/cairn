@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -51,7 +52,7 @@ func (r *ProvisioningRepository) SetAppStatus(ctx context.Context, appCode strin
 	result := db.Raw(`UPDATE apps
 		SET status = $2, updated_at = now()
 		WHERE code = $1
-		RETURNING id::text AS id, code, name, status, created_at, updated_at`,
+		RETURNING id, code, name, status, created_at, updated_at`,
 		appCode, string(status)).
 		WithContext(ctx).
 		Scan(&row)
@@ -101,7 +102,7 @@ func (r *ProvisioningRepository) CreateAPIKey(ctx context.Context, input identit
 	var row model.APIKey
 	result := db.Raw(`INSERT INTO api_keys
 		(app_id, name, key_prefix, key_hash, scopes)
-		VALUES ($1::uuid, $2, $3, $4, $5)
+		VALUES ($1, $2, $3, $4, $5)
 		RETURNING `+apiKeyColumns(""),
 		appID, input.Name, input.KeyPrefix, input.KeyHash, input.Scopes).
 		WithContext(ctx).
@@ -109,11 +110,7 @@ func (r *ProvisioningRepository) CreateAPIKey(ctx context.Context, input identit
 	if result.Error != nil {
 		return identity.APIKey{}, provisioningError("create api key", result.Error)
 	}
-	key, err := apiKeyFromModel(row)
-	if err != nil {
-		return identity.APIKey{}, persistenceError("create api key")
-	}
-	return key, nil
+	return apiKeyFromModel(row), nil
 }
 
 // RevokeAPIKey marks a named key REVOKED with a paired revoked_at. Repeated
@@ -124,6 +121,7 @@ func (r *ProvisioningRepository) RevokeAPIKey(ctx context.Context, appCode, name
 		return identity.APIKey{}, err
 	}
 	var row model.APIKey
+	// COALESCE preserves the original revoked_at across repeated revocations.
 	result := db.Raw(`UPDATE api_keys k
 		SET status = 'REVOKED', revoked_at = COALESCE(k.revoked_at, $3)
 		FROM apps a
@@ -138,25 +136,21 @@ func (r *ProvisioningRepository) RevokeAPIKey(ctx context.Context, appCode, name
 	if result.RowsAffected == 0 {
 		return identity.APIKey{}, fmt.Errorf("%w: api key not found", identity.ErrNotFound)
 	}
-	key, err := apiKeyFromModel(row)
-	if err != nil {
-		return identity.APIKey{}, persistenceError("revoke api key")
-	}
-	return key, nil
+	return apiKeyFromModel(row), nil
 }
 
-func findAppIDByCode(ctx context.Context, db *gorm.DB, code string) (string, bool, error) {
+func findAppIDByCode(ctx context.Context, db *gorm.DB, code string) (uuid.UUID, bool, error) {
 	var row model.App
 	err := db.WithContext(ctx).
 		Model(&model.App{}).
-		Select("id::text AS id").
+		Select("id").
 		Where("code = ?", code).
 		Take(&row).Error
 	if database.IsNotFound(err) {
-		return "", false, nil
+		return uuid.UUID{}, false, nil
 	}
 	if err != nil {
-		return "", false, err
+		return uuid.UUID{}, false, err
 	}
 	return row.ID, true, nil
 }

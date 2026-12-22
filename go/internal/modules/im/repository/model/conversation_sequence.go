@@ -1,11 +1,15 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // ConversationSequence maps the conversation_sequences table.
 type ConversationSequence struct {
-	ConversationID string    `gorm:"column:conversation_id;primaryKey"`
-	AppID          string    `gorm:"column:app_id"`
+	ConversationID uuid.UUID `gorm:"column:conversation_id;primaryKey"`
+	AppID          uuid.UUID `gorm:"column:app_id"`
 	LastSeq        int64     `gorm:"column:last_seq"`
 	LastActivityAt time.Time `gorm:"column:last_activity_at"`
 }

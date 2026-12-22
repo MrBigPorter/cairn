@@ -75,7 +75,7 @@
 
 - 数据层基线见 [database.md](../database.md) §1/§6：每服务独立 PostgreSQL 17 数据库与迁移目录，禁止跨服务 SQL；GORM v2 是 repository 唯一业务 SQL/事务 API：常规 CRUD 用 `repository/model` 模型，复杂 SQL/锁/向量检索在同一 GORM 事务句柄内用参数化 `Raw`/`Exec`/`Clauses`；pgx 仅作为 `internal/platform/database` 的连接池/驱动实现细节，不向仓储、service、CLI 或测试暴露业务 SQL API；禁用 GORM AutoMigrate、隐式自动关联写入与默认事务，关闭 SQL 参数日志。
 - SQL 只出现在模块 `repository/`，service 不持有 DB 连接；跨模块 `adapter/` 只做端口适配与转发，不直接写 SQL/操作 DB，需要持久化时调用本模块 repository（事务通过消费方定义的 neutral 事务端口传递）。禁止在 handler 写 SQL、禁止跨 service 直接读对方数据库（单写者原则）、禁止跨模块 JOIN/直读其他模块表；跨模块通过消费方 domain 端口与提供方 `adapter/` 在进程内协作，跨服务走契约。运行时数据库角色无 DDL 权限。
-- `repository/model` 只放 DB 行/GORM record/表名，仅供本模块 repository 导入；domain 实体在 `domain/`，HTTP DTO 在 `handler/*_dto.go`，三者用显式 mapper 分隔。
+- `repository/model` 只放 DB 行/GORM record/表名，仅供本模块 repository 导入；domain 实体在 `domain/`，HTTP DTO 在 `handler/*_dto.go`，三者用显式 mapper 分隔。model 字段直接对应 PostgreSQL 列类型：非空 `uuid` 用 `uuid.UUID`、可空 `uuid` 用 `*uuid.UUID`、可空 `text` 用 `*string`、`jsonb` 用 `platform/database.JSONB`、`text[]` 用 `platform/database.TextArray`。model/mapper 可使用 `github.com/google/uuid` 与 `platform/database` 标量类型，但不得把 UUID、`pgx`/`pgtype` 或 DB 类型泄漏到 domain、service 或 HTTP 边界；UUID/指针/JSONB/数组与 domain `string` 等类型的转换只在 repository mapper 进行一次，SQL 中不写无意义的 `::text`/`::uuid`/`COALESCE(..., '')`/`array_to_json` 翻译（必要 cast 须就近注释原因）。
 - outbox 事件与业务状态在同一数据库事务写入模块自有 outbox 表，由后台 worker 以租约/重试/重放投递；不依赖内存 emit 或 MQ；任务租约 SQL 在拥有该表的 repository。
 - 所有方法接收 `ctx` 并透传到查询/事务；请求取消或超时能传导到 SQL；连接池设置 `statement_timeout`/`lock_timeout`/`idle_in_transaction_session_timeout`。
 - 参数化 SQL，禁止字符串拼接；按需显式列投影，不 `SELECT *`，不把密码哈希/密钥等无关列读进内存。

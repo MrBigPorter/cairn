@@ -1,11 +1,15 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // ExternalIdentity maps the external_identities table.
 type ExternalIdentity struct {
-	ID        string    `gorm:"column:id;primaryKey;default:gen_random_uuid()"`
-	AccountID string    `gorm:"column:account_id"`
+	ID        uuid.UUID `gorm:"column:id;primaryKey;default:gen_random_uuid()"`
+	AccountID uuid.UUID `gorm:"column:account_id"`
 	Provider  string    `gorm:"column:provider"`
 	Issuer    string    `gorm:"column:issuer"`
 	Subject   string    `gorm:"column:subject"`

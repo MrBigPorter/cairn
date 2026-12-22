@@ -57,7 +57,7 @@
 ### 3.1 目录与包
 
 - 平台包一律单层全称目录，不用缩写：`internal/platform/{apperror,response,httpx,requestcontext,requestid,middleware,websocket,config,logging,redaction,crypto,identifier,clock,version,database,cache,bloom,objectstore,httpclient,worker,resilience,metrics,tracing,pagination,testsupport}/`；子实现只允许在明确的第二层（如 `cache/memory/`、`cache/redis/`、`bloom/redis/`），`redis/` 等预留目录不提前创建。
-- 目标结构中，业务能力放 `internal/modules/<capability>/`，内部按层分目录：`handler/ service/ domain/ repository/`；可选适配目录 `token/ executor/ storage/ client/ adapter/`、`repository/model/`。`model/` 仅放 DB 行/GORM record/表名且仅由本模块 repository 导入；domain 模型在 `domain/`，HTTP DTO+显式 mapper 在 `handler/<resource>_dto.go`；禁止新增通用 `transport/` 目录，模块错误映射、鉴权与凭据协议文件放 `handler/`；跨模块只允许提供方 `adapter/` 引用消费方 `domain` 端口接口。
+- 目标结构中，业务能力放 `internal/modules/<capability>/`，内部按层分目录：`handler/ service/ domain/ repository/`；可选适配目录 `token/ executor/ storage/ client/ adapter/`、`repository/model/`。`model/` 仅放 DB 行/GORM record/表名且仅由本模块 repository 导入；model 字段类型直接对应 PostgreSQL 列（`uuid.UUID`/`*uuid.UUID`、可空 `*string`、`database.JSONB`/`database.TextArray`），可引用 `github.com/google/uuid` 与 `internal/platform/database`，不暴露 `pgx`/`pgtype`，转换只在 repository mapper 完成；domain 模型在 `domain/`，HTTP DTO+显式 mapper 在 `handler/<resource>_dto.go`；禁止新增通用 `transport/` 目录，模块错误映射、鉴权与凭据协议文件放 `handler/`；跨模块只允许提供方 `adapter/` 引用消费方 `domain` 端口接口。
 - 进程壳放 `internal/apps/<process>/`：HTTP 进程为 `{app,config,router}/`，CLI/worker 为 `{app,config}/`（如需）；`cmd/<process>/main.go` 只做入口。
 - 单模块文件过多或出现独立数据所有权/生命周期时，经设计确认后可拆为 `internal/modules/<capability>/<subdomain>/{domain,service,repository,handler}/`；不得未经设计新增顶层目录。
 - 包名与目录名一致，全小写单词，不用下划线；禁止 `utils/`、`common/`、`shared/`、`helpers/`、`misc/`、`pkg/` 等泛名目录。
