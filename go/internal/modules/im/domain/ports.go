@@ -200,6 +200,12 @@ type MessageRepository interface {
 	MessageHistoryReader
 }
 
+// ParticipantReader reads IM participant projections for use cases such as
+// DIRECT conversation target validation.
+type ParticipantReader interface {
+	FindParticipantByID(ctx context.Context, appID, participantID string) (ParticipantProjection, bool, error)
+}
+
 // ConversationQueryReader reads conversations, members, and last-message
 // summaries.
 type ConversationQueryReader interface {

@@ -82,6 +82,19 @@ func messageFromModel(row model.Message) imdomain.Message {
 	}
 }
 
+func idempotencyRecordFromModel(row model.MessageIdempotency) imdomain.MessageIdempotencyRecord {
+	msg := imdomain.MessageIdempotencyRecord{
+		AppID:              row.AppID.String(),
+		PrincipalID:        row.PrincipalID.String(),
+		Operation:          row.Operation,
+		IdempotencyKeyHash: row.IdempotencyKeyHash,
+		RequestHash:        row.RequestHash,
+		MessageID:          row.MessageID.String(),
+		CreatedAt:          row.CreatedAt,
+	}
+	return msg
+}
+
 func memberFromModel(row model.ConversationMember) imdomain.ConversationMember {
 	member := imdomain.ConversationMember{
 		ConversationID: row.ConversationID.String(),

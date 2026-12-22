@@ -95,11 +95,12 @@
 | `MessageRepository.ListHistory(ctx, query)` | 4.2 `[AI写]` | 校验成员后按 `(conversation_id, seq)` 排他游标与 `limit+1` 读取，升序返回并标出 `hasMore`；`before_seq` 取游标前最近 N 条后按 seq 升序 |
 | `ConversationRepository.FindConversation(ctx, appID, conversationID)` / `FindMember(...)` | 4.2 `[AI写]` | 读取会话与成员（含 role/muted_until）；service 统一把未知/归档/非成员折叠为 404 |
 | `ConversationRepository.ListConversations(ctx, query)` / `ListMembers` / `FindLastMessages` | 4.2 `[AI写]` | 成员可见列表按 `last_activity_at DESC, conversation_id DESC` keyset；页内按 `(conversation_id, last_seq)` 批量取最后消息；详情返回成员列表 |
+| `ParticipantReader.FindParticipantByID(ctx, appID, participantID)` | 5.3 支撑 `[AI写]` | 按 `(app_id, id)` 读取参与者投影（含 `status`）；非法 UUID 或未找到返回 `found=false`；用于单聊目标同 app/存在/ACTIVE 校验 |
 | `ConversationRepository.EnsureDirectConversation(ctx, input)` | 4.3 `[人写]` | 输入已规范为 `a < b`；事务内 `INSERT ... ON CONFLICT DO NOTHING RETURNING ...`，仅新建分支写两名 `MEMBER` 与分配器行；冲突分支按 `(app_id, direct_a, direct_b, type='DIRECT', status='ACTIVE')` 读回已提交会话 |
 | `ConversationRepository.CreateConversation(ctx, input)` | 4.4 `[AI写]` | 同事务写会话、去重后的初始成员（`GROUP` 创建者 `OWNER`，其余成员以及 `SUPPORT`/`BUSINESS` 全部初始成员为 `MEMBER`）与分配器行；写前读取 `participants` 校验同 app/ACTIVE、数量上限与 owner 归属，失败全回滚 |
 
 - 查询端口与写入端口按消费者拆成更小接口并组合为 `MessageRepository`/`ConversationRepository`：`Transactor`、`MessageCommandRepository`、`ConversationQueryReader`、`DirectConversationEnsurer`（4.1/4.3 共用契约）与 `MessageHistoryReader`、`ConversationCreator`（4.2/4.4 查询/通用创建）；实现共享 GORM 事务句柄（`database.FromContext`）与错误映射；所有对象 ID 使用服务端生成的 UUIDv7（会话/消息）。4.2/4.4 的 AI 实现落在 `message_history_repository.go`、`conversation_query_repository.go`、`conversation_creation_repository.go` 与 `transaction.go`，4.1/4.3 人写实现补齐命令端口。
-- 4.4 的参与者校验与写入在同一事务；4.2 的列表“会话页 + 批量最后消息”允许两条只读查询，不引入快照表。
+- 4.4 的参与者校验与写入在同一事务；5.3 的目标参与者校验通过 `ParticipantReader` 读取投影，实现复用 `ParticipantRepository`，service 不直接持有 participants SQL；4.2 的列表“会话页 + 批量最后消息”允许两条只读查询，不引入快照表。
 
 ### 服务事务边界
 

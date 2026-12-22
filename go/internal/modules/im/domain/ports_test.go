@@ -27,6 +27,20 @@ func (f fakeUUIDv7Generator) NewUUIDv7() (string, error) {
 	return f.id, f.err
 }
 
+type fakeParticipantReader struct {
+	projection    ParticipantProjection
+	found         bool
+	err           error
+	appID         string
+	participantID string
+}
+
+func (f *fakeParticipantReader) FindParticipantByID(_ context.Context, appID, participantID string) (ParticipantProjection, bool, error) {
+	f.appID = appID
+	f.participantID = participantID
+	return f.projection, f.found, f.err
+}
+
 type fakeSendPolicy struct {
 	called bool
 	input  SendPolicyInput
@@ -64,6 +78,7 @@ func TestDomainPorts_NeutralContractsAndFakes(t *testing.T) {
 		_ UUIDv7Generator      = fakeUUIDv7Generator{}
 		_ SendPolicy           = (*fakeSendPolicy)(nil)
 		_ MessageEventRecorder = (*fakeMessageEventRecorder)(nil)
+		_ ParticipantReader    = (*fakeParticipantReader)(nil)
 	)
 
 	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)

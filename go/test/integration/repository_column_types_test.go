@@ -526,3 +526,49 @@ func TestRepositoryColumnTypes_IMRoundTripAndInvalidUUID(t *testing.T) {
 		t.Fatalf("EnsureParticipant(invalid principal) error = %v, want ErrInvalidRequest", err)
 	}
 }
+
+// Req: IM 会话与成员
+// Type: positive
+func TestParticipantRepository_FindParticipantByID(t *testing.T) {
+	_, pool := setupIdentityRepositoryDatabase(t)
+	ctx := t.Context()
+	appID, actors := createMessagingActors(t, pool, "im-participant-by-id", 1)
+	otherAppID, otherActors := createMessagingActors(t, pool, "im-participant-by-id-other", 1)
+	execSQL(t, pool, `UPDATE participants SET status = 'DISABLED'
+		WHERE app_id = $1::uuid AND id = $2::uuid`,
+		otherAppID, otherActors[0].ParticipantID)
+
+	participantRepo := imrepo.NewParticipantRepository(pool.gorm)
+	invalidUUID := "not-a-uuid"
+
+	projection, found, err := participantRepo.FindParticipantByID(
+		ctx, strings.ToUpper(appID), strings.ToUpper(actors[0].ParticipantID),
+	)
+	if err != nil || !found {
+		t.Fatalf("FindParticipantByID(upper) = found:%v err:%v, want true/nil", found, err)
+	}
+	if projection.ID != actors[0].ParticipantID || projection.AppID != appID ||
+		projection.PrincipalID != actors[0].PrincipalID ||
+		projection.Status != imdomain.ParticipantStatusActive {
+		t.Fatalf("FindParticipantByID(upper) = %+v, want canonical ACTIVE participant", projection)
+	}
+
+	disabled, found, err := participantRepo.FindParticipantByID(ctx, otherAppID, otherActors[0].ParticipantID)
+	if err != nil || !found {
+		t.Fatalf("FindParticipantByID(disabled) = found:%v err:%v, want true/nil", found, err)
+	}
+	if disabled.ID != otherActors[0].ParticipantID ||
+		disabled.Status != imdomain.ParticipantStatusDisabled {
+		t.Fatalf("FindParticipantByID(disabled) = %+v, want DISABLED status", disabled)
+	}
+
+	if _, found, err := participantRepo.FindParticipantByID(ctx, appID, otherActors[0].ParticipantID); err != nil || found {
+		t.Fatalf("FindParticipantByID(cross-app) = found:%v err:%v, want false/nil", found, err)
+	}
+	if _, found, err := participantRepo.FindParticipantByID(ctx, invalidUUID, actors[0].ParticipantID); err != nil || found {
+		t.Fatalf("FindParticipantByID(invalid app) = found:%v err:%v, want false/nil", found, err)
+	}
+	if _, found, err := participantRepo.FindParticipantByID(ctx, appID, invalidUUID); err != nil || found {
+		t.Fatalf("FindParticipantByID(invalid participant) = found:%v err:%v, want false/nil", found, err)
+	}
+}

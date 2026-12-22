@@ -11,6 +11,8 @@ import (
 	"github.com/MrBigPorter/cairn/go/internal/platform/database"
 )
 
+var _ imdomain.ParticipantReader = (*ParticipantRepository)(nil)
+
 // ParticipantRepository implements the IM participant projection port using
 // only the participants table.
 type ParticipantRepository struct {
@@ -86,6 +88,32 @@ func (r *ParticipantRepository) FindParticipant(ctx context.Context, appID, prin
 	}
 	if err != nil {
 		return imdomain.ParticipantProjection{}, false, imPersistenceError("find participant")
+	}
+	return participantProjectionFromModel(row), true, nil
+}
+
+// FindParticipantByID loads the IM participant projection for app and
+// participant ID.
+func (r *ParticipantRepository) FindParticipantByID(ctx context.Context, appID, participantID string) (imdomain.ParticipantProjection, bool, error) {
+	parsedAppID, appOK := database.ParseUUID(appID)
+	parsedParticipantID, participantOK := database.ParseUUID(participantID)
+	if !appOK || !participantOK {
+		return imdomain.ParticipantProjection{}, false, nil
+	}
+	db, err := r.resolve(ctx, "find participant by id")
+	if err != nil {
+		return imdomain.ParticipantProjection{}, false, err
+	}
+	var row model.Participant
+	err = db.Model(&model.Participant{}).
+		Select(participantProjectionColumns).
+		Where("app_id = ? AND id = ?", parsedAppID, parsedParticipantID).
+		Take(&row).Error
+	if database.IsNotFound(err) {
+		return imdomain.ParticipantProjection{}, false, nil
+	}
+	if err != nil {
+		return imdomain.ParticipantProjection{}, false, imPersistenceError("find participant by id")
 	}
 	return participantProjectionFromModel(row), true, nil
 }
