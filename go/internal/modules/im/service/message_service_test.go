@@ -37,6 +37,7 @@ type fakeServiceTransactor struct {
 	calls     int
 	commits   int
 	rollbacks int
+	commitErr error
 }
 
 func (f *fakeServiceTransactor) WithinTransaction(ctx context.Context, fn func(context.Context) error) error {
@@ -45,6 +46,10 @@ func (f *fakeServiceTransactor) WithinTransaction(ctx context.Context, fn func(c
 	if err := fn(txCtx); err != nil {
 		f.rollbacks++
 		return err
+	}
+	if f.commitErr != nil {
+		f.rollbacks++
+		return f.commitErr
 	}
 	f.commits++
 	return nil

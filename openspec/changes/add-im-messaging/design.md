@@ -1,6 +1,6 @@
 # Design
 
-> 状态：设计已确认并进入 B2 实施；迁移、domain 类型/校验/端口与 4.2/4.4 仓储查询/通用创建（`[AI写]`）已落地，4.1/4.3 `[人写]` 核心待实现。范围/规格/任务见 [proposal.md](proposal.md)、[spec.md](specs/im-messaging/spec.md)、[tasks.md](tasks.md)，共享约束见 [总设计第 4 章](../add-im-core/design.md) 与 [B1 前置](../archive/2026-12-21-add-im-foundation/design.md)。JoyMini 只作行为对照/反例。
+> 状态：设计已确认并进入 B2 实施；迁移、domain 类型/校验/端口、4.2/4.4 仓储查询/通用创建、5.2/5.4 服务用例与 6.1 HTTP handler（`[AI写]`）已落地，4.1/4.3 与 5.1/5.3 `[人写]` 核心状态以人工确认为准。范围/规格/任务见 [proposal.md](proposal.md)、[spec.md](specs/im-messaging/spec.md)、[tasks.md](tasks.md)，共享约束见 [总设计第 4 章](../add-im-core/design.md) 与 [B1 前置](../archive/2026-12-21-add-im-foundation/design.md)。JoyMini 只作行为对照/反例。
 
 ## 要做什么
 
@@ -116,6 +116,14 @@
 - `ListConversations` 返回 `ConversationListItem`，包含 `last_seq`/`last_activity_at`，供服务拼装 keyset 游标与批量最后消息，避免二次查询分配器。
 - B2 发送路径不加会话行共享锁：当前无归档写路径；未来引入归档的 change 必须补共享锁及并发归档测试，并验证不影响 seq 串行化。
 - 端口与输入/结果类型以 `domain/im/ports.go` 为准：4.1/4.3 `[人写]` 实现 `MessageCommandRepository`/`DirectConversationEnsurer` 核心 SQL，4.2/4.4 `[AI写]` 实现查询与通用创建并在相同 GORM 事务句柄/`Transactor` 契约上组合。
+
+## D7 Handler HTTP 契约（6.1 实施约定）
+
+- **路由与状态码**：`POST /v1/im/conversations`（通用创建，201）、`POST /v1/im/conversations/direct`（单聊 get-or-create，200）、`GET /v1/im/conversations`（keyset 列表，200）、`GET /v1/im/conversations/:conversation_id`（详情，200）、`POST /v1/im/conversations/:conversation_id/messages`（发送，首次 201、重放 200）、`GET /v1/im/conversations/:conversation_id/messages`（历史，200）。所有路由注册在受保护 `/v1` 组内，身份只取 `requestcontext.IdentityFromContext`，缺失或缺少 app/principal/participant 时返回 401 `UNAUTHORIZED`。
+- **请求 JSON 字段**：通用创建为 `type`（必填，仅 `GROUP`/`SUPPORT`/`BUSINESS`）、可选 `name`、可选 `external_ref{type,id}`、可选 `member_participant_ids`；单聊为必填 `target_participant_id`；发送为必填 `type`（拒绝 `SYSTEM` 与未知枚举）、必填 `content`、可选 `meta{width,height,duration_ms,file_name,size_bytes,latitude,longitude}`。严格 JSON 拒绝未知字段、尾随数据、错误类型以及 `meta` 非对象或任意 `null` 字段值；路径/成员/目标 UUID 必须为规范连字符形式；`Idempotency-Key` 必须恰好一个请求头值且满足 1–128 可见 ASCII。
+- **查询参数**：列表使用 `before_activity_at`（RFC3339Nano）与 `before_conversation_id`（规范 UUID），两者必须同时出现或同时省略；`limit` 缺省为服务默认值，显式出现时必须为 1–100 的十进制正整数。历史使用互斥的 `after_seq`/`before_seq`（正十进制整数）与 `limit`（1–100）；畸形查询串、重复或空参数按非法请求处理，未识别的非空单值参数忽略。
+- **响应形状**：会话对象含 `id/type/status/name/external_ref/direct_a_participant_id/direct_b_participant_id/is_mute_all/created_by_participant_id/created_at/updated_at`（可空字段显式为 `null`）；详情为 `{conversation, member, members}`，成员含 `participant_id/role/muted_until/joined_at`；列表为 `{items:[{conversation,last_seq,last_activity_at,last_message}],has_more}`；消息对象含 `id/conversation_id/seq/sender_participant_id/type/content/meta/created_at/is_self`，`meta` 为规范 JSON object，`SYSTEM` 发送者为 `null` 且 `is_self=false`；历史为 `{items,has_more}`。时间统一 UTC RFC3339Nano，所有数组非 `null`，不返回总数、未读数或快照。
+- **错误与日志**：handler 是唯一 HTTP 翻译点，映射 400/413/401/403/404/409/503/499/504/500 到统一信封并保留既有 `*apperror.Error`；校验失败在调用 service 前返回且无副作用。handler 日志事件只写允许的元数据字段：已验证的 `app_id/principal_id/participant_id/conversation_id/message_id/seq/type`、`result`、`error_code`、`duration_ms`（`req_id` 由访问日志注入），不记录请求正文、meta 原文、原始幂等键、token、DSN 或堆栈；未通过校验的 ID/type 不进入日志。
 
 ## 风险
 
