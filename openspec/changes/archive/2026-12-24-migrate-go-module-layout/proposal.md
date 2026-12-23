@@ -44,8 +44,8 @@
 
 ## References
 
-- 架构总纲：[docs/architecture.md](../../../docs/architecture.md) §7
-- 分层规范冻结：[clarify-go-module-layering/design.md](../../changes/clarify-go-module-layering/design.md)
-- Go 工程规范：[docs/standards/go-engineering.md](../../../docs/standards/go-engineering.md)
-- 命名规范：[docs/standards/naming-conventions.md](../../../docs/standards/naming-conventions.md)
-- 测试规范：[docs/standards/testing-standards.md](../../../docs/standards/testing-standards.md)
+- 架构总纲：[docs/architecture.md](../../../../docs/architecture.md) §7
+- 分层规范冻结：[clarify-go-module-layering/design.md](../2026-12-24-clarify-go-module-layering/design.md)
+- Go 工程规范：[docs/standards/go-engineering.md](../../../../docs/standards/go-engineering.md)
+- 命名规范：[docs/standards/naming-conventions.md](../../../../docs/standards/naming-conventions.md)
+- 测试规范：[docs/standards/testing-standards.md](../../../../docs/standards/testing-standards.md)

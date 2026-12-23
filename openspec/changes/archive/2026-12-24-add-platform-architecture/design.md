@@ -1,6 +1,6 @@
 # Design: add-platform-architecture
 
-> 本文件记录架构目录分层的决策、概念落位与现有实现到目标结构的映射；完整目标目录树只写在 [docs/architecture.md](../../../docs/architecture.md) §7.2，规则细则以该文档、[naming-conventions.md](../../../docs/standards/naming-conventions.md)、[go-engineering.md](../../../docs/standards/go-engineering.md) 与 [database.md](../../../docs/database.md) 为准。
+> 本文件记录架构目录分层的决策、概念落位与现有实现到目标结构的映射；完整目标目录树只写在 [docs/architecture.md](../../../../docs/architecture.md) §7.2，规则细则以该文档、[naming-conventions.md](../../../../docs/standards/naming-conventions.md)、[go-engineering.md](../../../../docs/standards/go-engineering.md) 与 [database.md](../../../../docs/database.md) 为准。
 
 ## Context
 

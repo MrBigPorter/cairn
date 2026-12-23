@@ -2,7 +2,7 @@
 
 ## Context
 
-现有 [development-loop.md](../../../docs/standards/development-loop.md) §3 只规定人负责批准验收、抽审测试与高风险 diff，代码默认由 AI 实现；但项目目标要求人真正理解并掌握完整核心链路。需要补充实现分工，同时不牺牲 AI 在细节、测试与评审上的效率。
+现有 [development-loop.md](../../../../docs/standards/development-loop.md) §3 只规定人负责批准验收、抽审测试与高风险 diff，代码默认由 AI 实现；但项目目标要求人真正理解并掌握完整核心链路。需要补充实现分工，同时不牺牲 AI 在细节、测试与评审上的效率。
 
 ## Decisions
 

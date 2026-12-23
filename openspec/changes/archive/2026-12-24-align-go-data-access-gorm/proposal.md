@@ -2,7 +2,7 @@
 
 ## Why
 
-[ADR 0000](../../../docs/adr/0000-tech-stack.md) 与 [database.md](../../../docs/database.md) 声明 Go 常规 CRUD 用 GORM v2、复杂 SQL 用 pgx v5；但 `go/go.mod` 没有 GORM，B1 `repository/identity` 与 B2 `repository/im` 的业务 SQL、事务、SchemaProbe、CLI 装配与集成测试全部直接依赖 `pgx`。这是实现与声明技术栈的漂移，不是有意选型。
+[ADR 0000](../../../../docs/adr/0000-tech-stack.md) 与 [database.md](../../../../docs/database.md) 声明 Go 常规 CRUD 用 GORM v2、复杂 SQL 用 pgx v5；但 `go/go.mod` 没有 GORM，B1 `repository/identity` 与 B2 `repository/im` 的业务 SQL、事务、SchemaProbe、CLI 装配与集成测试全部直接依赖 `pgx`。这是实现与声明技术栈的漂移，不是有意选型。
 
 用户已确认要**全面改用 GORM**：GORM 足够覆盖当前与规划的复杂查询（参数化 `Raw`/`Exec`/`Clauses`、CTE、`unnest`、窗口函数、JSONB、`FOR UPDATE`/`SKIP LOCKED`），不保留“部分仓储/部分事务继续走 pgx”的双路径。pgx 只作为平台连接池与 GORM 驱动实现细节存在，不能暴露给仓储、service、CLI 或测试作为业务 SQL API。
 

@@ -1,6 +1,6 @@
 # Design: migrate-go-module-layout
 
-> 规则依据：[docs/architecture.md](../../../docs/architecture.md) §7、[go-engineering.md](../../../docs/standards/go-engineering.md)、[naming-conventions.md](../../../docs/standards/naming-conventions.md) §3、[testing-standards.md](../../../docs/standards/testing-standards.md)。本文件只记录本次迁移的决策、归属与风险，不复制规范全文。
+> 规则依据：[docs/architecture.md](../../../../docs/architecture.md) §7、[go-engineering.md](../../../../docs/standards/go-engineering.md)、[naming-conventions.md](../../../../docs/standards/naming-conventions.md) §3、[testing-standards.md](../../../../docs/standards/testing-standards.md)。本文件只记录本次迁移的决策、归属与风险，不复制规范全文。
 
 ## Context
 

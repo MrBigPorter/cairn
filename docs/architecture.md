@@ -209,7 +209,7 @@
 
 ### 7.2 目标目录结构（当前布局与预留归位）
 
-本树是全仓库唯一完整目标目录说明；`README.md` 目录章节只列当前内容并链接本节。**当前已存在：`cmd/{gateway,identityctl,migrate}`、`internal/apps/{gateway/{app,router},identityctl/app,migrate/app}`、`internal/modules/{identity/{domain,service,repository,token,handler},im/{domain,repository,adapter},audit/adapter}`、`internal/platform/{apperror,config,database,httpx,logging,middleware,redaction,requestcontext,requestid,response,version}`、`migrations/gateway/`、`test/{architecture,integration,contract}/`；`internal/gateway` 已删除。** 其余目录为冻结的预留归位点，不提交空目录、不提前实现，首次落地由对应 OpenSpec change 创建。迁移落点见本节归属表、[migrate-go-module-layout/design.md](../openspec/changes/migrate-go-module-layout/design.md) 与 [naming-conventions.md](standards/naming-conventions.md) §2–§3。
+本树是全仓库唯一完整目标目录说明；`README.md` 目录章节只列当前内容并链接本节。**当前已存在：`cmd/{gateway,identityctl,migrate}`、`internal/apps/{gateway/{app,router},identityctl/app,migrate/app}`、`internal/modules/{identity/{domain,service,repository,token,handler},im/{domain,repository,adapter},audit/adapter}`、`internal/platform/{apperror,config,database,httpx,logging,middleware,redaction,requestcontext,requestid,response,version}`、`migrations/gateway/`、`test/{architecture,integration,contract}/`；`internal/gateway` 已删除。** 其余目录为冻结的预留归位点，不提交空目录、不提前实现，首次落地由对应 OpenSpec change 创建。迁移落点见本节归属表、[migrate-go-module-layout/design.md](../openspec/changes/archive/2026-12-24-migrate-go-module-layout/design.md) 与 [naming-conventions.md](standards/naming-conventions.md) §2–§3。
 
 ```text
 go/

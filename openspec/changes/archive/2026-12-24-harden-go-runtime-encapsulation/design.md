@@ -38,7 +38,7 @@
 - RateLimit：`golang.org/x/time/rate` 按客户端 IP 令牌桶；条目有上限并周期回收；`Close()` 幂等并等待清理 goroutine；超限 `429 RATE_LIMITED` + `Retry-After`（秒，向上取整，最小 1）；OPTIONS 不消耗令牌。
 - Timeout：派生带 deadline 的 ctx；仅 `DeadlineExceeded` 且未写响应时写 `504 UPSTREAM_TIMEOUT`；`Canceled` 不写响应；`defer cancel()`；超时传导到 GORM 查询。
 - BodyLimit：`http.MaxBytesReader` 只替换 `Request.Body`，不提前读取；`BindJSON` 继续映射 `MaxBytesError` 到 `PAYLOAD_TOO_LARGE`。
-- CORS：精确 origin 白名单；允许来源写 `Access-Control-Allow-Origin`/`Expose-Headers`，不写 credentials；预检直接 204 并 Abort；空列表不启用。
+- CORS：精确 origin 白名单；允许来源写 `Access-Control-Allow-Origin`，暴露 `X-Request-Id`/`Retry-After`，预检允许 `Authorization`/`Content-Type`/`Idempotency-Key`/`X-API-Key`/`X-Request-Id`，不写 credentials；预检直接 204 并 Abort；空列表不启用。
 - Recovery：保留 panic 类型-only 日志与未写响应时统一 500；增加 gin 标记供后续状态统计，不输出堆栈。
 - 配置新增：`GATEWAY_HTTP_REQUEST_TIMEOUT_SECONDS`（默认 5，>0 且 ≤ WriteTimeout）、`GATEWAY_HTTP_MAX_BODY_BYTES`（默认 1048576）、`GATEWAY_HTTP_RATE_LIMIT_RPS`（默认 10）、`GATEWAY_HTTP_RATE_LIMIT_BURST`（默认 20）、`GATEWAY_CORS_ALLOWED_ORIGINS`（默认空，逗号分隔，合法 origin 校验）。
 
@@ -47,7 +47,7 @@
 - `platform/requestid`：`WithContext`/`FromContext`，middleware 与 response 共用，解除 `httpx`/`middleware` 环。
 - `platform/response`：不 import Gin/apperror；`WriteJSON(w, status, payload)`、`WriteNoContent(w)` 检查 `interface{ Written() bool }` 防二次写；提供 `OK(w, payload)` / `Created(w, payload)` 常用成功状态 helper，handler 统一调用。
 - `apperror.WriteHTTP` 仍是唯一错误体写出入口，内部检查 `Written()` 防二次写；封套字段与状态码不变。
-- `transport.ErrorFor` 保持域名错误到契约错误的唯一映射表；`transport.WriteError`、`httpx.WriteError`、Timeout、Recovery、ReadinessGate 记录 5xx/超时内部日志：`req_id`、`error_code`、`status`、`method`、`path`、`error_type`，不写未脱敏 cause。
+- `modules/identity/handler.ErrorFor` 保持 identity 域名错误到契约错误的唯一映射表；`identity/handler.WriteError`、`httpx.WriteError`/`httpx.WriteMappedError`、Timeout、Recovery、ReadinessGate 记录 5xx/超时内部日志：`req_id`、`error_code`、`status`、`method`、`path`、`error_type`，不写未脱敏 cause。
 - handler 不直接 `c.JSON`；404/405 与中间件错误统一走 `apperror.WriteHTTP`。
 
 ## D4 仓储样板与 Minor

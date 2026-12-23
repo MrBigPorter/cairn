@@ -11,7 +11,7 @@
 - 确立整体结构：`internal/platform`（跨服务基础设施，不放业务）+ `internal/modules/<能力>`（中台能力域）+ `internal/apps/<进程>`（进程壳与 composition root）。
 - 明确未来概念落位：model、pkg、middleware、cache、bloom、errors、response、config、client、outbox、worker、storage、token/auth、可观测性与测试。
 - 固化依赖与边界规则：分层方向、跨模块端口特例、跨服务边界、`platform` 无环依赖矩阵、预留目录与模块拆分演化规则。
-- 将目标目录树写入 [docs/architecture.md](../../../docs/architecture.md) §7.2，并同步命名规范、Go 工程规范与数据库所有权登记；本 change 的 [design.md](design.md) 记录决策与现有实现到目标的映射。
+- 将目标目录树写入 [docs/architecture.md](../../../../docs/architecture.md) §7.2，并同步命名规范、Go 工程规范与数据库所有权登记；本 change 的 [design.md](design.md) 记录决策与现有实现到目标的映射。
 - 预留目录只冻结归位规则，不提交空目录、不提前实现；代码迁移由后续独立 change 承接。
 
 ## Capabilities
@@ -34,14 +34,14 @@
 ## Impact
 
 - `openspec/changes/add-platform-architecture/`：新增本 change 的 proposal、design、tasks 与元数据。
-- `docs/`：[architecture.md](../../../docs/architecture.md) §7.1/§7.2/§7.4、[naming-conventions.md](../../../docs/standards/naming-conventions.md) §2/§3、[go-engineering.md](../../../docs/standards/go-engineering.md) §1–§5、[database.md](../../../docs/database.md) §1、[changes/README.md](../../../docs/changes/README.md)、[current-task.md](../../../docs/current-task.md) 同步更新。
+- `docs/`：[architecture.md](../../../../docs/architecture.md) §7.1/§7.2/§7.4、[naming-conventions.md](../../../../docs/standards/naming-conventions.md) §2/§3、[go-engineering.md](../../../../docs/standards/go-engineering.md) §1–§5、[database.md](../../../../docs/database.md) §1、[changes/README.md](../../../../docs/changes/README.md)、[current-task.md](../../../../docs/current-task.md) 同步更新。
 - 代码与契约：无 `.go` 文件变更，无 API/错误契约变更；文档明确区分“目标结构”与“当前实现”。
 
 ## References
 
-- 权威来源表：[docs/README.md](../../../docs/README.md)
-- 架构总纲：[docs/architecture.md](../../../docs/architecture.md) §7
-- 命名规范：[docs/standards/naming-conventions.md](../../../docs/standards/naming-conventions.md)
-- Go 规范：[docs/standards/go-engineering.md](../../../docs/standards/go-engineering.md)
-- 数据库基线：[docs/database.md](../../../docs/database.md)
-- 开发闭环：[docs/standards/development-loop.md](../../../docs/standards/development-loop.md)
+- 权威来源表：[docs/README.md](../../../../docs/README.md)
+- 架构总纲：[docs/architecture.md](../../../../docs/architecture.md) §7
+- 命名规范：[docs/standards/naming-conventions.md](../../../../docs/standards/naming-conventions.md)
+- Go 规范：[docs/standards/go-engineering.md](../../../../docs/standards/go-engineering.md)
+- 数据库基线：[docs/database.md](../../../../docs/database.md)
+- 开发闭环：[docs/standards/development-loop.md](../../../../docs/standards/development-loop.md)

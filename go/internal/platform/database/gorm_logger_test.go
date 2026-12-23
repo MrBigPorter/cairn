@@ -103,6 +103,70 @@ func TestGormLogger_DebugLogsRedactedSQL(t *testing.T) {
 }
 
 // Req: IM 运行时、迁移与生产安全基线
+// Type: adversarial
+func TestRedactSQL_RedactsEscapeStringsAndPatternsOutsideQuotes(t *testing.T) {
+	const marker = "DB_SECRET_MARKER_42"
+	hash := "$2a$10$" + strings.Repeat("a", 53)
+
+	cases := []struct {
+		name      string
+		sql       string
+		forbidden []string
+		want      string
+	}{
+		{
+			name:      "escape string with backslash-quoted quote",
+			sql:       `SELECT E'a\'` + marker + `'`,
+			forbidden: []string{marker},
+		},
+		{
+			name:      "unquoted email and bcrypt hash",
+			sql:       "SELECT alice@example.com, " + hash + " FROM accounts",
+			forbidden: []string{"alice@example.com", hash},
+		},
+		{
+			name:      "dollar-quoted string with tag",
+			sql:       "SELECT $tag$" + marker + "$tag$",
+			forbidden: []string{marker},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := redactSQL(tc.sql)
+			for _, forbidden := range tc.forbidden {
+				if strings.Contains(got, forbidden) {
+					t.Fatalf("redactSQL(%q) = %q, leaked %q", tc.sql, got, forbidden)
+				}
+			}
+			if tc.want != "" && got != tc.want {
+				t.Fatalf("redactSQL(%q) = %q, want %q", tc.sql, got, tc.want)
+			}
+		})
+	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: positive
+func TestRedactSQL_PreservesNumericPlaceholdersAndInexactDollarSigns(t *testing.T) {
+	cases := []struct {
+		name string
+		sql  string
+		want string
+	}{
+		{name: "repeated placeholders", sql: "INSERT INTO t VALUES ($1, $8, $8)", want: "INSERT INTO t VALUES ($1, $8, $8)"},
+		{name: "gorm explained trailing dollar", sql: "INSERT INTO t VALUES ($8$)", want: "INSERT INTO t VALUES ($8)"},
+		{name: "unclosed dollar sign", sql: "SELECT $1 + 1", want: "SELECT $1 + 1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := redactSQL(tc.sql); got != tc.want {
+				t.Fatalf("redactSQL(%q) = %q, want %q", tc.sql, got, tc.want)
+			}
+		})
+	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
 // Type: negative
 func TestGormLogger_IgnoresRecordNotFound(t *testing.T) {
 	var buf bytes.Buffer

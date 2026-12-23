@@ -13,11 +13,11 @@
 
 ## What Changes
 
-- 在 [docs/architecture.md](../../../docs/architecture.md) §7.1/§7.2/§7.4 明确模块竖切、handler 协议边界、DTO/domain/repository model 分离、显式 mapper、模块路由注册与 composition root；同步修订目标目录树并补 `platform/requestid`、进程级 `/health` `/ready` 探针归属与现有 `internal/gateway/*` → 目标目录映射表。
-- 在 [go-engineering.md](../../../docs/standards/go-engineering.md) §3 明确 Handler/DTO 与协议适配规则：薄 handler、`<resource>_dto.go` 的 DTO+mapper、校验分工、响应/错误唯一出口、模块 `handler/errors.go`、鉴权与凭据解析归模块 handler、审计经 service/domain 端口；明确 `internal/gateway/transport` 与 `internal/gateway/middleware` 仅为过渡路径。
-- 在 [naming-conventions.md](../../../docs/standards/naming-conventions.md) §2/§3 禁止目标结构新增泛名 `transport/` 目录，补充 DTO/mapper、模块错误映射、鉴权/凭据协议文件与进程探针文件名规则，并明确过渡白名单只减不增、迁移后清零。
-- 在 [testing-standards.md](../../../docs/standards/testing-standards.md) 补充 DTO/mapper 测试要求与架构门禁覆盖说明。
-- 更新 [docs/changes/README.md](../../../docs/changes/README.md)、[docs/current-task.md](../../../docs/current-task.md)；CLAUDE.md 只保留对权威文档的链接。
+- 在 [docs/architecture.md](../../../../docs/architecture.md) §7.1/§7.2/§7.4 明确模块竖切、handler 协议边界、DTO/domain/repository model 分离、显式 mapper、模块路由注册与 composition root；同步修订目标目录树并补 `platform/requestid`、进程级 `/health` `/ready` 探针归属与现有 `internal/gateway/*` → 目标目录映射表。
+- 在 [go-engineering.md](../../../../docs/standards/go-engineering.md) §3 明确 Handler/DTO 与协议适配规则：薄 handler、`<resource>_dto.go` 的 DTO+mapper、校验分工、响应/错误唯一出口、模块 `handler/errors.go`、鉴权与凭据解析归模块 handler、审计经 service/domain 端口；明确 `internal/gateway/transport` 与 `internal/gateway/middleware` 仅为过渡路径。
+- 在 [naming-conventions.md](../../../../docs/standards/naming-conventions.md) §2/§3 禁止目标结构新增泛名 `transport/` 目录，补充 DTO/mapper、模块错误映射、鉴权/凭据协议文件与进程探针文件名规则，并明确过渡白名单只减不增、迁移后清零。
+- 在 [testing-standards.md](../../../../docs/standards/testing-standards.md) 补充 DTO/mapper 测试要求与架构门禁覆盖说明。
+- 更新 [docs/changes/README.md](../../../../docs/changes/README.md)、[docs/current-task.md](../../../../docs/current-task.md)；CLAUDE.md 只保留对权威文档的链接。
 
 ## Capabilities
 
@@ -46,9 +46,9 @@
 
 ## References
 
-- 架构总纲：[docs/architecture.md](../../../docs/architecture.md) §7
-- 既有架构冻结：[add-platform-architecture/design.md](../../changes/add-platform-architecture/design.md)
-- 命名规范：[docs/standards/naming-conventions.md](../../../docs/standards/naming-conventions.md)
-- Go 工程规范：[docs/standards/go-engineering.md](../../../docs/standards/go-engineering.md)
-- 测试规范：[docs/standards/testing-standards.md](../../../docs/standards/testing-standards.md)
-- 开发闭环：[docs/standards/development-loop.md](../../../docs/standards/development-loop.md)
+- 架构总纲：[docs/architecture.md](../../../../docs/architecture.md) §7
+- 既有架构冻结：[add-platform-architecture/design.md](../2026-12-24-add-platform-architecture/design.md)
+- 命名规范：[docs/standards/naming-conventions.md](../../../../docs/standards/naming-conventions.md)
+- Go 工程规范：[docs/standards/go-engineering.md](../../../../docs/standards/go-engineering.md)
+- 测试规范：[docs/standards/testing-standards.md](../../../../docs/standards/testing-standards.md)
+- 开发闭环：[docs/standards/development-loop.md](../../../../docs/standards/development-loop.md)

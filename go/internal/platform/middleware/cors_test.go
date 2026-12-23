@@ -28,8 +28,8 @@ func TestCORS_AllowedOriginSetsHeadersWithoutCredentials(t *testing.T) {
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://app.example.com" {
 		t.Fatalf("Access-Control-Allow-Origin = %q", got)
 	}
-	if got := rec.Header().Get("Access-Control-Expose-Headers"); !strings.Contains(got, "X-Request-Id") {
-		t.Fatalf("Access-Control-Expose-Headers = %q", got)
+	if got := rec.Header().Get("Access-Control-Expose-Headers"); !strings.Contains(got, "X-Request-Id") || !strings.Contains(got, "Retry-After") {
+		t.Fatalf("Access-Control-Expose-Headers = %q, want X-Request-Id and Retry-After", got)
 	}
 	if got := rec.Header().Values("Access-Control-Allow-Credentials"); len(got) != 0 {
 		t.Fatalf("Access-Control-Allow-Credentials must be unset, got %v", got)
@@ -84,8 +84,11 @@ func TestCORS_PreflightShortCircuitsBeforeDownstream(t *testing.T) {
 	if !strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), "POST") {
 		t.Fatalf("Access-Control-Allow-Methods = %q", rec.Header().Get("Access-Control-Allow-Methods"))
 	}
-	if !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "Authorization") {
-		t.Fatalf("Access-Control-Allow-Headers = %q", rec.Header().Get("Access-Control-Allow-Headers"))
+	allowHeaders := rec.Header().Get("Access-Control-Allow-Headers")
+	for _, want := range []string{"Authorization", "Content-Type", "Idempotency-Key", "X-API-Key", "X-Request-Id"} {
+		if !strings.Contains(allowHeaders, want) {
+			t.Fatalf("Access-Control-Allow-Headers = %q, missing %q", allowHeaders, want)
+		}
 	}
 	if got := rec.Header().Values("Access-Control-Allow-Credentials"); len(got) != 0 {
 		t.Fatalf("Access-Control-Allow-Credentials must be unset, got %v", got)

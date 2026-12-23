@@ -37,10 +37,10 @@ func CORS(allowedOrigins []string) gin.HandlerFunc {
 		}
 		header := c.Writer.Header()
 		header.Set("Access-Control-Allow-Origin", origin)
-		header.Set("Access-Control-Expose-Headers", "X-Request-Id")
+		header.Set("Access-Control-Expose-Headers", "X-Request-Id, Retry-After")
 		if c.Request.Method == http.MethodOptions {
 			header.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			header.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-API-Key, X-Request-Id")
+			header.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key, X-API-Key, X-Request-Id")
 			header.Set("Access-Control-Max-Age", "600")
 			response.WriteNoContent(c.Writer)
 			c.Abort()

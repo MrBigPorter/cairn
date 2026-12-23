@@ -133,6 +133,10 @@ func redactSQL(sql string) string {
 			b.WriteString("'?'")
 			i++
 			for i < len(sql) {
+				if sql[i] == '\\' && i+1 < len(sql) {
+					i += 2
+					continue
+				}
 				if sql[i] == '\'' {
 					if i+1 < len(sql) && sql[i+1] == '\'' {
 						i += 2
@@ -144,9 +148,33 @@ func redactSQL(sql string) string {
 				i++
 			}
 		case '$':
+			// GORM's postgres ExplainSQL rewrites "$N" to "$N$" when
+			// ParamsFilter dropped the variables; normalize it back and never
+			// treat a digit-leading tag as a dollar-quote opener.
+			if i+1 < len(sql) && isDigit(sql[i+1]) {
+				tagEnd := i + 1
+				for tagEnd < len(sql) && isDigit(sql[tagEnd]) {
+					tagEnd++
+				}
+				if tagEnd < len(sql) && sql[tagEnd] == '$' {
+					b.WriteString(sql[i:tagEnd])
+					i = tagEnd + 1
+					continue
+				}
+				b.WriteByte(sql[i])
+				i++
+				continue
+			}
 			tagEnd := i + 1
-			for tagEnd < len(sql) && (isTagByte(sql[tagEnd])) {
-				tagEnd++
+			if tagEnd < len(sql) && sql[tagEnd] != '$' {
+				if !isTagStart(sql[tagEnd]) {
+					b.WriteByte(sql[i])
+					i++
+					continue
+				}
+				for tagEnd < len(sql) && isTagByte(sql[tagEnd]) {
+					tagEnd++
+				}
 			}
 			if tagEnd >= len(sql) || sql[tagEnd] != '$' {
 				b.WriteByte(sql[i])
@@ -185,6 +213,14 @@ func redactSQL(sql string) string {
 	})
 }
 
+func isTagStart(c byte) bool {
+	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
 func isTagByte(c byte) bool {
-	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+	return isTagStart(c) || isDigit(c)
+}
+
+func isDigit(c byte) bool {
+	return c >= '0' && c <= '9'
 }

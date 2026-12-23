@@ -1,22 +1,22 @@
 # Tasks
 
-> 本 change 为纯架构/文档冻结：只更新 OpenSpec 与权威文档，不迁移、不修改任何 `.go` 文件。代码迁移在后续独立 change 中执行。
+> 状态：7/7 完成（2026-12-24 人工确认架构冻结并归档）；2.1–2.3 为后续迁移占位，已由 `migrate-go-module-layout` 等后续 change 实际完成并补录证据。本 change 为纯架构/文档冻结：只更新 OpenSpec 与权威文档，不迁移、不修改任何 `.go` 文件。
 
 ## 1. 架构设计与文档冻结
 
 - [x] 1.1 创建 change 元数据与 proposal：明确只改文档、保留现有 IM B1 实现、不引入预留实现与新依赖（见 [proposal.md](proposal.md)、[design.md](design.md)）
 - [x] 1.2 在 design 中冻结方案 A 分层、完整概念落位（model/pkg/middleware/cache/bloom/errors/response/outbox/worker/storage/token/observability/tests/migrations）、小工具包清单、依赖矩阵、跨模块/跨服务规则、预留与演化规则、现有→目标映射
-- [x] 1.3 更新 [docs/architecture.md](../../../docs/architecture.md) §7.1/§7.2/§7.4：写入唯一完整目标目录树、分层与跨模块/跨服务边界、请求上下文规则，并标注“迁移目标，当前实现未迁”
-- [x] 1.4 更新 [docs/standards/naming-conventions.md](../../../docs/standards/naming-conventions.md) §2/§3：服务目录改为 `internal/modules/<能力>` 与 `internal/apps/<进程>`，补 `repository/model`、平台小工具包与禁止默认 `go/pkg/`/泛名目录
-- [x] 1.5 更新 [docs/standards/go-engineering.md](../../../docs/standards/go-engineering.md) §1–§5：composition root/router 职责、模块 import 边界、platform 依赖矩阵、response/errors/cache/bloom/model 落位
-- [x] 1.6 更新 [docs/database.md](../../../docs/database.md) §1：模块→表所有权登记与迁移目录映射（仅结构说明，不改表结构与迁移）
-- [x] 1.7 更新 [docs/changes/README.md](../../../docs/changes/README.md) 登记本 change，并在 [docs/current-task.md](../../../docs/current-task.md) 保留并行会话最新内容的前提下追加本次架构冻结说明
+- [x] 1.3 更新 [docs/architecture.md](../../../../docs/architecture.md) §7.1/§7.2/§7.4：写入唯一完整目标目录树、分层与跨模块/跨服务边界、请求上下文规则，并标注“迁移目标，当前实现未迁”
+- [x] 1.4 更新 [docs/standards/naming-conventions.md](../../../../docs/standards/naming-conventions.md) §2/§3：服务目录改为 `internal/modules/<能力>` 与 `internal/apps/<进程>`，补 `repository/model`、平台小工具包与禁止默认 `go/pkg/`/泛名目录
+- [x] 1.5 更新 [docs/standards/go-engineering.md](../../../../docs/standards/go-engineering.md) §1–§5：composition root/router 职责、模块 import 边界、platform 依赖矩阵、response/errors/cache/bloom/model 落位
+- [x] 1.6 更新 [docs/database.md](../../../../docs/database.md) §1：模块→表所有权登记与迁移目录映射（仅结构说明，不改表结构与迁移）
+- [x] 1.7 更新 [docs/changes/README.md](../../../../docs/changes/README.md) 登记本 change，并在 [docs/current-task.md](../../../../docs/current-task.md) 保留并行会话最新内容的前提下追加本次架构冻结说明
 
 ## 2. 后续代码迁移（占位，本 change 不执行）
 
-- [ ] 2.1 人工确认本架构冻结后，新立迁移 change：按 `platform` 叶子包 → `apps/gateway` 装配/router → `modules/identity` → `modules/im` → CLI/migrate 顺序渐进迁移，保持行为与测试通过
-- [ ] 2.2 迁移 change 中新增 `go/test/architecture`，自动守护 `platform` 无环依赖、禁止 `platform → modules/apps`、禁止跨模块实现 import、`repository/model` 仅 repository 导入与禁止顶层泛名目录
-- [ ] 2.3 迁移后同步更新各权威文档中的“当前实现”描述与 [docs/current-task.md](../../../docs/current-task.md)
+- [x] 2.1 人工确认本架构冻结后，新立迁移 change：按 `platform` 叶子包 → `apps/gateway` 装配/router → `modules/identity` → `modules/im` → CLI/migrate 顺序渐进迁移，保持行为与测试通过（2026-12-24 补录：`migrate-go-module-layout` 已一次性完成目录迁移并保持全量测试通过，已归档为 `2026-12-24-migrate-go-module-layout`）
+- [x] 2.2 迁移 change 中新增 `go/test/architecture`，自动守护 `platform` 无环依赖、禁止 `platform → modules/apps`、禁止跨模块实现 import、`repository/model` 仅 repository 导入与禁止顶层泛名目录（2026-12-24 补录：`add-go-architecture-gates` 建立门禁，`migrate-go-module-layout` 收紧为零白名单并新增跨模块 adapter 门禁，`make arch-check` 通过）
+- [x] 2.3 迁移后同步更新各权威文档中的“当前实现”描述与 [docs/current-task.md](../../../../docs/current-task.md)（2026-12-24 补录：`migrate-go-module-layout` 4.2 已同步 `docs/architecture.md`、`docs/standards/{go-engineering,naming-conventions,testing-standards}.md`、`docs/changes/README.md`、`docs/current-task.md`、`CLAUDE.md`）
 
 ## 3. 集成验收与对抗性反查
 
@@ -61,4 +61,4 @@
 
 - 2026-12-21 fresh 子代理第一轮评审：1 blocker + 4 major + 6 minor，均已修复（活跃 change 旧目录路径、证据不可复现、handler `response.go` 冲突、adapter 写 SQL 冲突、测试矩阵安全项、现有目录/mapping 漏项、 中性依赖矩阵、禁用顶层名、pkg 例外、审计端口规则）。
 - 2026-12-21 fresh 子代理第二轮复审：确认首轮 blocker/major 修复；新发现 I5/I6 设计仍把 `audit_repository.go`/`audit_events` SQL 放在业务模块（2 blocker）、`docs/database.md` tool/rag 模块行仍声明审计表（1 major）、`docs/architecture.md` audit 子树缺 `adapter/`。上述问题已按「业务模块定义审计端口 → `modules/audit/adapter` 实现 → `modules/audit/repository` 写表」修复，并重新通过 `make docs-check`、`make validate-spec`、`openspec validate add-platform-architecture --strict`、`git diff --check`。
-- 未修改任何 `.go` 文件；本 change 为纯文档，待人工确认后由后续迁移 change 实施。
+- 人工确认（2026-12-24）：确认架构冻结并归档；本 change 未修改任何 `.go` 文件，后续迁移已由 `migrate-go-module-layout` 完成并归档。

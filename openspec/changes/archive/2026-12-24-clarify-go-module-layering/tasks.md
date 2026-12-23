@@ -1,17 +1,17 @@
 # Tasks
 
-> 本 change 为纯规范/文档收敛：全部任务 `[AI写]`；只更新 OpenSpec 与权威文档，不改任何 `.go`/`.py` 文件、迁移或运行行为。
+> 状态：8/8 完成；fresh 独立评审无阻塞（4 项 Minor 已修复），2026-12-24 经人工确认冻结并归档。本 change 为纯规范/文档收敛：全部任务 `[AI写]`；只更新 OpenSpec 与权威文档，不改任何 `.go`/`.py` 文件、迁移或运行行为。
 
 ## 1. 规范与文档收敛
 
 - [x] 1.1 `[AI写]` 新建本 change 元数据、proposal 与 design，记录分层决策、Nest 概念映射与现有→目标归属
-- [x] 1.2 `[AI写]` 更新 [docs/architecture.md](../../../docs/architecture.md) §7.1：补模块竖切、handler 协议边界、DTO/domain/model 分离、显式 mapper、路由注册与 composition root、请求上下文与过渡说明
-- [x] 1.3 `[AI写]` 更新 [docs/architecture.md](../../../docs/architecture.md) §7.2：修订目标目录树（补 `platform/requestid`、展开 handler 协议文件与进程探针归属、标注不设 `transport/`），并增加 `internal/gateway/*` → 目标目录归属表
-- [x] 1.4 `[AI写]` 更新 [docs/architecture.md](../../../docs/architecture.md) §7.4：明确 `platform/requestcontext` 与 `platform/requestid` 边界及当前过渡实现
-- [x] 1.5 `[AI写]` 更新 [docs/standards/go-engineering.md](../../../docs/standards/go-engineering.md) §3：补充 Handler/DTO/mapper、校验、响应/错误出口、模块错误映射、鉴权/凭据、审计与过渡路径规则
-- [x] 1.6 `[AI写]` 更新 [docs/standards/naming-conventions.md](../../../docs/standards/naming-conventions.md) §2/§3：禁止目标结构 `transport/`，补协议文件与进程探针命名，明确白名单只减不增
-- [x] 1.7 `[AI写]` 更新 [docs/standards/testing-standards.md](../../../docs/standards/testing-standards.md)：补 DTO/mapper 测试要求与架构门禁覆盖说明
-- [x] 1.8 `[AI写]` 更新 [docs/changes/README.md](../../../docs/changes/README.md)、[docs/current-task.md](../../../docs/current-task.md)；`CLAUDE.md` 仅在需要时补权威文档链接
+- [x] 1.2 `[AI写]` 更新 [docs/architecture.md](../../../../docs/architecture.md) §7.1：补模块竖切、handler 协议边界、DTO/domain/model 分离、显式 mapper、路由注册与 composition root、请求上下文与过渡说明
+- [x] 1.3 `[AI写]` 更新 [docs/architecture.md](../../../../docs/architecture.md) §7.2：修订目标目录树（补 `platform/requestid`、展开 handler 协议文件与进程探针归属、标注不设 `transport/`），并增加 `internal/gateway/*` → 目标目录归属表
+- [x] 1.4 `[AI写]` 更新 [docs/architecture.md](../../../../docs/architecture.md) §7.4：明确 `platform/requestcontext` 与 `platform/requestid` 边界及当前过渡实现
+- [x] 1.5 `[AI写]` 更新 [docs/standards/go-engineering.md](../../../../docs/standards/go-engineering.md) §3：补充 Handler/DTO/mapper、校验、响应/错误出口、模块错误映射、鉴权/凭据、审计与过渡路径规则
+- [x] 1.6 `[AI写]` 更新 [docs/standards/naming-conventions.md](../../../../docs/standards/naming-conventions.md) §2/§3：禁止目标结构 `transport/`，补协议文件与进程探针命名，明确白名单只减不增
+- [x] 1.7 `[AI写]` 更新 [docs/standards/testing-standards.md](../../../../docs/standards/testing-standards.md)：补 DTO/mapper 测试要求与架构门禁覆盖说明
+- [x] 1.8 `[AI写]` 更新 [docs/changes/README.md](../../../../docs/changes/README.md)、[docs/current-task.md](../../../../docs/current-task.md)；`CLAUDE.md` 仅在需要时补权威文档链接
 
 ## 2. 集成验收与对抗性反查
 
@@ -58,3 +58,5 @@
   2. 证据表 `git diff --stat`/`git status` 未限定路径，受工作区既有改动干扰 → 改为限定本次文档路径与 change 目录，并注明并行会话既有改动。
   3. `add-platform-architecture/design.md` 旧 platform 依赖矩阵与现行 `architecture.md`/`go-engineering.md` 冲突 → 同步为现行规则（含 `requestid`、`middleware` 可依赖 `response`、`httpx` 不依赖 `middleware/requestcontext`、`response` 仅标准库）。
   4. `CLAUDE.md` Go 中间件顺序仍是旧版 → 同步为包含 `CORS`、`ReadinessGate` 的固定顺序，并补 Handler/DTO 与禁止 `transport/` 的规范链接。
+
+- 人工确认（2026-12-24）：确认规范冻结并归档；本 change 无运行时代码改动。

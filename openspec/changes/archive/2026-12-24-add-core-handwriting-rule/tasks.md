@@ -1,16 +1,16 @@
 # Tasks
 
-> 本 change 为纯流程/文档规则变更：只更新规范、CLAUDE.md 与变更台账，不修改任何实现代码。
+> 状态：4/4 完成；2026-12-24 经人工确认规则并归档。本 change 为纯流程/文档规则变更：只更新规范、CLAUDE.md 与变更台账，不修改任何实现代码。
 
 ## 1. 规则落地
 
-- [x] 1.1 更新 [docs/standards/development-loop.md](../../../docs/standards/development-loop.md) §1.1/§2/§3：新增核心手写、细节代写规则、change 标注要求、AI 对人写核心的边界与不降低完成标准
-- [x] 1.2 更新 [CLAUDE.md](../../../CLAUDE.md) 增加实现分工红线
-- [x] 1.3 更新 [docs/changes/README.md](../../../docs/changes/README.md) 登记本 change
+- [x] 1.1 更新 [docs/standards/development-loop.md](../../../../docs/standards/development-loop.md) §1.1/§2/§3：新增核心手写、细节代写规则、change 标注要求、AI 对人写核心的边界与不降低完成标准
+- [x] 1.2 更新 [CLAUDE.md](../../../../CLAUDE.md) 增加实现分工红线
+- [x] 1.3 更新 [docs/changes/README.md](../../../../docs/changes/README.md) 登记本 change
 
 ## 2. 后续使用（占位）
 
-- [ ] 2.1 后续每个 change（如 `add-im-messaging`、`add-tool-core`）开工前补充人写核心 / AI 细节分工表并标注任务
+- [x] 2.1 后续每个 change（如 `add-im-messaging`、`add-tool-core`）开工前补充人写核心 / AI 细节分工表并标注任务（长期规则：已纳入 `CLAUDE.md` 与 `docs/standards/development-loop.md`，由后续每个 change 持续执行；`add-im-messaging`、`migrate-go-module-layout`、`harden-go-runtime-encapsulation` 等已完成分工标注）
 
 ## 3. 集成验收与对抗性反查
 
@@ -49,4 +49,4 @@
 
 ### 独立评审记录
 
-- 待规则文档落地后由 fresh 子代理按验收标准复核规则一致性与无代码改动；本 change 为纯文档，如无独立评审需求由人工确认关闭。
+- 人工确认（2026-12-24）：确认规则并归档；2.1 为持续执行规则，非一次性实现任务。

@@ -1,6 +1,6 @@
 # Design: clarify-go-module-layering
 
-> 本文件记录本次规范收敛的决策；规则正文落在 [docs/architecture.md](../../../docs/architecture.md) §7、[go-engineering.md](../../../docs/standards/go-engineering.md) §3、[naming-conventions.md](../../../docs/standards/naming-conventions.md) §2–§3、[testing-standards.md](../../../docs/standards/testing-standards.md) §1/§3/§8，本文件不复制完整规则。
+> 本文件记录本次规范收敛的决策；规则正文落在 [docs/architecture.md](../../../../docs/architecture.md) §7、[go-engineering.md](../../../../docs/standards/go-engineering.md) §3、[naming-conventions.md](../../../../docs/standards/naming-conventions.md) §2–§3、[testing-standards.md](../../../../docs/standards/testing-standards.md) §1/§3/§8，本文件不复制完整规则。
 
 ## Context
 
@@ -63,7 +63,7 @@
 
 ### 5. 现有 `internal/gateway/*` → 目标归属
 
-权威映射表落在 [architecture.md](../../../docs/architecture.md) §7.2，核心归属：
+权威映射表落在 [architecture.md](../../../../docs/architecture.md) §7.2，核心归属：
 
 | 现有位置 | 目标位置 | 说明 |
 |---|---|---|

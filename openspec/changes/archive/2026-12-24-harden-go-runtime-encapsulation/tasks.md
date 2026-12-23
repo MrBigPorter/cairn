@@ -1,6 +1,6 @@
 # Tasks
 
-> 状态：实施完成，待 fresh 独立评审；全部任务 `[AI写]`（基础设施/样板/装配），不动既有 `[人写]` B2 核心实现。
+> 状态：实施完成并通过 fresh 独立评审（0 Critical / 2 Important / 5 Minor；Important 与安全相关 Minor 已修复复验，其余 Minor 记录延后）；全部任务 `[AI写]`（基础设施/样板/装配），不动既有 `[人写]` B2 核心实现。
 
 ## 0. 规格与文档
 
@@ -70,11 +70,21 @@
 
 | 需求/风险 | 证据（测试名或命令） | 最近结果 | 谁验的 |
 |---|---|---|---|
-| 安全 GORM 日志（默认静默/慢查询/错误/NotFound/脱敏） | `internal/platform/database`：`TestOpen_ReturnsLazyGORMHandleWithSilentLoggerAndNoDefaultTransaction`、`TestGormLogger_*`、`TestIsNotFound_MatchesWrappedSentinelOnly` | 通过 | AI（待独立评审） |
-| 仓储样板与 UUID 大小写 | `internal/platform/database` `TestResolve_NilFallbackReturnsUnavailable`；`internal/gateway/repository/im` `TestBuildInitialMembers_NormalizesUUIDCaseForDedupAndOwner` | 通过 | AI（待独立评审） |
-| 事务失败路径 | `internal/gateway/repository/identity` `TestTransactor_CommitsSuccessfulCallback`、`TestTransactor_MapsCommitFailureWithoutLeakingCause`、`TestTransactor_PreservesCallbackErrorWhenRollbackFails`、`TestWithinTransaction_NilDBIsUnavailable` | 通过 | AI（待独立评审） |
-| 中间件补齐与固定顺序 | `internal/platform/middleware` `TestRateLimit_*`、`TestRateLimiter_*`、`TestTimeout_*`、`TestBodyLimit_*`、`TestCORS_*`、`TestRecovery_*`；`internal/apps/gateway/router` `TestRouter_FixedMiddlewareOrder`、`TestRouter_RequestIDLoggingAndPanicRecovery` | 通过 | AI（待独立评审） |
-| 响应/错误统一出口与 5xx 安全日志 | `internal/platform/response` `TestWriteJSON_*`、`TestWriteNoContent_*`、`TestOKWrites200JSON`、`TestCreatedWrites201JSON`；`internal/gateway/transport` `TestWriteError_LogsSafeFieldsForInternalErrors`；`internal/platform/httpx` `TestWriteError_LogsSafeFieldsForInternalErrors`；`internal/platform/apperror` 重复写测试 | 通过 | AI（待独立评审） |
-| 进程壳与架构布局 | `internal/apps/gateway/app` `TestBuildServerOptions_*`、`TestNewServerWithOptions_*`、`TestServer_ShutdownTimeoutCancelsInflightRequests`；`internal/apps/{identityctl,migrate}/app` CLI 测试；`go test -race -count=1 ./test/architecture` | 通过 | AI（待独立评审） |
-| 全量回归与门禁 | `cd go && set -a && . ../.env && set +a && go test -race -count=1 ./...`；`make docs-check`、`make validate-spec`、`make arch-check`；`openspec validate harden-go-runtime-encapsulation --strict`、`openspec validate add-im-messaging --strict`；`git diff --check` | 全部通过 | AI（待独立评审） |
-| Fresh 独立评审 | 待独立评审结果回填 | 待完成 | 独立评审子代理 |
+| 安全 GORM 日志（默认静默/慢查询/错误/NotFound/脱敏） | `internal/platform/database`：`TestOpen_ReturnsLazyGORMHandleWithSilentLoggerAndNoDefaultTransaction`、`TestGormLogger_*`、`TestRedactSQL_*`、`TestIsNotFound_MatchesWrappedSentinelOnly` | 通过 | AI 运行；fresh 独立评审复核 |
+| 仓储样板与 UUID 大小写 | `internal/platform/database` `TestResolve_NilFallbackReturnsUnavailable`；`internal/modules/im/repository` `TestBuildInitialMembers_NormalizesUUIDCaseForDedupAndOwner` | 通过 | AI 运行；fresh 独立评审复核 |
+| 事务失败路径 | `internal/modules/identity/repository` `TestTransactor_CommitsSuccessfulCallback`、`TestTransactor_MapsCommitFailureWithoutLeakingCause`、`TestTransactor_PreservesCallbackErrorWhenRollbackFails`、`TestWithinTransaction_NilDBIsUnavailable` | 通过 | AI 运行；fresh 独立评审复核 |
+| 中间件补齐与固定顺序 | `internal/platform/middleware` `TestRateLimit_*`、`TestRateLimiter_*`、`TestTimeout_*`、`TestBodyLimit_*`、`TestCORS_*`、`TestRecovery_*`；`internal/apps/gateway/router` `TestRouter_FixedMiddlewareOrder`、`TestRouter_RequestIDLoggingAndPanicRecovery` | 通过 | AI 运行；fresh 独立评审复核 |
+| 响应/错误统一出口与 5xx 安全日志 | `internal/platform/response` `TestWriteJSON_*`、`TestWriteNoContent_*`、`TestOKWrites200JSON`、`TestCreatedWrites201JSON`；`internal/modules/identity/handler` `TestWriteError_LogsSafeFieldsForInternalErrors`；`internal/platform/httpx` `TestWriteError_LogsSafeFieldsForInternalErrors`；`internal/platform/apperror` 重复写测试 | 通过 | AI 运行；fresh 独立评审复核 |
+| 进程壳与架构布局 | `internal/apps/gateway/app` `TestBuildServerOptions_*`、`TestNewServerWithOptions_*`、`TestServer_ShutdownTimeoutCancelsInflightRequests`；`internal/apps/{identityctl,migrate}/app` CLI 测试；`go test -race -count=1 ./test/architecture` | 通过 | AI 运行；fresh 独立评审复核 |
+| 全量回归与门禁 | `cd go && set -a && . ../.env && set +a && go test -race -count=1 ./...`；`make docs-check`、`make validate-spec`、`make arch-check`；`openspec validate harden-go-runtime-encapsulation --strict`；`git diff --check` | 全部通过 | AI 运行；fresh 独立评审复核 |
+| Fresh 独立评审 | fresh 子代理评审报告：0 Critical / 2 Important / 5 Minor；Important 与 3 项安全日志 Minor 已修复，其余 Minor 记录延后 | 完成 | 独立评审子代理 |
+
+### 独立评审记录
+
+- 2026-12-24 fresh 独立评审：0 Critical / 2 Important / 5 Minor，无逃逸到主分支的阻塞项；记录后完成修复：
+  1. Important（已修复）：`go/internal/platform/middleware/cors.go:43` 预检 `Access-Control-Allow-Headers` 缺少 `Idempotency-Key`（B2 发消息必填头），`Access-Control-Expose-Headers` 未暴露 `Retry-After`；已补允许头与暴露头（`X-Request-Id, Retry-After`），`TestCORS_AllowedOriginSetsHeadersWithoutCredentials` 与 `TestCORS_PreflightShortCircuitsBeforeDownstream` 先失败后通过。
+  2. Important（评审时已修复）：评审读取的 tasks.md 证据表仍含旧 `internal/gateway/{repository,transport}` 路径与已归档 change 的 `openspec validate add-im-messaging --strict`；当前证据表已改为 `internal/modules/{identity,im}` 与 `internal/platform/httpx` 并移除已归档命令，本次复核全部路径与测试名存在。
+  3. Minor（已修复）：`gorm_logger.go` 的 `redactSQL` 对 `E'a\'...'` 反斜杠转义失效、把 GORM `ExplainSQL` 生成的 `$8$` 误判为 dollar-quote 并吞文本；已处理反斜杠转义与数字占位符归一化（`$8$` → `$8`），新增 `TestRedactSQL_RedactsEscapeStringsAndPatternsOutsideQuotes`、`TestRedactSQL_PreservesNumericPlaceholdersAndInexactDollarSigns`。
+  4. Minor（已修复）：原 `TestGormLogger_DebugLogsRedactedSQL` 的邮箱/哈希位于引号内，未实际覆盖 email/bcrypt 正则分支；新增引号外邮箱/哈希直测。
+  5. Minor（延后）：`internal/apps/gateway/app/server_test.go` 未观测 `RateLimiter.Close` 顺序，`internal/apps/migrate/app` 缺显式关闭生命周期测试；实现关停顺序 HTTP → limiter → DB 正确，留待后续测试补齐。
+  6. Minor（已修复）：`design.md` 旧 `transport.ErrorFor`/`transport.WriteError` 引用已改为 `identity/handler.ErrorFor`/`WriteError` 与 `httpx.WriteError`/`WriteMappedError`。
