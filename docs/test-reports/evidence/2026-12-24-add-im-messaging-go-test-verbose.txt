@@ -14,7 +14,7 @@
 === RUN   TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth/conversation_detail
 === RUN   TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth/send_message
 === RUN   TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth/message_history
---- PASS: TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth (0.01s)
+--- PASS: TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth (0.00s)
     --- PASS: TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth/create_conversation (0.00s)
     --- PASS: TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth/direct_conversation (0.00s)
     --- PASS: TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth/list_conversations (0.00s)
@@ -26,7 +26,7 @@
 === RUN   TestNewServer_ConfiguresHTTPServerTimeouts
 --- PASS: TestNewServer_ConfiguresHTTPServerTimeouts (0.00s)
 === RUN   TestServer_GracefulShutdownDrainsInflightRequest
---- PASS: TestServer_GracefulShutdownDrainsInflightRequest (0.01s)
+--- PASS: TestServer_GracefulShutdownDrainsInflightRequest (0.00s)
 === RUN   TestServer_ShutdownTimeoutCancelsInflightRequests
 --- PASS: TestServer_ShutdownTimeoutCancelsInflightRequests (0.05s)
 === RUN   TestListenAndServe_ClosesResourcesOnListenError
@@ -44,7 +44,7 @@
 === RUN   TestNewServerWithOptions_RejectsProtectedRoutesWithoutAuth
 --- PASS: TestNewServerWithOptions_RejectsProtectedRoutesWithoutAuth (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/apps/gateway/app	3.314s
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/gateway/app	1.964s
 === RUN   TestHealth_ReturnsLivenessWithoutDependencies
 --- PASS: TestHealth_ReturnsLivenessWithoutDependencies (0.00s)
 === RUN   TestReady_ReturnsReadyWhenProbePasses
@@ -82,7 +82,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/apps/gateway/app	3.314s
 === RUN   TestRouter_RequestIDLoggingAndPanicRecovery
 --- PASS: TestRouter_RequestIDLoggingAndPanicRecovery (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/apps/gateway/router	2.627s
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/gateway/router	2.547s
 === RUN   TestRun_IssueKeyPrintsPlaintextOnceToStdoutOnly
 --- PASS: TestRun_IssueKeyPrintsPlaintextOnceToStdoutOnly (0.00s)
 === RUN   TestRun_AppSourceAndRevokeCommands
@@ -128,17 +128,17 @@ ok  	github.com/MrBigPorter/cairn/go/internal/apps/gateway/router	2.627s
 === RUN   TestOpenProvisionerLoadsMigrationDatabaseConfig
 --- PASS: TestOpenProvisionerLoadsMigrationDatabaseConfig (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/apps/identityctl/app	1.985s
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/identityctl/app	2.982s
 === RUN   TestRun_RejectsInvalidConfigurationWithoutLeakingSecrets
 --- PASS: TestRun_RejectsInvalidConfigurationWithoutLeakingSecrets (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/apps/migrate/app	3.707s
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/migrate/app	3.428s
 === RUN   TestAuditAdapter_EmitsTokenExchangeSuccessFields
 --- PASS: TestAuditAdapter_EmitsTokenExchangeSuccessFields (0.00s)
 === RUN   TestAuditAdapter_EmitsFailureFieldsAndOmitsEmptyValues
 --- PASS: TestAuditAdapter_EmitsFailureFieldsAndOmitsEmptyValues (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/audit/adapter	4.145s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/audit/adapter	3.780s
 === RUN   TestAccountActiveFollowsStatus
 --- PASS: TestAccountActiveFollowsStatus (0.00s)
 === RUN   TestAPIKeyStatus_ValidAndActive
@@ -306,7 +306,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/audit/adapter	4.145s
     --- PASS: TestValidSubject/tab_control (0.00s)
     --- PASS: TestValidSubject/unicode_control (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/domain	4.496s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/domain	4.216s
 === RUN   TestHasQueryCredential_DetectsCredentialsUnderArbitraryNames
 === RUN   TestHasQueryCredential_DetectsCredentialsUnderArbitraryNames/api_key_prefix
 === RUN   TestHasQueryCredential_DetectsCredentialsUnderArbitraryNames/bearer_value
@@ -381,7 +381,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/domain	4.496s
 === RUN   TestAuthentication_RejectsDisabledOrMissingIdentities/missing_participant
 === RUN   TestAuthentication_RejectsDisabledOrMissingIdentities/participant_belongs_to_another_principal
 === RUN   TestAuthentication_RejectsDisabledOrMissingIdentities/participant_belongs_to_another_app
---- PASS: TestAuthentication_RejectsDisabledOrMissingIdentities (0.01s)
+--- PASS: TestAuthentication_RejectsDisabledOrMissingIdentities (0.00s)
     --- PASS: TestAuthentication_RejectsDisabledOrMissingIdentities/disabled_app (0.00s)
     --- PASS: TestAuthentication_RejectsDisabledOrMissingIdentities/missing_app (0.00s)
     --- PASS: TestAuthentication_RejectsDisabledOrMissingIdentities/disabled_principal (0.00s)
@@ -395,7 +395,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/domain	4.496s
 === RUN   TestAuthentication_RejectsMissingRequiredScopesWithForbidden/token_lacks_im_scope
 === RUN   TestAuthentication_RejectsMissingRequiredScopesWithForbidden/token_has_only_subset_of_required_scopes
 === RUN   TestAuthentication_RejectsMissingRequiredScopesWithForbidden/disabled_identity_wins_over_missing_scope
---- PASS: TestAuthentication_RejectsMissingRequiredScopesWithForbidden (0.04s)
+--- PASS: TestAuthentication_RejectsMissingRequiredScopesWithForbidden (0.00s)
     --- PASS: TestAuthentication_RejectsMissingRequiredScopesWithForbidden/token_lacks_im_scope (0.00s)
     --- PASS: TestAuthentication_RejectsMissingRequiredScopesWithForbidden/token_has_only_subset_of_required_scopes (0.00s)
     --- PASS: TestAuthentication_RejectsMissingRequiredScopesWithForbidden/disabled_identity_wins_over_missing_scope (0.00s)
@@ -414,7 +414,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/domain	4.496s
 === RUN   TestAuthentication_MapsLookupFailuresWithoutLeakingInternals/principal_lookup_persistence_failure_returns_503
 === RUN   TestAuthentication_MapsLookupFailuresWithoutLeakingInternals/participant_lookup_persistence_failure_returns_503
 === RUN   TestAuthentication_MapsLookupFailuresWithoutLeakingInternals/unknown_lookup_failure_returns_500_without_cause
---- PASS: TestAuthentication_MapsLookupFailuresWithoutLeakingInternals (0.01s)
+--- PASS: TestAuthentication_MapsLookupFailuresWithoutLeakingInternals (0.00s)
     --- PASS: TestAuthentication_MapsLookupFailuresWithoutLeakingInternals/app_lookup_persistence_failure_returns_503 (0.00s)
     --- PASS: TestAuthentication_MapsLookupFailuresWithoutLeakingInternals/principal_lookup_persistence_failure_returns_503 (0.00s)
     --- PASS: TestAuthentication_MapsLookupFailuresWithoutLeakingInternals/participant_lookup_persistence_failure_returns_503 (0.00s)
@@ -495,7 +495,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/domain	4.496s
 === RUN   TestTokenHandler_RejectsStrictJSONViolations/wrong_profile_type
 === RUN   TestTokenHandler_RejectsStrictJSONViolations/trailing_second_value
 === RUN   TestTokenHandler_RejectsStrictJSONViolations/trailing_garbage
---- PASS: TestTokenHandler_RejectsStrictJSONViolations (0.01s)
+--- PASS: TestTokenHandler_RejectsStrictJSONViolations (0.00s)
     --- PASS: TestTokenHandler_RejectsStrictJSONViolations/malformed_json (0.00s)
     --- PASS: TestTokenHandler_RejectsStrictJSONViolations/empty_body (0.00s)
     --- PASS: TestTokenHandler_RejectsStrictJSONViolations/null_body (0.00s)
@@ -564,7 +564,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/domain	4.496s
 === RUN   TestTokenHandler_RejectsUnsupportedMethod
 --- PASS: TestTokenHandler_RejectsUnsupportedMethod (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/handler	5.135s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/handler	4.841s
 === RUN   TestPrincipalFromModel_MapsUUIDAndNullableColumns
 --- PASS: TestPrincipalFromModel_MapsUUIDAndNullableColumns (0.00s)
 === RUN   TestPrincipalFromModel_PreservesNilNullableColumns
@@ -590,7 +590,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/handler	5.135s
 === RUN   TestRepository_NilHandleReturnsPersistenceUnavailable
 --- PASS: TestRepository_NilHandleReturnsPersistenceUnavailable (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/repository	5.495s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/repository	5.365s
 ?   	github.com/MrBigPorter/cairn/go/internal/modules/identity/repository/model	[no test files]
 === RUN   TestAuthenticationService_ResolvesIdentityAndSkipsAuditOnSuccess
 --- PASS: TestAuthenticationService_ResolvesIdentityAndSkipsAuditOnSuccess (0.00s)
@@ -885,7 +885,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/repository	5.495s
 === RUN   TestNewProvisioningService_RejectsMissingRepositoryAndInvalidKnownScopes
 --- PASS: TestNewProvisioningService_RejectsMissingRepositoryAndInvalidKnownScopes (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/service	4.251s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/service	4.150s
 === RUN   TestTokenIssuer_IssueAndVerifyClaims
 --- PASS: TestTokenIssuer_IssueAndVerifyClaims (0.00s)
 === RUN   TestTokenIssuer_ExpiryBoundary
@@ -915,7 +915,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/service	4.251s
 === RUN   TestTokenIssuer_RejectsTamperingWrongKeysAndAlgorithmConfusion/malformed_token_empty
 === RUN   TestTokenIssuer_RejectsTamperingWrongKeysAndAlgorithmConfusion/malformed_base64_header
 === RUN   TestTokenIssuer_RejectsTamperingWrongKeysAndAlgorithmConfusion/malformed_json_payload
---- PASS: TestTokenIssuer_RejectsTamperingWrongKeysAndAlgorithmConfusion (0.00s)
+--- PASS: TestTokenIssuer_RejectsTamperingWrongKeysAndAlgorithmConfusion (0.01s)
     --- PASS: TestTokenIssuer_RejectsTamperingWrongKeysAndAlgorithmConfusion/tampered_payload (0.00s)
     --- PASS: TestTokenIssuer_RejectsTamperingWrongKeysAndAlgorithmConfusion/tampered_header (0.00s)
     --- PASS: TestTokenIssuer_RejectsTamperingWrongKeysAndAlgorithmConfusion/tampered_signature (0.00s)
@@ -985,7 +985,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/service	4.251s
     --- PASS: TestTokenIssuer_RejectsInvalidConfigurationAndIssueInput/invalid_previous_kid (0.00s)
     --- PASS: TestTokenIssuer_RejectsInvalidConfigurationAndIssueInput/weak_previous_kid (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/token	4.032s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/token	4.008s
 === RUN   TestParticipantAdapter_MapsEnsureParticipantProjection
 --- PASS: TestParticipantAdapter_MapsEnsureParticipantProjection (0.00s)
 === RUN   TestParticipantAdapter_TranslatesStoreErrors
@@ -1001,7 +1001,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/token	4.032s
 === RUN   TestUUIDv7Generator_ProducesCanonicalVersion7Identifiers
 --- PASS: TestUUIDv7Generator_ProducesCanonicalVersion7Identifiers (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/adapter	3.786s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/adapter	3.974s
 === RUN   TestMemberRole_Valid
 === RUN   TestMemberRole_Valid/owner
 === RUN   TestMemberRole_Valid/admin
@@ -1363,12 +1363,12 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/adapter	3.786s
 === RUN   TestDomainPorts_NeutralContractsAndFakes
 --- PASS: TestDomainPorts_NeutralContractsAndFakes (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/domain	3.834s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/domain	3.905s
 === RUN   TestHandler_CreateGeneralConversation
 === RUN   TestHandler_CreateGeneralConversation/group_minimal
 === RUN   TestHandler_CreateGeneralConversation/support_with_name_and_members
 === RUN   TestHandler_CreateGeneralConversation/business_with_external_reference
---- PASS: TestHandler_CreateGeneralConversation (0.01s)
+--- PASS: TestHandler_CreateGeneralConversation (0.00s)
     --- PASS: TestHandler_CreateGeneralConversation/group_minimal (0.00s)
     --- PASS: TestHandler_CreateGeneralConversation/support_with_name_and_members (0.00s)
     --- PASS: TestHandler_CreateGeneralConversation/business_with_external_reference (0.00s)
@@ -1412,7 +1412,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/domain	3.834s
 === RUN   TestHandler_DirectConversationRejectsInvalidRequestsBeforeService/unknown_field
 === RUN   TestHandler_DirectConversationRejectsInvalidRequestsBeforeService/wrong_target_type
 === RUN   TestHandler_DirectConversationRejectsInvalidRequestsBeforeService/trailing_json
---- PASS: TestHandler_DirectConversationRejectsInvalidRequestsBeforeService (0.01s)
+--- PASS: TestHandler_DirectConversationRejectsInvalidRequestsBeforeService (0.00s)
     --- PASS: TestHandler_DirectConversationRejectsInvalidRequestsBeforeService/malformed_json (0.00s)
     --- PASS: TestHandler_DirectConversationRejectsInvalidRequestsBeforeService/null_body (0.00s)
     --- PASS: TestHandler_DirectConversationRejectsInvalidRequestsBeforeService/missing_target (0.00s)
@@ -1672,7 +1672,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/domain	3.834s
 === RUN   TestHandler_ListHistoryRejectsInvalidQueryBeforeService/duplicate_limit
 === RUN   TestHandler_ListHistoryRejectsInvalidQueryBeforeService/duplicate_unknown_parameter
 === RUN   TestHandler_ListHistoryRejectsInvalidQueryBeforeService/empty_unknown_parameter
---- PASS: TestHandler_ListHistoryRejectsInvalidQueryBeforeService (0.01s)
+--- PASS: TestHandler_ListHistoryRejectsInvalidQueryBeforeService (0.02s)
     --- PASS: TestHandler_ListHistoryRejectsInvalidQueryBeforeService/after_zero (0.00s)
     --- PASS: TestHandler_ListHistoryRejectsInvalidQueryBeforeService/after_negative (0.00s)
     --- PASS: TestHandler_ListHistoryRejectsInvalidQueryBeforeService/after_non_numeric (0.00s)
@@ -1693,21 +1693,21 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/domain	3.834s
 === RUN   TestHandler_ListHistoryRejectsMalformedRawQuery
 === RUN   TestHandler_ListHistoryRejectsMalformedRawQuery/invalid_percent_escape
 === RUN   TestHandler_ListHistoryRejectsMalformedRawQuery/invalid_semicolon_separator
---- PASS: TestHandler_ListHistoryRejectsMalformedRawQuery (0.00s)
+--- PASS: TestHandler_ListHistoryRejectsMalformedRawQuery (0.02s)
     --- PASS: TestHandler_ListHistoryRejectsMalformedRawQuery/invalid_percent_escape (0.00s)
-    --- PASS: TestHandler_ListHistoryRejectsMalformedRawQuery/invalid_semicolon_separator (0.00s)
+    --- PASS: TestHandler_ListHistoryRejectsMalformedRawQuery/invalid_semicolon_separator (0.02s)
 === RUN   TestHandler_ListHistoryRejectsInvalidConversationIDBeforeService
 === RUN   TestHandler_ListHistoryRejectsInvalidConversationIDBeforeService/SECRET_HISTORY_PATH_MARKER_32
 === RUN   TestHandler_ListHistoryRejectsInvalidConversationIDBeforeService/44444444444444448444444444444444
 === RUN   TestHandler_ListHistoryRejectsInvalidConversationIDBeforeService/not-a-uuid
---- PASS: TestHandler_ListHistoryRejectsInvalidConversationIDBeforeService (0.00s)
-    --- PASS: TestHandler_ListHistoryRejectsInvalidConversationIDBeforeService/SECRET_HISTORY_PATH_MARKER_32 (0.00s)
+--- PASS: TestHandler_ListHistoryRejectsInvalidConversationIDBeforeService (0.02s)
+    --- PASS: TestHandler_ListHistoryRejectsInvalidConversationIDBeforeService/SECRET_HISTORY_PATH_MARKER_32 (0.01s)
     --- PASS: TestHandler_ListHistoryRejectsInvalidConversationIDBeforeService/44444444444444448444444444444444 (0.00s)
     --- PASS: TestHandler_ListHistoryRejectsInvalidConversationIDBeforeService/not-a-uuid (0.00s)
 === RUN   TestHandler_LogsMetadataOnlyWithoutPayloadOrIdempotencyKey
---- PASS: TestHandler_LogsMetadataOnlyWithoutPayloadOrIdempotencyKey (0.00s)
+--- PASS: TestHandler_LogsMetadataOnlyWithoutPayloadOrIdempotencyKey (0.02s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/handler	4.130s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/handler	4.291s
 === RUN   TestBuildInitialMembers_NormalizesUUIDCaseForDedupAndOwner
 --- PASS: TestBuildInitialMembers_NormalizesUUIDCaseForDedupAndOwner (0.00s)
 === RUN   TestBuildInitialMembers_RejectsInvalidMember
@@ -1735,7 +1735,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/handler	4.130s
 === RUN   TestRepository_NilHandleReturnsServiceUnavailable
 --- PASS: TestRepository_NilHandleReturnsServiceUnavailable (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/repository	4.108s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/repository	4.174s
 ?   	github.com/MrBigPorter/cairn/go/internal/modules/im/repository/model	[no test files]
 === RUN   TestAllowAllSendPolicy_AllowsAllRequests
 === RUN   TestAllowAllSendPolicy_AllowsAllRequests/text_message_in_group
@@ -1984,7 +1984,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/repository	4.108s
 === RUN   TestNoopMessageEventRecorder_ReturnsNilWithoutMutatingEvent
 --- PASS: TestNoopMessageEventRecorder_ReturnsNilWithoutMutatingEvent (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/service	3.946s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/service	3.915s
 === RUN   TestSpec_MatchesContracts
 --- PASS: TestSpec_MatchesContracts (0.00s)
 === RUN   TestFromError_MapsKnownErrors
@@ -1996,7 +1996,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/service	3.946s
 === RUN   TestWriteHTTP_DoesNotWriteSecondEnvelope
 --- PASS: TestWriteHTTP_DoesNotWriteSecondEnvelope (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/apperror	3.937s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/apperror	3.850s
 === RUN   TestLoad_AuthDefaults
 --- PASS: TestLoad_AuthDefaults (0.00s)
 === RUN   TestLoad_AuthParsesPreviousVerifyKeysAndTTL
@@ -2162,7 +2162,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/platform/apperror	3.937s
 === RUN   TestSecretValues_IncludesDSNAndPassword
 --- PASS: TestSecretValues_IncludesDSNAndPassword (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/config	4.000s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/config	3.868s
 === RUN   TestOpen_RejectsInvalidURLWithoutLeakingCredentials
 --- PASS: TestOpen_RejectsInvalidURLWithoutLeakingCredentials (0.00s)
 === RUN   TestOpen_ReturnsLazyGORMHandleWithSilentLoggerAndNoDefaultTransaction
@@ -2278,7 +2278,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/platform/config	4.000s
 === RUN   TestFromContext_NilFallbackReturnsNil
 --- PASS: TestFromContext_NilFallbackReturnsNil (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/database	4.180s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/database	3.934s
 === RUN   TestConfigure_SetsReleaseMode
 --- PASS: TestConfigure_SetsReleaseMode (0.00s)
 === RUN   TestBindJSON_AcceptsValidPayload
@@ -2310,7 +2310,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/platform/database	4.180s
 === RUN   TestWriteMappedError_PreservesRawErrorClassification
 --- PASS: TestWriteMappedError_PreservesRawErrorClassification (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/httpx	4.326s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/httpx	4.248s
 === RUN   TestNew_JSONLoggerRedactsSensitiveFieldsAndSecrets
 --- PASS: TestNew_JSONLoggerRedactsSensitiveFieldsAndSecrets (0.00s)
 === RUN   TestNew_AuditLoggerKeepsSafeIDsAndRedactsSecrets
@@ -2322,7 +2322,7 @@ ok  	github.com/MrBigPorter/cairn/go/internal/platform/httpx	4.326s
 === RUN   TestNew_RejectsInvalidOptions
 --- PASS: TestNew_RejectsInvalidOptions (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/logging	4.321s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/logging	4.231s
 === RUN   TestBodyLimit_ReplacesBodyWithoutReadingItEarly
 --- PASS: TestBodyLimit_ReplacesBodyWithoutReadingItEarly (0.00s)
 === RUN   TestBodyLimit_AllowsBodyAtExactLimit
@@ -2402,25 +2402,25 @@ ok  	github.com/MrBigPorter/cairn/go/internal/platform/logging	4.321s
 === RUN   TestTimeout_DoesNotWriteSecondResponseAfterHeadersSent
 --- PASS: TestTimeout_DoesNotWriteSecondResponseAfterHeadersSent (0.02s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/middleware	3.399s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/middleware	4.012s
 === RUN   TestSanitize_RemovesSecretsAndDatabaseURLs
 --- PASS: TestSanitize_RemovesSecretsAndDatabaseURLs (0.00s)
 === RUN   TestIsSensitiveKey
 --- PASS: TestIsSensitiveKey (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/redaction	3.702s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/redaction	4.025s
 === RUN   TestIdentityRoundTripClonesScopes
 --- PASS: TestIdentityRoundTripClonesScopes (0.00s)
 === RUN   TestIdentityFromContext_EmptyOrNil
 --- PASS: TestIdentityFromContext_EmptyOrNil (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/requestcontext	3.969s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/requestcontext	3.763s
 === RUN   TestContextRoundTrip
 --- PASS: TestContextRoundTrip (0.00s)
 === RUN   TestFromContext_EmptyOrNilReturnsEmpty
 --- PASS: TestFromContext_EmptyOrNilReturnsEmpty (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/requestid	4.073s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/requestid	4.019s
 === RUN   TestWriteJSON_WritesStatusHeaderAndBody
 --- PASS: TestWriteJSON_WritesStatusHeaderAndBody (0.00s)
 === RUN   TestWriteJSON_DoesNotWriteTwice
@@ -2434,17 +2434,17 @@ ok  	github.com/MrBigPorter/cairn/go/internal/platform/requestid	4.073s
 === RUN   TestCreatedWrites201JSON
 --- PASS: TestCreatedWrites201JSON (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/response	3.900s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/response	3.677s
 === RUN   TestVersion_HasDefaultBuildVersion
 --- PASS: TestVersion_HasDefaultBuildVersion (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/internal/platform/version	3.752s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/version	3.917s
 === RUN   TestLatestVersion_ReturnsBaselineVersion
 --- PASS: TestLatestVersion_ReturnsBaselineVersion (0.00s)
 === RUN   TestMigrationFiles_ArePairedAndOrdered
 --- PASS: TestMigrationFiles_ArePairedAndOrdered (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/migrations/gateway	3.628s
+ok  	github.com/MrBigPorter/cairn/go/migrations/gateway	3.607s
 === RUN   TestInternalLayoutPasses
 --- PASS: TestInternalLayoutPasses (0.07s)
 === RUN   TestScanInternalRejectsLayoutViolations
@@ -2473,7 +2473,7 @@ ok  	github.com/MrBigPorter/cairn/go/migrations/gateway	3.628s
 === RUN   TestScanInternalRejectsLayoutViolations/module_service_importing_another_module_domain
 === RUN   TestScanInternalRejectsLayoutViolations/module_repository_importing_another_module_domain
 === RUN   TestScanInternalRejectsLayoutViolations/module_adapter_importing_another_module_service
---- PASS: TestScanInternalRejectsLayoutViolations (0.02s)
+--- PASS: TestScanInternalRejectsLayoutViolations (0.04s)
     --- PASS: TestScanInternalRejectsLayoutViolations/generic_domain_file_name (0.00s)
     --- PASS: TestScanInternalRejectsLayoutViolations/orphan_domain_test_file (0.00s)
     --- PASS: TestScanInternalRejectsLayoutViolations/non-stdlib_domain_import (0.00s)
@@ -2508,7 +2508,7 @@ ok  	github.com/MrBigPorter/cairn/go/migrations/gateway	3.628s
 === RUN   TestGatewayRouterDoesNotImportRepositoriesOrDatabase
 --- PASS: TestGatewayRouterDoesNotImportRepositoriesOrDatabase (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/test/architecture	3.712s
+ok  	github.com/MrBigPorter/cairn/go/test/architecture	3.786s
 === RUN   TestErrorCodes_ContractMatchesRuntimeSpecs
 --- PASS: TestErrorCodes_ContractMatchesRuntimeSpecs (0.00s)
 === RUN   TestIMMessaging_ContractEnumsLimitsAndPaginationMatchDomain
@@ -2532,60 +2532,60 @@ ok  	github.com/MrBigPorter/cairn/go/test/architecture	3.712s
 === RUN   TestIMMessaging_ContractMissingIdentityAndErrorCodesMatchHandler
 --- PASS: TestIMMessaging_ContractMissingIdentityAndErrorCodesMatchHandler (0.00s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
+ok  	github.com/MrBigPorter/cairn/go/test/contract	2.476s
 === RUN   TestGormTransaction_ModelAndRawShareTransaction
---- PASS: TestGormTransaction_ModelAndRawShareTransaction (0.15s)
+--- PASS: TestGormTransaction_ModelAndRawShareTransaction (0.18s)
 === RUN   TestGormTransaction_RollsBackModelAndRawTogether
 --- PASS: TestGormTransaction_RollsBackModelAndRawTogether (0.12s)
 === RUN   TestGormTransaction_NestedJoinsOuterTransaction
---- PASS: TestGormTransaction_NestedJoinsOuterTransaction (0.11s)
+--- PASS: TestGormTransaction_NestedJoinsOuterTransaction (0.12s)
 === RUN   TestGormTransaction_PanicRollsBackAndRepanics
---- PASS: TestGormTransaction_PanicRollsBackAndRepanics (0.12s)
+--- PASS: TestGormTransaction_PanicRollsBackAndRepanics (0.11s)
 === RUN   TestGormTransaction_CanceledContextPropagatesAndRollsBack
---- PASS: TestGormTransaction_CanceledContextPropagatesAndRollsBack (0.10s)
+--- PASS: TestGormTransaction_CanceledContextPropagatesAndRollsBack (0.11s)
 === RUN   TestGormErrorTranslation_RecordNotFoundAndSQLState
 === RUN   TestGormErrorTranslation_RecordNotFoundAndSQLState/gorm_not_found
 === RUN   TestGormErrorTranslation_RecordNotFoundAndSQLState/repository_translates_not_found
 === RUN   TestGormErrorTranslation_RecordNotFoundAndSQLState/real_SQLSTATE_is_readable
 === RUN   TestGormErrorTranslation_RecordNotFoundAndSQLState/provisioning_maps_conflict_and_redacts_driver_details
---- PASS: TestGormErrorTranslation_RecordNotFoundAndSQLState (0.11s)
-    --- PASS: TestGormErrorTranslation_RecordNotFoundAndSQLState/gorm_not_found (0.02s)
+--- PASS: TestGormErrorTranslation_RecordNotFoundAndSQLState (0.12s)
+    --- PASS: TestGormErrorTranslation_RecordNotFoundAndSQLState/gorm_not_found (0.01s)
     --- PASS: TestGormErrorTranslation_RecordNotFoundAndSQLState/repository_translates_not_found (0.00s)
     --- PASS: TestGormErrorTranslation_RecordNotFoundAndSQLState/real_SQLSTATE_is_readable (0.00s)
     --- PASS: TestGormErrorTranslation_RecordNotFoundAndSQLState/provisioning_maps_conflict_and_redacts_driver_details (0.00s)
 === RUN   TestGormLogger_DoesNotLogSensitiveSQLParameters
 --- PASS: TestGormLogger_DoesNotLogSensitiveSQLParameters (0.11s)
 === RUN   TestDatabaseOpen_CloseIsIdempotentAndQueriesFailAfterClose
---- PASS: TestDatabaseOpen_CloseIsIdempotentAndQueriesFailAfterClose (0.08s)
+--- PASS: TestDatabaseOpen_CloseIsIdempotentAndQueriesFailAfterClose (0.07s)
 === RUN   TestIdentityExchange_IntegrationSuccessIdempotencySameAppKeysAndCrossAppIsolation
-2026/12/24 00:06:59 INFO identity_token_exchange event=identity_token_exchange result=success app_id=8f9b6c9f-c00b-40ef-bfdd-df0ed02e3a41 api_key_id=d1e03c5c-c274-49e2-849c-ce92372f1a77 principal_id=64589cac-40bf-4fe1-b75c-4ce253ce88c7 participant_id=a4501cd9-29ea-4a71-8754-f34da8eccff4 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=9
-2026/12/24 00:06:59 INFO identity_token_exchange event=identity_token_exchange result=success app_id=8f9b6c9f-c00b-40ef-bfdd-df0ed02e3a41 api_key_id=d1e03c5c-c274-49e2-849c-ce92372f1a77 principal_id=64589cac-40bf-4fe1-b75c-4ce253ce88c7 participant_id=a4501cd9-29ea-4a71-8754-f34da8eccff4 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=6
-2026/12/24 00:06:59 INFO identity_token_exchange event=identity_token_exchange result=success app_id=8f9b6c9f-c00b-40ef-bfdd-df0ed02e3a41 api_key_id=01e04715-af84-4716-99c9-100f18ed0dc4 principal_id=64589cac-40bf-4fe1-b75c-4ce253ce88c7 participant_id=a4501cd9-29ea-4a71-8754-f34da8eccff4 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=4
-2026/12/24 00:06:59 INFO identity_token_exchange event=identity_token_exchange result=success app_id=2d0602e7-a26f-44bb-9690-601e6c1f6098 api_key_id=dc001a0b-a893-472f-b10a-56562e17e8b0 principal_id=1e5d4a3c-4903-4db6-bc9b-a87c5b37449d participant_id=cc95684d-c20c-4aea-a285-0e478d646b70 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=3
+2026/12/24 01:22:07 INFO identity_token_exchange event=identity_token_exchange result=success app_id=dfdcba56-d3de-497e-b923-822f7e7e1213 api_key_id=59c5f649-b7db-4382-97ab-60d0a8e4629f principal_id=715533ab-210c-41dd-a928-72d122fa39f5 participant_id=5f875f35-60af-495c-a245-c12811ad4213 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=8
+2026/12/24 01:22:07 INFO identity_token_exchange event=identity_token_exchange result=success app_id=dfdcba56-d3de-497e-b923-822f7e7e1213 api_key_id=59c5f649-b7db-4382-97ab-60d0a8e4629f principal_id=715533ab-210c-41dd-a928-72d122fa39f5 participant_id=5f875f35-60af-495c-a245-c12811ad4213 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=6
+2026/12/24 01:22:07 INFO identity_token_exchange event=identity_token_exchange result=success app_id=dfdcba56-d3de-497e-b923-822f7e7e1213 api_key_id=98c02c4a-ce11-4b70-8307-cfba9a6423bb principal_id=715533ab-210c-41dd-a928-72d122fa39f5 participant_id=5f875f35-60af-495c-a245-c12811ad4213 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=4
+2026/12/24 01:22:08 INFO identity_token_exchange event=identity_token_exchange result=success app_id=b18a10d6-540a-439a-9e00-cb1a7235ae1c api_key_id=19ca85cd-ac25-479c-8fd1-51ebd8000699 principal_id=d0dfbbd3-29fa-493a-b40e-670c921a16a6 participant_id=68bce2f7-13c5-4c11-9975-dfa7dd3e3fe6 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=3
 --- PASS: TestIdentityExchange_IntegrationSuccessIdempotencySameAppKeysAndCrossAppIsolation (0.15s)
 === RUN   TestIdentityExchange_IntegrationTransactionFailureRollsBackAndReturns503
-2026/12/24 00:06:59 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=75052a95-f971-4acf-827b-29b6816a789e api_key_id=bb4d02e1-f7af-41f3-8f5a-bcdf19c8d285 principal_id=a5f9e87b-16ec-4f51-a34b-11e102304c1d principal_type=HUMAN provider=joymini issuer=user scopes=[im] error_code=SERVICE_UNAVAILABLE duration_ms=7
-2026/12/24 00:06:59 ERROR request_failed error_code=SERVICE_UNAVAILABLE status=503 method=POST path=/v1/auth/token error_type=internal
-2026/12/24 00:06:59 INFO identity_token_exchange event=identity_token_exchange result=success app_id=75052a95-f971-4acf-827b-29b6816a789e api_key_id=bb4d02e1-f7af-41f3-8f5a-bcdf19c8d285 principal_id=f10ff69e-ade7-44a9-8916-cdae87e57d99 participant_id=3950f286-beb7-4342-958b-604a5501e5c8 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=6
---- PASS: TestIdentityExchange_IntegrationTransactionFailureRollsBackAndReturns503 (0.14s)
+2026/12/24 01:22:08 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=2b6f4a32-ae6b-4721-935b-2ea68f79f338 api_key_id=cc5adf89-4477-4070-b494-38605f01a166 principal_id=2eb16af0-891f-41b9-951e-d05997e8182d principal_type=HUMAN provider=joymini issuer=user scopes=[im] error_code=SERVICE_UNAVAILABLE duration_ms=7
+2026/12/24 01:22:08 ERROR request_failed error_code=SERVICE_UNAVAILABLE status=503 method=POST path=/v1/auth/token error_type=internal
+2026/12/24 01:22:08 INFO identity_token_exchange event=identity_token_exchange result=success app_id=2b6f4a32-ae6b-4721-935b-2ea68f79f338 api_key_id=cc5adf89-4477-4070-b494-38605f01a166 principal_id=3f017c99-493d-49b2-ad71-8aaaab867aab participant_id=72d6dcef-e00b-4ae0-b691-9663e3228759 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=6
+--- PASS: TestIdentityExchange_IntegrationTransactionFailureRollsBackAndReturns503 (0.13s)
 === RUN   TestIdentityExchange_IntegrationRejectionsReturnContractStatuses
 === RUN   TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/revoked_key
-2026/12/24 00:07:00 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=96de46b9-dc10-4bd9-90cf-7796ebaa3e8b api_key_id=6af0fa0d-af79-40d6-a782-17175355d0d4 principal_type=HUMAN provider=joymini issuer=user error_code=UNAUTHORIZED duration_ms=0
+2026/12/24 01:22:08 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=305196ed-edba-4d60-b5e9-5ac75fda121c api_key_id=8cfa292b-c0e2-448e-87c9-7138430910be principal_type=HUMAN provider=joymini issuer=user error_code=UNAUTHORIZED duration_ms=0
 === RUN   TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/missing_key
-2026/12/24 00:07:00 WARN identity_token_exchange event=identity_token_exchange result=failure error_code=UNAUTHORIZED duration_ms=0
+2026/12/24 01:22:08 WARN identity_token_exchange event=identity_token_exchange result=failure error_code=UNAUTHORIZED duration_ms=0
 === RUN   TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/query_key
-2026/12/24 00:07:00 WARN identity_token_exchange event=identity_token_exchange result=failure error_code=UNAUTHORIZED duration_ms=0
+2026/12/24 01:22:08 WARN identity_token_exchange event=identity_token_exchange result=failure error_code=UNAUTHORIZED duration_ms=0
 === RUN   TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/scope_exceeds_key_grant
-2026/12/24 00:07:00 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=96de46b9-dc10-4bd9-90cf-7796ebaa3e8b api_key_id=f20f0dd1-1603-4d5b-89d6-c75556df8afc principal_type=HUMAN provider=joymini issuer=user scopes=[ai] error_code=FORBIDDEN duration_ms=1
+2026/12/24 01:22:08 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=305196ed-edba-4d60-b5e9-5ac75fda121c api_key_id=2a674080-1d43-4c75-8010-c75dd4791ff3 principal_type=HUMAN provider=joymini issuer=user scopes=[ai] error_code=FORBIDDEN duration_ms=1
 === RUN   TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/unknown_scope
-2026/12/24 00:07:00 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=96de46b9-dc10-4bd9-90cf-7796ebaa3e8b api_key_id=f20f0dd1-1603-4d5b-89d6-c75556df8afc principal_type=HUMAN provider=joymini issuer=user error_code=INVALID_REQUEST duration_ms=0
+2026/12/24 01:22:08 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=305196ed-edba-4d60-b5e9-5ac75fda121c api_key_id=2a674080-1d43-4c75-8010-c75dd4791ff3 principal_type=HUMAN provider=joymini issuer=user error_code=INVALID_REQUEST duration_ms=0
 === RUN   TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/unregistered_source
-2026/12/24 00:07:00 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=96de46b9-dc10-4bd9-90cf-7796ebaa3e8b api_key_id=f20f0dd1-1603-4d5b-89d6-c75556df8afc principal_type=HUMAN provider=joymini issuer=admin scopes=[im] error_code=FORBIDDEN duration_ms=1
+2026/12/24 01:22:08 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=305196ed-edba-4d60-b5e9-5ac75fda121c api_key_id=2a674080-1d43-4c75-8010-c75dd4791ff3 principal_type=HUMAN provider=joymini issuer=admin scopes=[im] error_code=FORBIDDEN duration_ms=1
 === RUN   TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/malformed_subject
-2026/12/24 00:07:00 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=96de46b9-dc10-4bd9-90cf-7796ebaa3e8b api_key_id=f20f0dd1-1603-4d5b-89d6-c75556df8afc principal_type=HUMAN provider=joymini issuer=user error_code=INVALID_REQUEST duration_ms=0
+2026/12/24 01:22:08 WARN identity_token_exchange event=identity_token_exchange result=failure app_id=305196ed-edba-4d60-b5e9-5ac75fda121c api_key_id=2a674080-1d43-4c75-8010-c75dd4791ff3 principal_type=HUMAN provider=joymini issuer=user error_code=INVALID_REQUEST duration_ms=0
 === RUN   TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/unknown_json_field
-2026/12/24 00:07:00 WARN identity_token_exchange event=identity_token_exchange result=failure error_code=INVALID_REQUEST duration_ms=0
---- PASS: TestIdentityExchange_IntegrationRejectionsReturnContractStatuses (0.15s)
+2026/12/24 01:22:08 WARN identity_token_exchange event=identity_token_exchange result=failure error_code=INVALID_REQUEST duration_ms=0
+--- PASS: TestIdentityExchange_IntegrationRejectionsReturnContractStatuses (0.12s)
     --- PASS: TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/revoked_key (0.00s)
     --- PASS: TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/missing_key (0.00s)
     --- PASS: TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/query_key (0.00s)
@@ -2595,15 +2595,15 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
     --- PASS: TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/malformed_subject (0.00s)
     --- PASS: TestIdentityExchange_IntegrationRejectionsReturnContractStatuses/unknown_json_field (0.00s)
 === RUN   TestIdentityExchange_IntegrationDatabaseOutageReturns503
-2026/12/24 00:07:00 WARN identity_token_exchange event=identity_token_exchange result=failure principal_type=HUMAN provider=joymini issuer=user error_code=SERVICE_UNAVAILABLE duration_ms=0
-2026/12/24 00:07:00 ERROR request_failed error_code=SERVICE_UNAVAILABLE status=503 method=POST path=/v1/auth/token error_type=internal
+2026/12/24 01:22:08 WARN identity_token_exchange event=identity_token_exchange result=failure principal_type=HUMAN provider=joymini issuer=user error_code=SERVICE_UNAVAILABLE duration_ms=0
+2026/12/24 01:22:08 ERROR request_failed error_code=SERVICE_UNAVAILABLE status=503 method=POST path=/v1/auth/token error_type=internal
 --- PASS: TestIdentityExchange_IntegrationDatabaseOutageReturns503 (0.11s)
 === RUN   TestIdentityExchange_IntegrationConcurrentNamedKeysShareSingleIdentity
-2026/12/24 00:07:00 INFO identity_token_exchange event=identity_token_exchange result=success app_id=2571fb37-6329-4b34-ba06-bf3cf2b05818 api_key_id=a220bdc9-c027-4b29-93a3-ffd381e23cc3 principal_id=22fd3cea-7856-4fa4-8a20-f772f60032a0 participant_id=e7ac62d8-3a92-4be3-bf38-7a7c65609865 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=13
-2026/12/24 00:07:00 INFO identity_token_exchange event=identity_token_exchange result=success app_id=2571fb37-6329-4b34-ba06-bf3cf2b05818 api_key_id=12bb9260-7124-49e2-82d6-603155f61444 principal_id=22fd3cea-7856-4fa4-8a20-f772f60032a0 participant_id=e7ac62d8-3a92-4be3-bf38-7a7c65609865 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=21
-2026/12/24 00:07:00 INFO identity_token_exchange event=identity_token_exchange result=success app_id=2571fb37-6329-4b34-ba06-bf3cf2b05818 api_key_id=a220bdc9-c027-4b29-93a3-ffd381e23cc3 principal_id=22fd3cea-7856-4fa4-8a20-f772f60032a0 participant_id=e7ac62d8-3a92-4be3-bf38-7a7c65609865 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=22
-2026/12/24 00:07:00 INFO identity_token_exchange event=identity_token_exchange result=success app_id=2571fb37-6329-4b34-ba06-bf3cf2b05818 api_key_id=12bb9260-7124-49e2-82d6-603155f61444 principal_id=22fd3cea-7856-4fa4-8a20-f772f60032a0 participant_id=e7ac62d8-3a92-4be3-bf38-7a7c65609865 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=22
---- PASS: TestIdentityExchange_IntegrationConcurrentNamedKeysShareSingleIdentity (0.14s)
+2026/12/24 01:22:08 INFO identity_token_exchange event=identity_token_exchange result=success app_id=023b3d81-6528-41bd-b6cc-5fd877b5dd08 api_key_id=1b3bf3ac-6ee1-4cc0-9ac0-096408df6daa principal_id=ce8c11f9-3d4c-4cbf-bec6-18a49f0945a7 participant_id=b1f20284-38f6-4ec8-97e5-f850b5a5d823 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=13
+2026/12/24 01:22:08 INFO identity_token_exchange event=identity_token_exchange result=success app_id=023b3d81-6528-41bd-b6cc-5fd877b5dd08 api_key_id=480395d9-2e82-469f-a781-ea5373b5fdf8 principal_id=ce8c11f9-3d4c-4cbf-bec6-18a49f0945a7 participant_id=b1f20284-38f6-4ec8-97e5-f850b5a5d823 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=21
+2026/12/24 01:22:08 INFO identity_token_exchange event=identity_token_exchange result=success app_id=023b3d81-6528-41bd-b6cc-5fd877b5dd08 api_key_id=1b3bf3ac-6ee1-4cc0-9ac0-096408df6daa principal_id=ce8c11f9-3d4c-4cbf-bec6-18a49f0945a7 participant_id=b1f20284-38f6-4ec8-97e5-f850b5a5d823 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=22
+2026/12/24 01:22:08 INFO identity_token_exchange event=identity_token_exchange result=success app_id=023b3d81-6528-41bd-b6cc-5fd877b5dd08 api_key_id=480395d9-2e82-469f-a781-ea5373b5fdf8 principal_id=ce8c11f9-3d4c-4cbf-bec6-18a49f0945a7 participant_id=b1f20284-38f6-4ec8-97e5-f850b5a5d823 principal_type=HUMAN provider=joymini issuer=user scopes=[im] duration_ms=22
+--- PASS: TestIdentityExchange_IntegrationConcurrentNamedKeysShareSingleIdentity (0.15s)
 === RUN   TestIdentityMigration_CreatesSchemaConstraintsAndRuntimeGrants
 === RUN   TestIdentityMigration_CreatesSchemaConstraintsAndRuntimeGrants/duplicate_app_code
 === RUN   TestIdentityMigration_CreatesSchemaConstraintsAndRuntimeGrants/non-normalized_app_code
@@ -2663,48 +2663,48 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
     --- PASS: TestIdentityMigration_CreatesSchemaConstraintsAndRuntimeGrants/invalid_participant_type (0.00s)
     --- PASS: TestIdentityMigration_CreatesSchemaConstraintsAndRuntimeGrants/invalid_participant_status (0.00s)
 === RUN   TestIdentityMigration_DownAndReapply
---- PASS: TestIdentityMigration_DownAndReapply (0.18s)
+--- PASS: TestIdentityMigration_DownAndReapply (0.19s)
 === RUN   TestIdentityMigration_FailureLeavesNoPartialIdentitySchema
---- PASS: TestIdentityMigration_FailureLeavesNoPartialIdentitySchema (0.09s)
+--- PASS: TestIdentityMigration_FailureLeavesNoPartialIdentitySchema (0.11s)
 === RUN   TestIdentityProvisioningRepository_IssueRotateRevokeAndDisableApp
---- PASS: TestIdentityProvisioningRepository_IssueRotateRevokeAndDisableApp (0.14s)
+--- PASS: TestIdentityProvisioningRepository_IssueRotateRevokeAndDisableApp (0.13s)
 === RUN   TestIdentityProvisioningRepository_RejectsDuplicatesAndMissingRecords
 --- PASS: TestIdentityProvisioningRepository_RejectsDuplicatesAndMissingRecords (0.15s)
 === RUN   TestIdentityProvisioningRepository_ConcurrentRevokeKeepsPairedState
---- PASS: TestIdentityProvisioningRepository_ConcurrentRevokeKeepsPairedState (0.12s)
+--- PASS: TestIdentityProvisioningRepository_ConcurrentRevokeKeepsPairedState (0.13s)
 === RUN   TestIdentityRepository_ConcurrentExchangeCreatesSingleIdentityRows
---- PASS: TestIdentityRepository_ConcurrentExchangeCreatesSingleIdentityRows (0.16s)
+--- PASS: TestIdentityRepository_ConcurrentExchangeCreatesSingleIdentityRows (0.18s)
 === RUN   TestIdentityRepository_SameAppKeysShareIdentityAndDifferentAppsIsolate
---- PASS: TestIdentityRepository_SameAppKeysShareIdentityAndDifferentAppsIsolate (0.14s)
+--- PASS: TestIdentityRepository_SameAppKeysShareIdentityAndDifferentAppsIsolate (0.13s)
 === RUN   TestAppIdentitySourceRepository_UnregisteredSourceHasNoWrites
---- PASS: TestAppIdentitySourceRepository_UnregisteredSourceHasNoWrites (0.12s)
+--- PASS: TestAppIdentitySourceRepository_UnregisteredSourceHasNoWrites (0.11s)
 === RUN   TestIdentityRepository_TransactionFailureRollsBackAllIdentityWrites
---- PASS: TestIdentityRepository_TransactionFailureRollsBackAllIdentityWrites (0.13s)
+--- PASS: TestIdentityRepository_TransactionFailureRollsBackAllIdentityWrites (0.12s)
 === RUN   TestAPIKeyRepository_RevokedKeyAndDatabaseFailure
---- PASS: TestAPIKeyRepository_RevokedKeyAndDatabaseFailure (0.13s)
+--- PASS: TestAPIKeyRepository_RevokedKeyAndDatabaseFailure (0.11s)
 === RUN   TestGatewayIdentitySmoke_FullStackFlowAndRejections
 --- PASS: TestGatewayIdentitySmoke_FullStackFlowAndRejections (0.18s)
 === RUN   TestGatewayIdentitySmoke_TokenExpiryReexchangeAndDisabledIdentities
 --- PASS: TestGatewayIdentitySmoke_TokenExpiryReexchangeAndDisabledIdentities (0.17s)
 === RUN   TestConcurrentSendSeqContiguous
---- PASS: TestConcurrentSendSeqContiguous (0.36s)
+--- PASS: TestConcurrentSendSeqContiguous (0.34s)
 === RUN   TestConcurrentIdempotencySameKey
---- PASS: TestConcurrentIdempotencySameKey (0.23s)
+--- PASS: TestConcurrentIdempotencySameKey (0.22s)
 === RUN   TestConcurrentIdempotencyConflict
 === RUN   TestConcurrentIdempotencyConflict/concurrent_different_request_hashes_produce_one_message
 === RUN   TestConcurrentIdempotencyConflict/different_principal_and_operation_scopes_are_isolated
---- PASS: TestConcurrentIdempotencyConflict (0.33s)
-    --- PASS: TestConcurrentIdempotencyConflict/concurrent_different_request_hashes_produce_one_message (0.21s)
-    --- PASS: TestConcurrentIdempotencyConflict/different_principal_and_operation_scopes_are_isolated (0.12s)
+--- PASS: TestConcurrentIdempotencyConflict (0.35s)
+    --- PASS: TestConcurrentIdempotencyConflict/concurrent_different_request_hashes_produce_one_message (0.20s)
+    --- PASS: TestConcurrentIdempotencyConflict/different_principal_and_operation_scopes_are_isolated (0.15s)
 === RUN   TestConcurrentDirectGetOrCreate
---- PASS: TestConcurrentDirectGetOrCreate (0.21s)
+--- PASS: TestConcurrentDirectGetOrCreate (0.20s)
 === RUN   TestSendTransactionRollbackOnEventFailure
 === RUN   TestSendTransactionRollbackOnEventFailure/service_unavailable_rolls_back_sequence_and_idempotency_key
 === RUN   TestSendTransactionRollbackOnEventFailure/http_service_unavailable_hides_cause_and_allows_retry
 === RUN   TestSendTransactionRollbackOnEventFailure/http_generic_recorder_error_hides_cause_and_allows_retry
 --- PASS: TestSendTransactionRollbackOnEventFailure (0.39s)
-    --- PASS: TestSendTransactionRollbackOnEventFailure/service_unavailable_rolls_back_sequence_and_idempotency_key (0.12s)
-    --- PASS: TestSendTransactionRollbackOnEventFailure/http_service_unavailable_hides_cause_and_allows_retry (0.14s)
+    --- PASS: TestSendTransactionRollbackOnEventFailure/service_unavailable_rolls_back_sequence_and_idempotency_key (0.13s)
+    --- PASS: TestSendTransactionRollbackOnEventFailure/http_service_unavailable_hides_cause_and_allows_retry (0.13s)
     --- PASS: TestSendTransactionRollbackOnEventFailure/http_generic_recorder_error_hides_cause_and_allows_retry (0.13s)
 === RUN   TestSendRollbackOnCancel
 === RUN   TestSendRollbackOnCancel/service_cancellation_rolls_back
@@ -2712,21 +2712,21 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestSendRollbackOnCancel/http_client_cancellation_maps_to_499_and_rolls_back
 === RUN   TestSendRollbackOnCancel/http_timeout_middleware_maps_to_504_and_rolls_back
 --- PASS: TestSendRollbackOnCancel (2.58s)
-    --- PASS: TestSendRollbackOnCancel/service_cancellation_rolls_back (0.12s)
-    --- PASS: TestSendRollbackOnCancel/service_deadline_exceeded_rolls_back (1.17s)
-    --- PASS: TestSendRollbackOnCancel/http_client_cancellation_maps_to_499_and_rolls_back (0.13s)
-    --- PASS: TestSendRollbackOnCancel/http_timeout_middleware_maps_to_504_and_rolls_back (1.15s)
+    --- PASS: TestSendRollbackOnCancel/service_cancellation_rolls_back (0.13s)
+    --- PASS: TestSendRollbackOnCancel/service_deadline_exceeded_rolls_back (1.15s)
+    --- PASS: TestSendRollbackOnCancel/http_client_cancellation_maps_to_499_and_rolls_back (0.14s)
+    --- PASS: TestSendRollbackOnCancel/http_timeout_middleware_maps_to_504_and_rolls_back (1.16s)
 === RUN   TestPersistenceUnavailable
 === RUN   TestPersistenceUnavailable/closed_pool_returns_service_unavailable_and_leaves_no_residue
 === RUN   TestPersistenceUnavailable/http_closed_pool_maps_to_503_without_internal_details
---- PASS: TestPersistenceUnavailable (0.33s)
-    --- PASS: TestPersistenceUnavailable/closed_pool_returns_service_unavailable_and_leaves_no_residue (0.16s)
-    --- PASS: TestPersistenceUnavailable/http_closed_pool_maps_to_503_without_internal_details (0.17s)
+--- PASS: TestPersistenceUnavailable (0.28s)
+    --- PASS: TestPersistenceUnavailable/closed_pool_returns_service_unavailable_and_leaves_no_residue (0.14s)
+    --- PASS: TestPersistenceUnavailable/http_closed_pool_maps_to_503_without_internal_details (0.14s)
 === RUN   TestShutdownInFlightSend
 === RUN   TestShutdownInFlightSend/graceful_shutdown_drains_in-flight_send_before_closing_resources
 === RUN   TestShutdownInFlightSend/forced_shutdown_timeout_rolls_back_and_releases_resources
---- PASS: TestShutdownInFlightSend (0.36s)
-    --- PASS: TestShutdownInFlightSend/graceful_shutdown_drains_in-flight_send_before_closing_resources (0.12s)
+--- PASS: TestShutdownInFlightSend (0.39s)
+    --- PASS: TestShutdownInFlightSend/graceful_shutdown_drains_in-flight_send_before_closing_resources (0.15s)
     --- PASS: TestShutdownInFlightSend/forced_shutdown_timeout_rolls_back_and_releases_resources (0.24s)
 === RUN   TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue
 === RUN   TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/create_conversation_malformed_json
@@ -2796,7 +2796,7 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_unknown_conversation
 === RUN   TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_non_member
 === RUN   TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_archived_conversation
---- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue (0.53s)
+--- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue (0.52s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/create_conversation_malformed_json (0.01s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/create_conversation_unknown_field (0.01s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/create_conversation_trailing_data (0.01s)
@@ -2815,28 +2815,28 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/create_conversation_invalid_participant_uuid (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/create_conversation_body_over_one_mebibyte (0.01s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/direct_conversation_self_chat (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/direct_conversation_unknown_target (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/direct_conversation_unknown_target (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/direct_conversation_cross_app_target (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/direct_conversation_disabled_target (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/direct_conversation_disabled_target (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/direct_conversation_malformed_target_uuid (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/direct_conversation_unknown_field (0.00s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_malformed_json (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_unknown_field (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_malformed_json (0.00s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_unknown_field (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_unknown_type (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_public_system_message (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_empty_content (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_public_system_message (0.00s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_empty_content (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_oversized_text_content (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_image_wrong_meta_type (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_image_wrong_meta_type (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_image_missing_meta_field (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_with_unknown_meta_field (0.00s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_with_null_meta (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_with_null_meta (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_body_over_one_mebibyte (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_missing_idempotency_key (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_empty_idempotency_key (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_duplicate_idempotency_key_headers (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_idempotency_key_with_space (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_missing_idempotency_key (0.00s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_empty_idempotency_key (0.00s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_duplicate_idempotency_key_headers (0.00s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_idempotency_key_with_space (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_idempotency_key_too_long (0.00s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_invalid_conversation_id (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_invalid_conversation_id (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_unknown_conversation (0.01s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_non_member (0.01s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/send_archived_conversation (0.01s)
@@ -2850,14 +2850,14 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/list_only_before_activity_cursor (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/list_only_before_conversation_cursor (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/list_invalid_cursor_timestamp (0.00s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/list_invalid_cursor_conversation_id (0.01s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/list_zero_limit (0.00s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/list_invalid_cursor_conversation_id (0.00s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/list_zero_limit (0.01s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/list_limit_above_maximum (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/list_duplicate_limit (0.00s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_both_cursors (0.00s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_zero_after_seq (0.00s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_negative_before_seq (0.00s)
-    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_limit_above_maximum (0.00s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_both_cursors (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_zero_after_seq (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_negative_before_seq (0.01s)
+    --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_limit_above_maximum (0.01s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_non_numeric_limit (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_duplicate_cursor (0.00s)
     --- PASS: TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue/history_invalid_conversation_id (0.01s)
@@ -2867,11 +2867,11 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestIMMessagingLeavesNoGoroutines
 === RUN   TestIMMessagingLeavesNoGoroutines/service_and_handler_stack
 === RUN   TestIMMessagingLeavesNoGoroutines/gateway_server_graceful_shutdown
---- PASS: TestIMMessagingLeavesNoGoroutines (0.53s)
-    --- PASS: TestIMMessagingLeavesNoGoroutines/service_and_handler_stack (0.39s)
+--- PASS: TestIMMessagingLeavesNoGoroutines (0.26s)
+    --- PASS: TestIMMessagingLeavesNoGoroutines/service_and_handler_stack (0.12s)
     --- PASS: TestIMMessagingLeavesNoGoroutines/gateway_server_graceful_shutdown (0.14s)
 === RUN   TestIMB2MigrationUpDownUp
---- PASS: TestIMB2MigrationUpDownUp (0.23s)
+--- PASS: TestIMB2MigrationUpDownUp (0.20s)
 === RUN   TestIMB2MigrationConstraints
 === RUN   TestIMB2MigrationConstraints/duplicate_active_direct_pair
 === RUN   TestIMB2MigrationConstraints/reversed_direct_pair
@@ -2921,7 +2921,7 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestIMB2MigrationConstraints/request_hash_wrong_length
 === RUN   TestIMB2MigrationConstraints/idempotency_key_hash_wrong_length
 === RUN   TestIMB2MigrationConstraints/idempotency_principal_app_mismatch
---- PASS: TestIMB2MigrationConstraints (0.19s)
+--- PASS: TestIMB2MigrationConstraints (0.20s)
     --- PASS: TestIMB2MigrationConstraints/duplicate_active_direct_pair (0.00s)
     --- PASS: TestIMB2MigrationConstraints/reversed_direct_pair (0.00s)
     --- PASS: TestIMB2MigrationConstraints/direct_missing_participant (0.00s)
@@ -2979,7 +2979,7 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestRuntimeRolePrivileges/runtime_update_message_idempotency
 === RUN   TestRuntimeRolePrivileges/runtime_DDL_create_table
 === RUN   TestRuntimeRolePrivileges/runtime_DDL_alter_messages
---- PASS: TestRuntimeRolePrivileges (0.14s)
+--- PASS: TestRuntimeRolePrivileges (0.18s)
     --- PASS: TestRuntimeRolePrivileges/runtime_update_messages (0.00s)
     --- PASS: TestRuntimeRolePrivileges/runtime_delete_messages (0.00s)
     --- PASS: TestRuntimeRolePrivileges/runtime_truncate_messages (0.00s)
@@ -2989,13 +2989,13 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
     --- PASS: TestRuntimeRolePrivileges/runtime_DDL_create_table (0.00s)
     --- PASS: TestRuntimeRolePrivileges/runtime_DDL_alter_messages (0.00s)
 === RUN   TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty
---- PASS: TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty (0.16s)
+--- PASS: TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty (0.15s)
 === RUN   TestMembershipAndIdempotencyNoLeak
 === RUN   TestMembershipAndIdempotencyNoLeak/non-member_with_known_key_is_folded_to_not_found_without_residue
 === RUN   TestMembershipAndIdempotencyNoLeak/cross-app_identity_and_participant_cannot_read_or_send
 === RUN   TestMembershipAndIdempotencyNoLeak/disabled_participant_is_rejected_on_direct_and_group_creation
 === RUN   TestMembershipAndIdempotencyNoLeak/idempotency_scope_isolates_principals_and_owner_replay_stays_stable
---- PASS: TestMembershipAndIdempotencyNoLeak (0.16s)
+--- PASS: TestMembershipAndIdempotencyNoLeak (0.17s)
     --- PASS: TestMembershipAndIdempotencyNoLeak/non-member_with_known_key_is_folded_to_not_found_without_residue (0.01s)
     --- PASS: TestMembershipAndIdempotencyNoLeak/cross-app_identity_and_participant_cannot_read_or_send (0.01s)
     --- PASS: TestMembershipAndIdempotencyNoLeak/disabled_participant_is_rejected_on_direct_and_group_creation (0.01s)
@@ -3004,7 +3004,7 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestMutedAndPolicyDenied/personal_mute_blocks_until_exact_muted_until_boundary_without_residue
 === RUN   TestMutedAndPolicyDenied/mute_all_blocks_member_but_exempts_owner_and_admin_while_personal_mute_still_applies
 === RUN   TestMutedAndPolicyDenied/policy_denial_rolls_back_key_placeholder_and_retry_succeeds
---- PASS: TestMutedAndPolicyDenied (0.18s)
+--- PASS: TestMutedAndPolicyDenied (0.17s)
     --- PASS: TestMutedAndPolicyDenied/personal_mute_blocks_until_exact_muted_until_boundary_without_residue (0.02s)
     --- PASS: TestMutedAndPolicyDenied/mute_all_blocks_member_but_exempts_owner_and_admin_while_personal_mute_still_applies (0.02s)
     --- PASS: TestMutedAndPolicyDenied/policy_denial_rolls_back_key_placeholder_and_retry_succeeds (0.01s)
@@ -3025,7 +3025,7 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestHistoryExplain100k/after_cursor_page
 === RUN   TestHistoryExplain100k/before_cursor_page
 === RUN   TestHistoryExplain100k/service_pages_and_response_bound_at_100k
---- PASS: TestHistoryExplain100k (1.05s)
+--- PASS: TestHistoryExplain100k (1.04s)
     --- PASS: TestHistoryExplain100k/default_latest_page (0.00s)
     --- PASS: TestHistoryExplain100k/after_cursor_page (0.00s)
     --- PASS: TestHistoryExplain100k/before_cursor_page (0.00s)
@@ -3034,16 +3034,16 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestConversationListKeyset100k/first_page
 === RUN   TestConversationListKeyset100k/cursor_page
 === RUN   TestConversationListKeyset100k/service_keyset_pages_and_response_bound_at_100k
---- PASS: TestConversationListKeyset100k (2.11s)
+--- PASS: TestConversationListKeyset100k (2.07s)
     --- PASS: TestConversationListKeyset100k/first_page (0.00s)
     --- PASS: TestConversationListKeyset100k/cursor_page (0.00s)
     --- PASS: TestConversationListKeyset100k/service_keyset_pages_and_response_bound_at_100k (0.02s)
 === RUN   TestHistoryConcurrentAppendStable
---- PASS: TestHistoryConcurrentAppendStable (0.51s)
+--- PASS: TestHistoryConcurrentAppendStable (0.56s)
 === RUN   TestConversationQueryRepository_FindConversationMemberAndMembers
---- PASS: TestConversationQueryRepository_FindConversationMemberAndMembers (0.10s)
+--- PASS: TestConversationQueryRepository_FindConversationMemberAndMembers (0.12s)
 === RUN   TestConversationQueryRepository_ListConversationsKeysetAndLastMessages
---- PASS: TestConversationQueryRepository_ListConversationsKeysetAndLastMessages (0.13s)
+--- PASS: TestConversationQueryRepository_ListConversationsKeysetAndLastMessages (0.12s)
 === RUN   TestMessageHistoryRepository_ListHistoryPagination
 === RUN   TestMessageHistoryRepository_ListHistoryPagination/no_cursor_returns_latest_ascending
 === RUN   TestMessageHistoryRepository_ListHistoryPagination/no_cursor_exact_limit_has_no_more
@@ -3057,7 +3057,7 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestMessageHistoryRepository_ListHistoryPagination/limit_above_max
 === RUN   TestMessageHistoryRepository_ListHistoryPagination/zero_after_seq
 === RUN   TestMessageHistoryRepository_ListHistoryPagination/negative_before_seq
---- PASS: TestMessageHistoryRepository_ListHistoryPagination (0.14s)
+--- PASS: TestMessageHistoryRepository_ListHistoryPagination (0.12s)
     --- PASS: TestMessageHistoryRepository_ListHistoryPagination/no_cursor_returns_latest_ascending (0.00s)
     --- PASS: TestMessageHistoryRepository_ListHistoryPagination/no_cursor_exact_limit_has_no_more (0.00s)
     --- PASS: TestMessageHistoryRepository_ListHistoryPagination/after_seq_returns_following_ascending (0.00s)
@@ -3086,7 +3086,7 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestConversationCreationRepository_CreateConversation/invalid_participant_uuid
 === RUN   TestConversationCreationRepository_CreateConversation/invalid_app_uuid
 === RUN   TestConversationCreationRepository_CreateConversation/member_insert_failure_rolls_back_conversation_and_owner
---- PASS: TestConversationCreationRepository_CreateConversation (0.16s)
+--- PASS: TestConversationCreationRepository_CreateConversation (0.18s)
     --- PASS: TestConversationCreationRepository_CreateConversation/group_creation_deduplicates_members_and_assigns_owner (0.01s)
     --- PASS: TestConversationCreationRepository_CreateConversation/support_creation_gives_all_members_MEMBER_role (0.00s)
     --- PASS: TestConversationCreationRepository_CreateConversation/business_creation_stores_external_reference (0.00s)
@@ -3105,16 +3105,16 @@ ok  	github.com/MrBigPorter/cairn/go/test/contract	2.846s
 === RUN   TestRequireTestDatabaseURL_ExplicitlyFailsWhenUnset
 --- PASS: TestRequireTestDatabaseURL_ExplicitlyFailsWhenUnset (0.00s)
 === RUN   TestGatewayMigrations_ApplyProbeRollbackAndReapply
---- PASS: TestGatewayMigrations_ApplyProbeRollbackAndReapply (0.19s)
+--- PASS: TestGatewayMigrations_ApplyProbeRollbackAndReapply (0.18s)
 === RUN   TestMigrateUp_FailureLeavesNoPartialSchemaAndBlocksReadiness
---- PASS: TestMigrateUp_FailureLeavesNoPartialSchemaAndBlocksReadiness (0.08s)
+--- PASS: TestMigrateUp_FailureLeavesNoPartialSchemaAndBlocksReadiness (0.09s)
 === RUN   TestTempDatabaseNameIsSafeIdentifier
---- PASS: TestTempDatabaseNameIsSafeIdentifier (0.05s)
+--- PASS: TestTempDatabaseNameIsSafeIdentifier (0.06s)
 === RUN   TestRepositoryColumnTypes_IdentityRoundTripAndInvalidUUID
 --- PASS: TestRepositoryColumnTypes_IdentityRoundTripAndInvalidUUID (0.12s)
 === RUN   TestRepositoryColumnTypes_IMRoundTripAndInvalidUUID
---- PASS: TestRepositoryColumnTypes_IMRoundTripAndInvalidUUID (0.13s)
+--- PASS: TestRepositoryColumnTypes_IMRoundTripAndInvalidUUID (0.12s)
 === RUN   TestParticipantRepository_FindParticipantByID
 --- PASS: TestParticipantRepository_FindParticipantByID (0.13s)
 PASS
-ok  	github.com/MrBigPorter/cairn/go/test/integration	18.993s
+ok  	github.com/MrBigPorter/cairn/go/test/integration	18.364s

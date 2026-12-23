@@ -8,8 +8,8 @@
 |---|---|
 | 变更 / OpenSpec change | `add-im-messaging`（capability `im-messaging`） |
 | 阶段 / 风险档位 | IM B2 / L2（迁移、事务/并发/幂等、最小权限） |
-| 运行日期 | 2026-12-24 00:06:59–00:07:15（本机日志时间） |
-| 代码基线 | `48885f7`（`docs(im): record B2 verification report and acceptance evidence`）；本次提交仅重写测试标准、报告模板、`api.md`、`bugs.md` 与本报告，不改 `go/` 实现与测试 |
+| 运行日期 | 2026-12-24 01:21:49–01:22:23（本机时间，wall 34s） |
+| 代码基线 | `48885f7`（`docs(im): record B2 verification report and acceptance evidence`）；本次运行工作区 HEAD `d346caf`（ADR 文档修订），`go/` 与 `contracts/` 自 `48885f7` 起无改动。`c11cec4` 改测试标准、报告模板、`api.md`、`bugs.md`、本报告及关联索引/任务文档与证据，不改 `go/`、`contracts/`；`7d24985` 同步归档引用；`d346caf` 仅改 `docs/adr/0000-tech-stack.md` |
 | 仓库 / 分支 | `cairn` / `docs/im-identity-normalization` |
 | 执行人 | AI（Claude Code） |
 | 独立评审 | 2026-12-23 fresh reviewer（AI），审查最终工作区 diff、验收标准与风险表：0 Critical / 0 Important / 2 Minor，无阻塞项、无逃逸 bug；两条 Minor 已澄清/补注释并回归（见 §8.2） |
@@ -55,9 +55,9 @@
 
 - 命令：`cd go && set -a && source ../.env && set +a && go test -race -count=1 -v ./...`
 - 退出码：`0`
-- 运行时间：2026-12-24 00:06:59–00:07:15（本机时间）；`test/integration` 耗时 18.993s，为最慢包
+- 运行时间：2026-12-24 01:21:49–01:22:23（本机时间，wall 34s）；`test/integration` 耗时 18.364s，为最慢包
 - 完整 verbose 日志：[evidence/2026-12-24-add-im-messaging-go-test-verbose.txt](evidence/2026-12-24-add-im-messaging-go-test-verbose.txt)
-- 统计口径：本次统计块按 [testing-standards.md](../standards/testing-standards.md) §8 与 homework4 `scripts/test-report-stats.sh` 相同口径，从上述真实 verbose 日志生成并逐字核对；Cairn 的 `scripts/test-report-stats.sh` 与 `make check-report` 随 I5 task 6.3 尚未落地，本轮不新增脚本，脚本输出留存于 [evidence/2026-12-24-add-im-messaging-stats.md](evidence/2026-12-24-add-im-messaging-stats.md)。
+- 统计口径：本次统计块按 [testing-standards.md](../standards/testing-standards.md) §8 与 homework4 `scripts/test-report-stats.sh` 相同口径，从上述真实 verbose 日志生成并逐字核对（人工核对，脚本尚未运行）；Cairn 的 `scripts/test-report-stats.sh` 与 `make check-report` 随 I5 task 6.3 尚未落地，本轮不新增脚本，脚本输出留存于 [evidence/2026-12-24-add-im-messaging-stats.md](evidence/2026-12-24-add-im-messaging-stats.md)。
 
 ### 5.2 结果总览
 
@@ -122,7 +122,7 @@
 
 ### 5.4 门禁与静态检查
 
-以下检查在代码基线 `48885f7` 之上、本次文档改动后的同一工作区执行（2026-12-24），命令与关键输出见 [evidence/2026-12-24-add-im-messaging-gates.txt](evidence/2026-12-24-add-im-messaging-gates.txt)：
+以下检查在本次重跑的工作区执行（2026-12-24，HEAD `d346caf`；`go/` 与 `contracts/` 自代码基线 `48885f7` 起无改动），命令与关键输出见 [evidence/2026-12-24-add-im-messaging-gates.txt](evidence/2026-12-24-add-im-messaging-gates.txt)：
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
@@ -130,8 +130,8 @@
 | 静态检查 | `cd go && go vet ./...` | 无输出，exit 0 |
 | 全量测试（真实 PG17 + race） | `cd go && set -a && source ../.env && set +a && go test -race -count=1 -v ./...` | exit 0；401 顶层测试 / 1517 RUN / 0 FAIL / 0 SKIP，见 §5.2 |
 | 文档检查 | `make docs-check` | `docs-check: OK`，exit 0 |
-| OpenSpec 校验 | `make validate-spec` | 所有活跃 change 均 valid（含 `add-im-messaging`），exit 0 |
-| 单变更严格校验 | `openspec validate add-im-messaging --strict` | `Change 'add-im-messaging' is valid`，exit 0 |
+| OpenSpec 校验 | `make validate-spec` | 所有活跃 change 均 valid，exit 0（`add-im-messaging` 已归档，不在活跃列表） |
+| 单变更严格校验 | `openspec validate add-im-messaging --strict` | 不适用（已归档）；归档前为 `Change 'add-im-messaging' is valid`，归档后命令返回 `Unknown item 'add-im-messaging'` |
 | 架构门禁 | `make arch-check` | `ok github.com/MrBigPorter/cairn/go/test/architecture`，exit 0 |
 | 空白/冲突检查 | `git diff --check` | 无输出，exit 0 |
 | 缺环境失败行为 | `env -u TEST_DATABASE_URL -u GATEWAY_DATABASE_URL make test` | exit 2；输出 `TEST_DATABASE_URL is required for make test` 与 `make: *** [test] Error 1` |
@@ -330,7 +330,7 @@
 | 七维测试矩阵 | 7/7 覆盖 | 见 [tasks.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/tasks.md) 测试矩阵与本文 §7.1 |
 | B2 验收用例 | 21 个 TC；139 个顶层测试运行实例 | 全部在本次日志 PASS；im 5 包 + gateway app 2 个 + contract 3 个 + integration 28 个 |
 | 全仓回归 | 262 个运行实例 / 259 个唯一名 / 25 个包行 | 全部 PASS；与 B2 139 合计 401 运行实例、393 唯一名 |
-| 全量 Go 测试 | 35 包：30 `ok` + 5 `no test files`；401 顶层测试 / 1116 子测试 / 1517 RUN / 1510 PASS / 0 FAIL / 0 SKIP | `-race -count=1 -v`，exit 0；`test/integration` 18.993s；统计块见 §5.2 |
+| 全量 Go 测试 | 35 包：30 `ok` + 5 `no test files`；401 顶层测试 / 1116 子测试 / 1517 RUN / 1510 PASS / 0 FAIL / 0 SKIP | `-race -count=1 -v`，exit 0；`test/integration` 18.364s；统计块见 §5.2 |
 | 测试代码规模 | 106 个 `*_test.go`；401 个顶层 `Test` 函数；363 处 `// Req:`、370 处 `// Type:` | 测试名与注释为英文；`Req`/`Type` 标注保留 |
 | 测试判别力抽审（审测试三问） | 关键用例静态抽审通过；局限见下 | 抽审：`TestConcurrentSendSeqContiguous`、`TestConcurrentIdempotencySameKey`、`TestConcurrentIdempotencyConflict`、`TestConcurrentDirectGetOrCreate`、`TestSendTransactionRollbackOnEventFailure`、`TestSendRollbackOnCancel`、`TestRuntimeRolePrivileges`、`TestMembershipAndIdempotencyNoLeak`、`TestHistoryExplain100k`、`TestConversationListKeyset100k`、`TestShutdownInFlightSend`、`TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty`。三问结论：① 均断言可观察业务结果/数据库状态，而非调用计数或 mock 自身；② 若对应实现被改坏（如去掉唯一约束、改为非原子 seq、把 404 改为 200、允许 UPDATE），断言会变红；③ 失败/回滚路径有专门用例，并发用 goroutine + 独立实例 + 同步原语而非 sleep。**局限**：未运行变异测试，「改坏必变红」未实跑；其余用例未逐条抽审 |
 | 覆盖率 / mutation | 未采集 | `make check-tests` 未落地；不编造百分比 |
@@ -367,5 +367,5 @@
 - 接口使用说明：[api.md](../api.md)；缺陷/踩坑台账：[bugs.md](../bugs.md)
 - 数据库所有权/约束说明：[database.md](../database.md)
 - 报告规则与模板：[testing-standards.md](../standards/testing-standards.md) §8.1、[test-report.md](../templates/test-report.md)
-- 实现/测试提交：`20bcccc`（send/direct flows）、`567b509`（conversation services and HTTP handlers）、`9939112`（B2 contract/concurrency/failure/lifecycle/volume/security tests 与装配/文档）；配置标准化提交：`7c88fa2`；报告基线：`48885f7`。
+- 实现/测试提交：`20bcccc`（send/direct flows）、`567b509`（conversation services and HTTP handlers）、`9939112`（B2 contract/concurrency/failure/lifecycle/volume/security tests 与装配/文档）；配置标准化提交：`7c88fa2`；报告基线：`48885f7`；本次重跑工作区 HEAD：`d346caf`（`go/` 未改）。
 - 独立评审：2026-12-23 fresh reviewer，0 Critical / 0 Important / 2 Minor（无逃逸 bug，两条 Minor 已处理）。
