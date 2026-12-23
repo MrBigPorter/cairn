@@ -31,10 +31,10 @@
 - **现象**：B2 HTTP handler 独立评审发现 4 处边界缺口：`meta` 显式 `null` 在解码时被折叠为缺省值；`SYSTEM` 响应渲染缺少测试覆盖；空列表返回 `[]` 非 `null` 缺少回归断言；查询参数出现重复键、空值或未知键时未全部拦截。
 - **影响**：客户端可用 `meta: null` 绕过严格 meta 校验；公开接口错误返回 `null` 列表会破坏调用方；重复/空查询参数可能被静默接受，与严格入参约定不一致。
 - **原因**：DTO 使用普通 struct 解码，未区分“缺省”和显式 `null`；测试未覆盖响应零值与查询原文解析边界。
-- **解法**：`messageMetaRequest` 自定义 `UnmarshalJSON` 拒绝 `null` 与非对象；补 SYSTEM 渲染、空数组非 null 与重复/空/未知查询参数测试。修复落在提交 `567b509` 前的同一实现工作区（详见 `openspec/changes/add-im-messaging/tasks.md` 6.1 评审记录）。
+- **解法**：`messageMetaRequest` 自定义 `UnmarshalJSON` 拒绝 `null` 与非对象；补 SYSTEM 渲染、空数组非 null 与重复/空/未知查询参数测试。修复落在提交 `567b509` 前的同一实现工作区（详见 `openspec/changes/archive/2026-12-24-add-im-messaging/tasks.md` 6.1 评审记录）。
 - **怎么提前发现**：在 handler 契约测试中用表驱动覆盖显式 `null`、空集合响应与 `RawQuery` 原始重复参数。
 - **新增检查**：`TestHandler_SendMessageRejectsInvalidJSONAndSystemBeforeService`、`TestHandler_ListConversationsReturnsEmptyArrayNotNull`、`TestHandler_ListHistoryRejectsInvalidQueryBeforeService`、`TestHandler_ListConversationsRejectsMalformedRawQuery`。
-- **关联**：`openspec/changes/add-im-messaging/tasks.md` 6.1；[B2 测试报告](test-reports/2026-12-23-add-im-messaging.md)
+- **关联**：`openspec/changes/archive/2026-12-24-add-im-messaging/tasks.md` 6.1；[B2 测试报告](test-reports/2026-12-23-add-im-messaging.md)
 
 ## 2026-12-22 B2 迁移缺少同 app 复合外键、meta 强约束与最小授权（未逃逸）
 
@@ -96,4 +96,4 @@
 - **状态**：已澄清/补注释（无行为影响，未逃逸）
 - **条目**：① `docs/database.md` 复合外键措辞不精确（`messages_sender_member_fk` 不含 `app_id`，同 app 由会话与成员复合外键传递保证）；② `messages_meta_chk` 中 `8256` 为 canonical meta 8192 字节加 `jsonb::text` 重序列化空格余量，缺注释说明。
 - **处理**：仅精确化文档表述与补 SQL 注释，未改约束语义；回归 `TestIMB2MigrationConstraints`、`TestRuntimeRolePrivileges` 与全量测试通过。
-- **关联**：[B2 测试报告](test-reports/2026-12-23-add-im-messaging.md) §8；`openspec/changes/add-im-messaging/tasks.md` 8.1/8.2
+- **关联**：[B2 测试报告](test-reports/2026-12-23-add-im-messaging.md) §8；`openspec/changes/archive/2026-12-24-add-im-messaging/tasks.md` 8.1/8.2

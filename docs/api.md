@@ -429,6 +429,6 @@ X-Request-Id: example-msg-001
 ## 7. 相关文档
 
 - 契约与错误码权威：[contracts.md](contracts.md)、[contracts/error-codes.json](../contracts/error-codes.json)、[contracts/im-messaging.json](../contracts/im-messaging.json)
-- B2 规格与场景：[openspec/changes/add-im-messaging/specs/im-messaging/spec.md](../openspec/changes/add-im-messaging/specs/im-messaging/spec.md)
+- B2 规格与场景：[openspec/changes/archive/2026-12-24-add-im-messaging/specs/im-messaging/spec.md](../openspec/changes/archive/2026-12-24-add-im-messaging/specs/im-messaging/spec.md)
 - 身份接入与本地冒烟：[development.md](development.md)
 - 测试与验收：[test-reports/2026-12-23-add-im-messaging.md](test-reports/2026-12-23-add-im-messaging.md)

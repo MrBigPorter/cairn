@@ -36,4 +36,4 @@ B2 提供会话与消息最小主链后，群聊还需要完整的成员与角�
 ## References
 
 - IM 总设计第 1 章：[../add-im-core/design.md](../add-im-core/design.md)
-- 前置阶段：[../archive/2026-12-21-add-im-foundation/proposal.md](../archive/2026-12-21-add-im-foundation/proposal.md)、[../add-im-messaging/proposal.md](../add-im-messaging/proposal.md)
+- 前置阶段：[../archive/2026-12-21-add-im-foundation/proposal.md](../archive/2026-12-21-add-im-foundation/proposal.md)、[../add-im-messaging/proposal.md](../archive/2026-12-24-add-im-messaging/proposal.md)

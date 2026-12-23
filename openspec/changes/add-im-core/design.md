@@ -272,7 +272,7 @@
 
 ## Conversation and Message Mainline Boundary (B2)
 
-> 只定 B2 边界与不变量；表/接口/错误/任务见 [add-im-messaging/design.md](../add-im-messaging/design.md)、[spec.md](../add-im-messaging/specs/im-messaging/spec.md)、[tasks.md](../add-im-messaging/tasks.md)。JoyMini 只作行为对照，取舍沿用旧设计审计；本章不授权实现。
+> 只定 B2 边界与不变量；表/接口/错误/任务见 [add-im-messaging/design.md](../archive/2026-12-24-add-im-messaging/design.md)、[spec.md](../archive/2026-12-24-add-im-messaging/specs/im-messaging/spec.md)、[tasks.md](../archive/2026-12-24-add-im-messaging/tasks.md)。JoyMini 只作行为对照，取舍沿用旧设计审计；本章不授权实现。
 
 ### B2 要做什么
 

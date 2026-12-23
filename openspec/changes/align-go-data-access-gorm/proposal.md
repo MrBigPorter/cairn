@@ -36,6 +36,6 @@
 ## Impact
 
 - `docs/`：`adr/0000-tech-stack.md`、`database.md`、`architecture.md`、`roadmap.md`、`standards/go-engineering.md`、`standards/testing-standards.md`、`changes/README.md`、`current-task.md`。
-- `openspec/changes/add-im-messaging/{design,tasks}.md` 数据访问口径同步。
+- `openspec/changes/archive/2026-12-24-add-im-messaging/{design,tasks}.md` 数据访问口径同步。
 - `go/go.mod`/`go.sum`：新增 `gorm.io/gorm`、`gorm.io/driver/postgres`。
 - `go/internal/platform/database/`、`go/internal/gateway/repository/{identity,im}/`（含新增 `model/`）、`go/cmd/{gateway,identityctl}/main.go`、`go/test/architecture/`、`go/test/integration/`。

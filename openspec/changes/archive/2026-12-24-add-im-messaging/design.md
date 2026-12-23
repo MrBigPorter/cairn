@@ -1,6 +1,6 @@
 # Design
 
-> 状态：设计已确认并进入 B2 实施；迁移、domain 类型/校验/端口、4.2/4.4 仓储查询/通用创建、5.2/5.4 服务用例与 6.1 HTTP handler（`[AI写]`）已落地，4.1/4.3 与 5.1/5.3 `[人写]` 核心状态以人工确认为准。范围/规格/任务见 [proposal.md](proposal.md)、[spec.md](specs/im-messaging/spec.md)、[tasks.md](tasks.md)，共享约束见 [总设计第 4 章](../add-im-core/design.md) 与 [B1 前置](../archive/2026-12-21-add-im-foundation/design.md)。JoyMini 只作行为对照/反例。
+> 状态：设计已确认并进入 B2 实施；迁移、domain 类型/校验/端口、4.2/4.4 仓储查询/通用创建、5.2/5.4 服务用例与 6.1 HTTP handler（`[AI写]`）已落地，4.1/4.3 与 5.1/5.3 `[人写]` 核心状态以人工确认为准。范围/规格/任务见 [proposal.md](proposal.md)、[spec.md](specs/im-messaging/spec.md)、[tasks.md](tasks.md)，共享约束见 [总设计第 4 章](../../add-im-core/design.md) 与 [B1 前置](../../archive/2026-12-21-add-im-foundation/design.md)。JoyMini 只作行为对照/反例。
 
 ## 要做什么
 
@@ -19,7 +19,7 @@
 
 ## 核心分工（待确认）
 
-按 [development-loop.md §3.1](../../../docs/standards/development-loop.md#31-核心手写细节代写)，未经明确改标 AI 不生成或改写 `[人写]` 核心。
+按 [development-loop.md §3.1](../../../../docs/standards/development-loop.md#31-核心手写细节代写)，未经明确改标 AI 不生成或改写 `[人写]` 核心。
 
 | 标注 | 核心范围 | 不可退让的不变量 |
 |---|---|---|

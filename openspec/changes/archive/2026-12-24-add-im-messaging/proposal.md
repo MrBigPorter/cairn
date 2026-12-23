@@ -31,9 +31,9 @@ B1 建立身份与运行时地基后，IM 首先需要可持久化、可排序�
 
 - `go/`：IM Gateway 会话/消息相关 handler/service/domain/repository 与迁移。
 - `contracts/`、`docs/`：按设计章节同步接口契约、数据库与测试文档。
-- 遵循 [architecture.md](../../../docs/architecture.md)、[contracts.md](../../../docs/contracts.md)、[database.md](../../../docs/database.md)。
+- 遵循 [architecture.md](../../../../docs/architecture.md)、[contracts.md](../../../../docs/contracts.md)、[database.md](../../../../docs/database.md)。
 
 ## References
 
-- IM 总设计第 1 章：[../add-im-core/design.md](../add-im-core/design.md)
-- 阶段前置：[../archive/2026-12-21-add-im-foundation/proposal.md](../archive/2026-12-21-add-im-foundation/proposal.md)
+- IM 总设计第 1 章：[../add-im-core/design.md](../../add-im-core/design.md)
+- 阶段前置：[../archive/2026-12-21-add-im-foundation/proposal.md](../../archive/2026-12-21-add-im-foundation/proposal.md)

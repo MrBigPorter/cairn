@@ -35,4 +35,4 @@ JoyMini 旧设计撤回直接改原消息、转发循环吞错且每次生成新
 ## References
 
 - IM 总设计第 1 章：[../add-im-core/design.md](../add-im-core/design.md)
-- 前置阶段：[../add-im-messaging/proposal.md](../add-im-messaging/proposal.md)、[../add-im-groups/proposal.md](../add-im-groups/proposal.md)
+- 前置阶段：[../add-im-messaging/proposal.md](../archive/2026-12-24-add-im-messaging/proposal.md)、[../add-im-groups/proposal.md](../add-im-groups/proposal.md)

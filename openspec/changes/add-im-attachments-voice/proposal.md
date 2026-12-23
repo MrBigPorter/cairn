@@ -36,4 +36,4 @@ IM 首版需要支持图片/音频/视频/文件消息引用的上传 token 与�
 ## References
 
 - IM 总设计第 1 章：[../add-im-core/design.md](../add-im-core/design.md)
-- 前置阶段：[../archive/2026-12-21-add-im-foundation/proposal.md](../archive/2026-12-21-add-im-foundation/proposal.md)、[../add-im-messaging/proposal.md](../add-im-messaging/proposal.md)、[../add-im-capability-policy/proposal.md](../add-im-capability-policy/proposal.md)、[../add-im-realtime/proposal.md](../add-im-realtime/proposal.md)
+- 前置阶段：[../archive/2026-12-21-add-im-foundation/proposal.md](../archive/2026-12-21-add-im-foundation/proposal.md)、[../add-im-messaging/proposal.md](../archive/2026-12-24-add-im-messaging/proposal.md)、[../add-im-capability-policy/proposal.md](../add-im-capability-policy/proposal.md)、[../add-im-realtime/proposal.md](../add-im-realtime/proposal.md)

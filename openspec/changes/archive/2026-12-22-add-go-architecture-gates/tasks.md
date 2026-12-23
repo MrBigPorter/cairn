@@ -4,7 +4,7 @@
 
 ## 1. 规则收敛
 
-- [x] 1.1 `[AI写]` 更新 `docs/standards/go-engineering.md`、`docs/architecture.md` 与 `openspec/changes/add-im-messaging/design.md`，明确过渡期遗留路径白名单与迁移时一次整体搬迁
+- [x] 1.1 `[AI写]` 更新 `docs/standards/go-engineering.md`、`docs/architecture.md` 与 `openspec/changes/archive/2026-12-24-add-im-messaging/design.md`，明确过渡期遗留路径白名单与迁移时一次整体搬迁
 - [x] 1.2 `[AI写]` 更新 `docs/standards/naming-conventions.md`、`docs/standards/development-loop.md`、根 `CLAUDE.md`，明确 domain 泛名文件禁令、测试配对规则、架构门禁红线与 B1 精确路径基线例外
 
 ## 2. domain/im 重排

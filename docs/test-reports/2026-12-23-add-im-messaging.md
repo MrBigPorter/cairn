@@ -13,12 +13,12 @@
 | 仓库 / 分支 | `cairn` / `docs/im-identity-normalization` |
 | 执行人 | AI（Claude Code） |
 | 独立评审 | 2026-12-23 fresh reviewer（AI），审查最终工作区 diff、验收标准与风险表：0 Critical / 0 Important / 2 Minor，无阻塞项、无逃逸 bug；两条 Minor 已澄清/补注释并回归（见 §8.2） |
-| 结果摘要 | 本次全量 35 包（30 `ok` + 5 `no test files`）、401 顶层测试（393 唯一名）/1517 RUN、0 FAIL、0 SKIP，exit 0；Requirement 3/3、Scenario 12/12 有验收用例；8.4 未勾选、未归档，`[人写]` 核心 4.1/4.3/5.1/5.3 仍待人工确认 |
+| 结果摘要 | 本次全量 35 包（30 `ok` + 5 `no test files`）、401 顶层测试（393 唯一名）/1517 RUN、0 FAIL、0 SKIP，exit 0；Requirement 3/3、Scenario 12/12 有验收用例；8.4 已于 2026-12-24 经人工确认勾选并归档，`[人写]` 核心 4.1/4.3/5.1/5.3 复选框保持未勾选（完成状态以人工确认为准） |
 
 ## 2. 测试范围与依据
 
-- **需求 / 验收标准**：[spec.md](../../openspec/changes/add-im-messaging/specs/im-messaging/spec.md) 的 3 个 Requirement / 12 个 Scenario——会话基础与单聊唯一性、消息发送/分页与不可变存储、消息请求幂等。
-- **设计 / 任务**：[proposal.md](../../openspec/changes/add-im-messaging/proposal.md)、[design.md](../../openspec/changes/add-im-messaging/design.md)、[tasks.md](../../openspec/changes/add-im-messaging/tasks.md)（第 7 节测试任务与七维矩阵、证据表）。
+- **需求 / 验收标准**：[spec.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/specs/im-messaging/spec.md) 的 3 个 Requirement / 12 个 Scenario——会话基础与单聊唯一性、消息发送/分页与不可变存储、消息请求幂等。
+- **设计 / 任务**：[proposal.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/proposal.md)、[design.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/design.md)、[tasks.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/tasks.md)（第 7 节测试任务与七维矩阵、证据表）。
 - **测试范围**：IM B2 六条 HTTP 路由（创建通用会话、单聊 get-or-create、会话列表、会话详情、消息发送、历史查询）、GORM 仓储与 PostgreSQL 17 `0003_im_messaging_baseline` 迁移、领域校验与类型化 payload/meta、请求幂等与事务边界、网关 `app.BuildServerOptions` 装配与路由保护、默认适配器（`SystemClock`、`UUIDv7Generator`、`AllowAllSendPolicy`、`NoopMessageEventRecorder`）及契约同步。
 - **不在本次范围**：B3 策略配置、B4 durable outbox/实时推送、B5 群组生命周期、B6 已读/消息动作、B7 附件/语音信令、真实外部模型/AI 服务、生产部署、长时间容量压测与人工渗透测试。
 - **依据文档**：[testing-standards.md](../standards/testing-standards.md)、[development-loop.md](../standards/development-loop.md)、[go-engineering.md](../standards/go-engineering.md)、[architecture.md](../architecture.md) §8.1、[contracts.md](../contracts.md)、[database.md](../database.md)、[api.md](../api.md)、[bugs.md](../bugs.md)。
@@ -26,7 +26,7 @@
 
 ## 3. 测试计划摘要
 
-按 [tasks.md](../../openspec/changes/add-im-messaging/tasks.md) 第 7 节与 design 测试计划执行：
+按 [tasks.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/tasks.md) 第 7 节与 design 测试计划执行：
 
 1. **正面**：四类会话创建、单聊 get-or-create、成员可见详情/keyset 列表、七类消息存储与规范化、同请求重放、历史无游标/after/before 分页、契约 JSON 枚举/限制/路由/响应形态对齐、网关六路由受保护装配。
 2. **反面**：畸形/未知字段/非法枚举/超长文本/超 1 MiB/非法引用/自聊/跨 app 或禁用参与者/缺失或非法幂等键/游标或 limit 错误/403/404/409，并断言无消息、seq、幂等、事件、分配器残留。
@@ -158,7 +158,7 @@
 - **用例 ID**：`TC-B2-<域>-<三位序号>`（`CONV` 会话、`MSG` 消息、`IDEM` 幂等、`OPS` 运维/装配/契约）；一个 TC 对应一个可读验收点，可关联多个顶层测试。
 - **默认前置条件**：除行内另注外，均包含在 §5.1 全量命令中——domain 用纯单测；service 用 fake 端口；repository/迁移/并发/故障/数据量/安全用真实 PostgreSQL 17 随机命名临时库并迁移到最新版本；handler 用 `httptest` 完整链路；所有测试合成 app/principal/UUID/消息内容，`t.Cleanup` 清理资源。
 - **输入/步骤**：留 `—` 表示没有额外命令/参数，直接由全量运行中的自动化用例执行；并发用例注明 goroutine 数、独立实例数与同步原语。
-- **预期结果**：取自 [spec.md](../../openspec/changes/add-im-messaging/specs/im-messaging/spec.md) 与 [testing-standards.md](../standards/testing-standards.md) §5 对应维度的可观察行为，不写实现细节。
+- **预期结果**：取自 [spec.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/specs/im-messaging/spec.md) 与 [testing-standards.md](../standards/testing-standards.md) §5 对应维度的可观察行为，不写实现细节。
 - **本次实际 / 判定**：只依据本次 verbose 日志；失败行应保留实际值，本次 21 条 TC 均为 PASS。
 - **顶层测试归属**：每个 B2 顶层测试至少出现一次且只归入一个主用例或全仓回归表。跨包同名测试按包分别归入：`im/repository` 的 5 个 Transactor 测试在 B2 验收用例中，`identity/repository` 的同名测试在全仓回归表中，以包路径区分；这是唯一的重名重叠。B2 验收用例 139 个运行实例，全仓回归表 262 个运行实例，合计 401，与 §5.2 一致。
 - **全仓回归表**：§6.3 列出日志中其余顶层测试，仅证明未引入回归，不作为 B2 验收结论。
@@ -319,15 +319,15 @@
 - 覆盖率百分比与 mutation 测试未采集；`make check-tests` 未落地前不编造数字，判别力以 §9 的静态三问抽审为限。
 - L2 的真实 OS `SIGTERM` 退出码/端口释放、连接池耗尽 503、容器 `SIGKILL`/断电/备份恢复、长稳压测与人工渗透未验证（原因见 §5.5）。
 - B2 默认 `AllowAllSendPolicy`/`NoopMessageEventRecorder`；B3 策略与 B4 durable outbox 接入后需补同事务与集成测试。
-- `[人写]` 核心 4.1/4.3/5.1/5.3 保持未勾选，待人工确认；本次报告验证其集成行为与 AI 测试覆盖，未改写核心实现。
-- 8.4 验收项保持未勾选；文档已同步，归档由人决定，未提前归档。
+- `[人写]` 核心 4.1/4.3/5.1/5.3 复选框保持未勾选；本次报告验证其集成行为与 AI 测试覆盖，未改写核心实现，完成状态以人工确认为准。
+- 8.4 已于 2026-12-24 经人工确认勾选并归档为 [2026-12-24-add-im-messaging](../../openspec/changes/archive/2026-12-24-add-im-messaging/tasks.md)，主 spec 同步为 [openspec/specs/im-messaging/spec.md](../../openspec/specs/im-messaging/spec.md)。
 
 ## 9. 质量指标（参考）
 
 | 指标 | 结果 | 说明 |
 |---|---|---|
 | Requirement / Scenario 覆盖 | 3/3；12/12 | 每个 Requirement/Scenario 均有验收用例行（§6.2、§6.4），无「不适用」 |
-| 七维测试矩阵 | 7/7 覆盖 | 见 [tasks.md](../../openspec/changes/add-im-messaging/tasks.md) 测试矩阵与本文 §7.1 |
+| 七维测试矩阵 | 7/7 覆盖 | 见 [tasks.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/tasks.md) 测试矩阵与本文 §7.1 |
 | B2 验收用例 | 21 个 TC；139 个顶层测试运行实例 | 全部在本次日志 PASS；im 5 包 + gateway app 2 个 + contract 3 个 + integration 28 个 |
 | 全仓回归 | 262 个运行实例 / 259 个唯一名 / 25 个包行 | 全部 PASS；与 B2 139 合计 401 运行实例、393 唯一名 |
 | 全量 Go 测试 | 35 包：30 `ok` + 5 `no test files`；401 顶层测试 / 1116 子测试 / 1517 RUN / 1510 PASS / 0 FAIL / 0 SKIP | `-race -count=1 -v`，exit 0；`test/integration` 18.993s；统计块见 §5.2 |
@@ -339,7 +339,7 @@
 
 ## 10. 风险 / 结论 / 签署
 
-- **结论**：本次全量自动化运行（真实 PostgreSQL 17、`-race -count=1 -v`）35 包全部 `ok` 或有明确无测试文件说明，401 顶层测试 / 1517 RUN 中 0 FAIL、0 SKIP；spec 的 3 个 Requirement、12 个 Scenario 均有 PASS 验收用例；门禁与静态检查通过；独立评审无阻塞项、无逃逸 bug。8.4 保持未勾选、未归档，`[人写]` 核心 4.1/4.3/5.1/5.3 仍待人工确认后决定归档。
+- **结论**：本次全量自动化运行（真实 PostgreSQL 17、`-race -count=1 -v`）35 包全部 `ok` 或有明确无测试文件说明，401 顶层测试 / 1517 RUN 中 0 FAIL、0 SKIP；spec 的 3 个 Requirement、12 个 Scenario 均有 PASS 验收用例；门禁与静态检查通过；独立评审无阻塞项、无逃逸 bug。8.4 已于 2026-12-24 经人工确认勾选并归档，主 spec 已同步；`[人写]` 核心 4.1/4.3/5.1/5.3 复选框保持未勾选，完成状态以人工确认为准。
 - **残余风险**：
   - 未做真实 OS `SIGTERM`、容器级 `SIGKILL`/断电、备份恢复、长时间稳定性与超过 10 万行容量压测、连接池耗尽注入与人工渗透（§5.5）。
   - 覆盖率百分比与 mutation 测试未采集，判别力结论仅来自关键用例的静态三问抽审（§9）。
@@ -351,7 +351,7 @@
 |---|---|---|---|
 | 开发与测试执行 | AI（Claude Code） | 本次全量运行与证据留存完成，提交人工复核 | 2026-12-24 |
 | 独立评审 | fresh reviewer（AI） | 0 阻塞 / 2 Minor，已处置 | 2026-12-23 |
-| 用户/负责人验收 | 用户 | 待确认（8.4 未勾选，未归档） | — |
+| 用户/负责人验收 | 用户 | 已确认 8.4 并同意归档（2026-12-24，归档为 `2026-12-24-add-im-messaging`；`[人写]` 复选框未由 AI 改动） | 2026-12-24 |
 
 ## 11. 附件与证据
 
@@ -360,9 +360,9 @@
 - 本次统计输出：[evidence/2026-12-24-add-im-messaging-stats.md](evidence/2026-12-24-add-im-messaging-stats.md)（与 §5.2 逐字一致）
 - 本次门禁与缺环境日志：[evidence/2026-12-24-add-im-messaging-gates.txt](evidence/2026-12-24-add-im-messaging-gates.txt)
 - 首版包级日志与门禁证据（2026-12-23）：[evidence/2026-12-23-add-im-messaging-go-test.txt](evidence/2026-12-23-add-im-messaging-go-test.txt)、[evidence/2026-12-23-add-im-messaging-gates.txt](evidence/2026-12-23-add-im-messaging-gates.txt)
-- 任务清单、七维矩阵与证据表：[openspec/changes/add-im-messaging/tasks.md](../../openspec/changes/add-im-messaging/tasks.md)
-- 规格与场景：[spec.md](../../openspec/changes/add-im-messaging/specs/im-messaging/spec.md)
-- 设计与测试计划：[design.md](../../openspec/changes/add-im-messaging/design.md)
+- 任务清单、七维矩阵与证据表：[openspec/changes/archive/2026-12-24-add-im-messaging/tasks.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/tasks.md)
+- 规格与场景：[spec.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/specs/im-messaging/spec.md)
+- 设计与测试计划：[design.md](../../openspec/changes/archive/2026-12-24-add-im-messaging/design.md)
 - 契约核对：[contracts.md](../contracts.md) 与 [`contracts/im-messaging.json`](../../contracts/im-messaging.json)
 - 接口使用说明：[api.md](../api.md)；缺陷/踩坑台账：[bugs.md](../bugs.md)
 - 数据库所有权/约束说明：[database.md](../database.md)

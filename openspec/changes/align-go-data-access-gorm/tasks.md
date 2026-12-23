@@ -6,7 +6,7 @@
 
 - [x] 1.1 `[AI写]` 新建本 change 文档与 `docs/changes/README.md` 台账行
 - [x] 1.2 `[AI写]` 修订 `docs/adr/0000-tech-stack.md`、`docs/database.md`、`docs/standards/go-engineering.md`、`docs/standards/testing-standards.md`、`docs/architecture.md`、`docs/roadmap.md` 的数据访问口径
-- [x] 1.3 `[AI写]` 更新 `openspec/changes/add-im-messaging/{design,tasks}.md` 为 GORM 口径并保留 `[人写]` 未完成状态
+- [x] 1.3 `[AI写]` 更新 `openspec/changes/archive/2026-12-24-add-im-messaging/{design,tasks}.md` 为 GORM 口径并保留 `[人写]` 未完成状态
 
 ## 2. 平台层 GORM 入口与事务
 
