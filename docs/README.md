@@ -12,6 +12,7 @@
 | 接口、请求头、错误码、SSE 事件、兼容规则 | [contracts.md](contracts.md) + [contracts/error-codes.json](../contracts/error-codes.json)、[contracts/sse-events.json](../contracts/sse-events.json) | architecture.md §4.3、各 change 的 `specs/`；[api.md](api.md) 为调用方使用说明，非权威契约 |
 | 命名、目录、文件、模块、迁移、环境变量、文档路径 | [standards/naming-conventions.md](standards/naming-conventions.md) | architecture.md §7.2、各 change 的目录映射 |
 | 环境矩阵、IM profile 环境变量权威表、密钥规则、端口与卷 | [environment.md](environment.md) | architecture.md §6.1、各 change 的 `design.md` |
+| 部署入口（首次部署、自动部署、升级回滚、Secrets 操作） | [deploy/README.md](../deploy/README.md) | environment.md（环境变量与部署配置权威）、development.md（本地开发）、database.md（迁移与备份恢复）、`.github/workflows/deploy-gateway.yml` |
 | 开发指南、make 目标、本地启动与调试 | [development.md](development.md) | README.md、CLAUDE.md |
 | 代码注释、测试名、commit message 语言；文档语言 | [standards/language-conventions.md](standards/language-conventions.md) | CLAUDE.md、openspec/config.yaml |
 | 测试分层、写法、对抗性反查清单、测试矩阵、测试数据、覆盖率与门禁 | [standards/testing-standards.md](standards/testing-standards.md) | architecture.md §8.1/§9、各 change 的 `tasks.md` |
