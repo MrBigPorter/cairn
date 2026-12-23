@@ -13,6 +13,13 @@
 | 命名、目录、文件、模块、迁移、环境变量、文档路径 | [standards/naming-conventions.md](standards/naming-conventions.md) | architecture.md §7.2、各 change 的目录映射 |
 | 环境矩阵、IM profile 环境变量权威表、密钥规则、端口与卷 | [environment.md](environment.md) | architecture.md §6.1、各 change 的 `design.md` |
 | 部署入口（首次部署、自动部署、升级回滚、Secrets 操作） | [deploy/README.md](../deploy/README.md) | environment.md（环境变量与部署配置权威）、development.md（本地开发）、database.md（迁移与备份恢复）、`.github/workflows/deploy-gateway.yml` |
+| 发布规范、发布前检查、禁止发布条件、回滚判定与发布记录 | [release.md](release.md) | deploy/README.md（命令）、production.md（上线验收）、environment.md |
+| 生产基线、备份恢复要求、RPO/RTO 口径与上线前检查 | [production.md](production.md) | environment.md（变量与密钥权威）、database.md（备份恢复纪律）、deploy/README.md |
+| 运维入口（启停/探针/日志/指标/容量/故障目录） | [operations.md](operations.md) | deploy/README.md、environment.md、contracts.md（探针与日志字段权威）、database.md §7 |
+| 故障症状处置手册索引 | [runbooks/README.md](runbooks/README.md) | operations.md、release.md、deploy/README.md、environment.md |
+| 可观测性入口与当前缺口 | [observability.md](observability.md) | contracts.md、architecture.md §6、database.md §7（字段与指标规范权威） |
+| 安全基线与上线安全检查 | [security.md](security.md) | environment.md（变量与密钥权威）、contracts.md（鉴权权威）、deploy/README.md、production.md |
+| 测试指南与命令索引 | [testing.md](testing.md) | standards/testing-standards.md（规范权威）、test-reports/、templates/test-report.md |
 | 开发指南、make 目标、本地启动与调试 | [development.md](development.md) | README.md、CLAUDE.md |
 | 代码注释、测试名、commit message 语言；文档语言 | [standards/language-conventions.md](standards/language-conventions.md) | CLAUDE.md、openspec/config.yaml |
 | 测试分层、写法、对抗性反查清单、测试矩阵、测试数据、覆盖率与门禁 | [standards/testing-standards.md](standards/testing-standards.md) | architecture.md §8.1/§9、各 change 的 `tasks.md` |
@@ -28,16 +35,61 @@
 | AI 操作红线（入口） | [CLAUDE.md](../CLAUDE.md) | — |
 | 项目概览与快速开始（门户） | [README.md](../README.md) | — |
 
-## 目标文档（I5 起随 change 落地）
+## 生命周期文档地图
 
-以下文档尚不存在，按 [architecture.md §8](architecture.md#8-文档体系与测试文档标准规划) 的职责创建；创建时必须遵循上表权威关系，不复制规范全文：
+按「开发 → 部署 → 生产 → 运营 → 维护」组织；2026-12-24 建立初版，缺失能力在各文档中明确标「待办/未验证」。新建文档前必须先遵守上表权威关系，不复制规范全文。
 
-- `operations.md`：部署/启停/health/日志/指标/发布回滚/容量/故障目录/演练矩阵。
-- `security.md`：信任边界、鉴权、工具安全、注入、PII、容器与发布检查。
-- `testing.md`：测试指南与命令索引、缺陷等级、报告入口；规范性规则引用 [testing-standards.md](standards/testing-standards.md)。
-- `runbooks/`：按故障症状命名的操作手册。
+### 开发
 
-已建立：`api.md`（接口使用说明，权威仍是 `contracts.md` + `contracts/*.json`）、`bugs.md`（缺陷/踩坑台账）、`templates/test-report.md`（测试报告模板）与 `test-reports/`（索引与各阶段报告）。
+| 文档 | 用途 |
+|---|---|
+| [development.md](development.md) | 本地开发、make 目标、容器与本地进程启动、调试 |
+| [environment.md](environment.md) | 环境矩阵、变量表、密钥规则、端口/卷、prod 安全闸门 |
+| [testing.md](testing.md) | 测试命令索引、当前落点、报告入口与门禁落地现状 |
+| [onboarding.md](onboarding.md) | 30 分钟跑通、必读顺序、交接清单 |
+| [api.md](api.md) / [contracts.md](contracts.md) | 接口使用说明（非权威）/ 接口与错误契约（权威） |
+| [bugs.md](bugs.md) | 缺陷与踩坑台账 |
+
+### 部署
+
+| 文档 | 用途 |
+|---|---|
+| [deploy/README.md](../deploy/README.md) | 首次准备、部署、自动部署、升级回滚、Secrets 操作 |
+| [release.md](release.md) | 发布检查清单、禁止发布条件、发布后验证、回滚判定、发布记录 |
+
+### 生产
+
+| 文档 | 用途 |
+|---|---|
+| [production.md](production.md) | 拓扑边界、资源基线、配置密钥、备份恢复要求、RPO/RTO 口径、上线检查 |
+| [architecture.md](architecture.md) / [database.md](database.md) | 架构总纲 / 数据模型与备份恢复纪律 |
+
+### 运营
+
+| 文档 | 用途 |
+|---|---|
+| [operations.md](operations.md) | 启停、健康检查、日志、指标缺口、容量基线、故障目录 |
+| [runbooks/README.md](runbooks/README.md) | 按故障症状的可复制操作手册索引 |
+| [observability.md](observability.md) | 当前可用观测入口与指标/告警缺口 |
+| [incident-response.md](incident-response.md) | 事故分级、响应流程、复盘模板 |
+| [ops-cheatsheet.md](ops-cheatsheet.md) | 一页排障与常用处置命令卡 |
+
+### 维护
+
+| 文档 | 用途 |
+|---|---|
+| [maintenance.md](maintenance.md) | 例行维护表、依赖/镜像升级、数据保留期、文档保鲜 |
+| [drills/README.md](drills/README.md) | 演练与复盘记录（当前无已执行记录） |
+| [templates/test-report.md](templates/test-report.md) / [test-reports/README.md](test-reports/README.md) | 测试报告模板 / 报告索引 |
+
+## 演练日期索引
+
+当前**无已执行演练记录**（上次演练日期：无）。首次演练按 [drills/README.md](drills/README.md) 执行并写入 `docs/drills/YYYY-MM-DD-<主题>.md`，随后在此登记：
+
+| 日期 | 主题 | 记录 |
+|---|---|---|
+| 待执行 | PostgreSQL 备份/独立库恢复 | [drills/README.md](drills/README.md)（待办） |
+| 待执行 | 容器崩溃/重启与迁移失败恢复 | [drills/README.md](drills/README.md)（待办） |
 
 ## 更新规则
 
