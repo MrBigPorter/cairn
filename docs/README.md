@@ -9,13 +9,14 @@
 | 架构决策、服务边界、数据所有权、阶段路线、目标目录 | [architecture.md](architecture.md) | README.md、各 change 的 `design.md` |
 | 技术栈选型、版本锁定、许可注意与后置清单 | [adr/0000-tech-stack.md](adr/0000-tech-stack.md) | architecture.md §6、各 change 的 `design.md` |
 | 数据库设计：表/迁移/版本、索引矩阵、任务租约、可观测性、备份恢复与回退 | [database.md](database.md) | architecture.md §4、各 change 的 `design.md` |
-| 接口、请求头、错误码、SSE 事件、兼容规则 | [contracts.md](contracts.md) + [contracts/error-codes.json](../contracts/error-codes.json)、[contracts/sse-events.json](../contracts/sse-events.json) | architecture.md §4.3、各 change 的 `specs/` |
+| 接口、请求头、错误码、SSE 事件、兼容规则 | [contracts.md](contracts.md) + [contracts/error-codes.json](../contracts/error-codes.json)、[contracts/sse-events.json](../contracts/sse-events.json) | architecture.md §4.3、各 change 的 `specs/`；[api.md](api.md) 为调用方使用说明，非权威契约 |
 | 命名、目录、文件、模块、迁移、环境变量、文档路径 | [standards/naming-conventions.md](standards/naming-conventions.md) | architecture.md §7.2、各 change 的目录映射 |
 | 环境矩阵、IM profile 环境变量权威表、密钥规则、端口与卷 | [environment.md](environment.md) | architecture.md §6.1、各 change 的 `design.md` |
 | 开发指南、make 目标、本地启动与调试 | [development.md](development.md) | README.md、CLAUDE.md |
 | 代码注释、测试名、commit message 语言；文档语言 | [standards/language-conventions.md](standards/language-conventions.md) | CLAUDE.md、openspec/config.yaml |
 | 测试分层、写法、对抗性反查清单、测试矩阵、测试数据、覆盖率与门禁 | [standards/testing-standards.md](standards/testing-standards.md) | architecture.md §8.1/§9、各 change 的 `tasks.md` |
-| 开发闭环、风险分档、独立评审、证据表、逃逸 bug 回灌 | [standards/development-loop.md](standards/development-loop.md) | CLAUDE.md、README.md |
+| 开发闭环、风险分档、独立评审、证据表、逃逸 bug 回灌 | [standards/development-loop.md](standards/development-loop.md) | CLAUDE.md、README.md；缺陷/踩坑台账见 [bugs.md](bugs.md) |
+| 缺陷与踩坑台账（逃逸 bug、评审阶段发现、反 flaky 记录） | [bugs.md](bugs.md) | 测试报告 §8、`tasks.md` 证据表 |
 | 活跃/归档 change 导航与关联（变更台账） | [changes/README.md](changes/README.md) | 各 change 的 `design.md`/`tasks.md` |
 | Go 启动/生命周期、中间件、响应、配置、SQL、日志、lint | [standards/go-engineering.md](standards/go-engineering.md) | architecture.md §7 |
 | Python 分层、异步/取消/并发、错误、配置、类型与 ruff | [standards/python-engineering.md](standards/python-engineering.md) | architecture.md §7 |
@@ -34,7 +35,8 @@
 - `security.md`：信任边界、鉴权、工具安全、注入、PII、容器与发布检查。
 - `testing.md`：测试指南与命令索引、缺陷等级、报告入口；规范性规则引用 [testing-standards.md](standards/testing-standards.md)。
 - `runbooks/`：按故障症状命名的操作手册。
-- `templates/test-report.md` 与 `test-reports/`：测试报告模板、索引与各阶段报告。
+
+已建立：`api.md`（接口使用说明，权威仍是 `contracts.md` + `contracts/*.json`）、`bugs.md`（缺陷/踩坑台账）、`templates/test-report.md`（测试报告模板）与 `test-reports/`（索引与各阶段报告）。
 
 ## 更新规则
 

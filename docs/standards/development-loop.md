@@ -167,7 +167,7 @@ go/internal/gateway/service/session_service.go:188 | 阻塞 | 两个请求同时
 
 ## 7. 回灌
 
-逃逸到合并后的 bug，修完必须补一条缺陷记录，并在同一变更增加一个永久检查：
+逃逸到合并后的 bug，修完必须在 [docs/bugs.md](../bugs.md) 补一条缺陷记录（模板与收录标准见该文件），并在同一变更增加一个永久检查：
 
 - 能写成测试的，加对应测试文件；
 - 能写成门禁的，加 `scripts/` 或 `Makefile` 检查；

@@ -1,6 +1,6 @@
 # 当前任务
 
-> 更新时间：2026-12-23（IM B2 实施与测试补齐完成：0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2、仓储 4.2/4.4、服务 5.2/5.4、handler 6.1、网关装配 6.2 与文档 6.3 已落地；配置已按 `gateway.yaml` 非密钥文件 + 环境变量密钥/部署差异标准化（提交 `7c88fa2`）；7.1–7.8 测试已落地并全量通过（提交 `9939112`），8.1 fresh 独立评审 0 Critical / 0 Important / 2 Minor（已处理），8.2 回归完成，8.3 真实日志与测试报告已留存；8.4 文档已同步、验收项待人工确认，未归档；`[人写]` 4.1/4.3/5.1/5.3 完成状态以人工确认为准）
+> 更新时间：2026-12-24（2026-12-24 补齐测试标准/模板、`docs/api.md`、`docs/bugs.md` 并按新标准重写 B2 测试报告，记录 2026-12-24 全量 verbose 运行，实现与测试未改；IM B2 实施与测试补齐完成：0003 迁移与真实 PostgreSQL 17 迁移/权限测试、domain 3.1/3.2、仓储 4.2/4.4、服务 5.2/5.4、handler 6.1、网关装配 6.2 与文档 6.3 已落地；配置已按 `gateway.yaml` 非密钥文件 + 环境变量密钥/部署差异标准化（提交 `7c88fa2`）；7.1–7.8 测试已落地并全量通过（提交 `9939112`），8.1 fresh 独立评审 0 Critical / 0 Important / 2 Minor（已处理），8.2 回归完成，8.3 真实日志与测试报告已留存；8.4 文档已同步、验收项待人工确认，未归档；`[人写]` 4.1/4.3/5.1/5.3 完成状态以人工确认为准）
 > 本文件只记录“现在做到哪、下一步做什么”；详细规格以 OpenSpec change 为准，不在此复述。
 
 ## 当前阶段
@@ -11,7 +11,7 @@
 - **规格入口**：[openspec/changes/add-im-messaging/tasks.md](../openspec/changes/add-im-messaging/tasks.md)
 - **设计入口**：[openspec/changes/add-im-messaging/design.md](../openspec/changes/add-im-messaging/design.md)
 - **架构门禁入口**：[openspec/changes/archive/2026-12-22-add-go-architecture-gates/tasks.md](../openspec/changes/archive/2026-12-22-add-go-architecture-gates/tasks.md)
-- **状态**：🟨 B2 实施与测试完成待人工验收：迁移 2.1/2.3、domain 3.1/3.2、仓储 4.2/4.4、服务 5.2/5.4、handler 6.1、网关装配 6.2（`app.BuildServerOptions` 复用 B1 受保护 `/v1` 组挂载六条 IM 路由，注入 GORM 仓储、服务、默认 `AllowAllSendPolicy`/`NoopMessageEventRecorder`/`SystemClock`/`UUIDv7Generator`）与文档 6.3（`docs/database.md` 五表所有权与最小权限、变更台账）已落地；配置已按 `deploy/docker/gateway.yaml` 非密钥文件 + 环境变量密钥/部署差异标准化并提交 `7c88fa2`；7.1–7.8 测试（契约、真实 PostgreSQL 17 并发/故障/生命周期/10 万行/安全、测试基础设施）已落地并通过全量 `go test -race -count=1 ./...`（35 包：30 ok + 5 无测试文件，提交 `9939112`）；8.1 fresh 独立评审 0 Critical / 0 Important / 2 Minor（无阻塞项），8.2 两条 Minor 已澄清并回归，8.3 真实日志与 [2026-12-23 测试报告](test-reports/2026-12-23-add-im-messaging.md) 已留存；8.4 文档已同步、验收项待人工确认，未归档；`[人写]` 4.1/4.3/5.1/5.3 的完成状态以人工确认为准，未经明确改标 AI 不改写或不勾选。
+- **状态**：🟨 B2 实施与测试完成待人工验收：迁移 2.1/2.3、domain 3.1/3.2、仓储 4.2/4.4、服务 5.2/5.4、handler 6.1、网关装配 6.2（`app.BuildServerOptions` 复用 B1 受保护 `/v1` 组挂载六条 IM 路由，注入 GORM 仓储、服务、默认 `AllowAllSendPolicy`/`NoopMessageEventRecorder`/`SystemClock`/`UUIDv7Generator`）与文档 6.3（`docs/database.md` 五表所有权与最小权限、变更台账）已落地；配置已按 `deploy/docker/gateway.yaml` 非密钥文件 + 环境变量密钥/部署差异标准化并提交 `7c88fa2`；7.1–7.8 测试（契约、真实 PostgreSQL 17 并发/故障/生命周期/10 万行/安全、测试基础设施）已落地并通过全量 `go test -race -count=1 ./...`（35 包：30 ok + 5 无测试文件，提交 `9939112`）；8.1 fresh 独立评审 0 Critical / 0 Important / 2 Minor（无阻塞项），8.2 两条 Minor 已澄清并回归，8.3 真实日志与 [2026-12-23 测试报告](test-reports/2026-12-23-add-im-messaging.md)（2026-12-24 按新标准重写并留存证据）已留存；8.4 文档已同步、验收项待人工确认，未归档；`[人写]` 4.1/4.3/5.1/5.3 的完成状态以人工确认为准，未经明确改标 AI 不改写或不勾选。
 
 ## 下一步
 
@@ -52,4 +52,4 @@
 - 旧 I1–I4 实现仅可通过 git tag `i4-gateway` 查阅，不作为新代码基线。
 - 技术栈以 [docs/adr/0000-tech-stack.md](adr/0000-tech-stack.md) 为唯一基线（2026-12-21 修订 Go HTTP 框架为 Gin）；数据库设计以 [docs/database.md](database.md) 为基线。
 - 服务名与文件命名遵守 [docs/standards/naming-conventions.md](standards/naming-conventions.md)。
-- `docs/test-reports/` 已产出 [2026-12-21-add-im-foundation.md](test-reports/2026-12-21-add-im-foundation.md) 与 [2026-12-23-add-im-messaging.md](test-reports/2026-12-23-add-im-messaging.md)（索引见 [docs/test-reports/README.md](test-reports/README.md)）；测试报告模板、其余 ADR/runbooks 与自动化门禁脚本（`make check-*`、`scripts/test-report-stats.sh`）随后续迭代（I5 task 6.3）落地。
+- `docs/test-reports/` 已产出 [2026-12-21-add-im-foundation.md](test-reports/2026-12-21-add-im-foundation.md) 与 [2026-12-23-add-im-messaging.md](test-reports/2026-12-23-add-im-messaging.md)（索引见 [docs/test-reports/README.md](test-reports/README.md)）；测试报告标准与模板 [docs/templates/test-report.md](templates/test-report.md)、[docs/api.md](api.md)、[docs/bugs.md](bugs.md) 已补齐；其余 ADR/runbooks 与自动化门禁脚本（`make check-*`、`scripts/test-report-stats.sh`）随后续迭代（I5 task 6.3）落地。

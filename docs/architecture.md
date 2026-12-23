@@ -359,6 +359,8 @@ docs/
   README.md          # 文档门户、权威来源表、更新规则、演练日期索引（已建立，I5 补充演练索引）
   architecture.md    # 本文件：全局总纲、工程决策、服务边界/拓扑/数据流/失败边界/时序
   contracts.md       # 接口/SSE/请求头/错误码/兼容规则（事实来源）
+  api.md             # 接口使用说明（通用约定、已实现接口清单与合成示例；非权威契约）
+  bugs.md            # 缺陷与踩坑台账（逃逸 bug、评审阶段发现、反 flaky 记录；回灌落点）
   development.md     # 开发指南、make 目标、调试、分层落点、新增功能 checklist（I5）
   environment.md     # 环境矩阵、变量表、密钥规则、端口/卷、prod 安全闸门（I5）
   database.md        # 数据所有权、表/迁移/版本、索引矩阵、任务租约、可观测性、备份恢复与回退（已建立初版基线）
@@ -375,22 +377,22 @@ docs/
   standards/development-loop.md    # AI 编码闭环（六环节、风险分档、独立评审、证据表、回灌）
   standards/go-engineering.md      # Go 工程规范（启动/生命周期、中间件、响应、配置、SQL、日志、lint）
   standards/python-engineering.md  # Python 工程规范（分层、异步/取消/并发、错误、配置、类型、ruff）
-  templates/test-report.md
+  templates/test-report.md  # 固定 11 章报告模板（已建立）
   test-reports/README.md + YYYY-MM-DD-<change-id>.md
   changes/README.md  # 变更台账：活跃/归档 change 导航与关联（已建立）
   roadmap.md         # 路线图（I1–I4 旧实现与历史文档见 git tag i4-gateway）
 ```
 
-- 单一来源（权威表同步维护在 [docs/README.md](README.md)）：技术栈→[adr/0000-tech-stack.md](adr/0000-tech-stack.md)；接口→`contracts.md`；环境变量→`environment.md`；表/migration/索引/版本/备份恢复→`database.md`；操作/故障→`operations.md`/`runbooks/`；测试规范→`standards/testing-standards.md`（`testing.md` 只做 I5 指南与命令索引）；架构/分层/目录→`architecture.md` + `standards/naming-conventions.md`；语言/Go/Python/AI 编码闭环→`standards/` 下对应文件；AI 操作红线→根目录 `CLAUDE.md`。冲突时以权威文档为准并在同一变更修正。
-- 阶段落点：I5 建立门户/architecture/development/environment/operations 基础/security/testing/报告模板与索引/ADR、runbooks、扩展 `make docs-check`（`database.md` 与 `adr/0000-tech-stack.md` 已先建立基线，I5 起扩展）；I6 扩展 database/operations/environment/security/testing/runbook；I7 扩展 pgvector/版本代际相关 + architecture 时序 + ADR 0002；I7.5 扩展多格式/混合检索/R2/任务租约/索引观测与回退 runbook；I8 全栈部署/发布回滚/闸门/演练矩阵/事故流程/文档收尾。
+- 单一来源（权威表同步维护在 [docs/README.md](README.md)）：技术栈→[adr/0000-tech-stack.md](adr/0000-tech-stack.md)；接口→`contracts.md`；环境变量→`environment.md`；表/migration/索引/版本/备份恢复→`database.md`；操作/故障→`operations.md`/`runbooks/`；测试规范→`standards/testing-standards.md`（`testing.md` 只做 I5 指南与命令索引）；架构/分层/目录→`architecture.md` + `standards/naming-conventions.md`；接口使用说明→`api.md`（权威仍是 `contracts.md` + `contracts/*.json`）；缺陷/踩坑台账→`bugs.md`；语言/Go/Python/AI 编码闭环→`standards/` 下对应文件；AI 操作红线→根目录 `CLAUDE.md`。冲突时以权威文档为准并在同一变更修正。
+- 阶段落点：I5 建立门户/architecture/development/environment/operations 基础/security/testing/ADR、runbooks、扩展 `make docs-check`（`database.md` 与 `adr/0000-tech-stack.md` 已先建立基线，I5 起扩展）；I6 扩展 database/operations/environment/security/testing/runbook；I7 扩展 pgvector/版本代际相关 + architecture 时序 + ADR 0002；I7.5 扩展多格式/混合检索/R2/任务租约/索引观测与回退 runbook；I8 全栈部署/发布回滚/闸门/演练矩阵/事故流程/文档收尾。
 - 文档即代码：与代码同一 change 更新；命令可跑；不写密钥/真实 PII/公司数据；示例用合成数据；OpenSpec 每个 change 的 `design.md`/`tasks.md` 必须列同步更新的文档。
 
 ### 8.1 测试文档与测试报告标准
 
 1. 全局标准：测试分层、写法、对抗性反查清单、测试矩阵、数据与门禁以 [testing-standards.md](standards/testing-standards.md) 为唯一权威；`docs/testing.md`（I5）只提供指南、命令索引与报告模板入口，不复述规则。
 2. 每阶段测试计划：写在 OpenSpec change 的 `design.md`“测试计划”与 `tasks.md`，不另建重复文档。
-3. 每阶段测试报告：`docs/test-reports/YYYY-MM-DD-<change-id>.md`，I5–I8 各一份，I8 另有一份全链路回归与数据演练汇总；模板固定 11 章：基本信息、测试范围与依据、测试计划摘要、环境与配置、执行结果、需求-用例-结果追踪矩阵、四类场景与演练结果、缺陷与已知问题、质量指标（参考）、风险/结论/签署、附件与证据。
-4. 用例编号 `TC-<stage>-<capability>-<序号>`，测试代码标注 `Req` 与 `Type: positive|negative|adversarial|supplementary`；每个 Requirement/Scenario 至少映射 1 个用例，核心需求-场景覆盖 100%（不适用需写明原因）。
+3. 每阶段测试报告：`docs/test-reports/YYYY-MM-DD-<change-id>.md`，I5–I8 各一份，I8 另有一份全链路回归与数据演练汇总；模板见 [templates/test-report.md](templates/test-report.md)，固定 11 章：基本信息、测试范围与依据、测试计划摘要、环境与配置、执行结果、需求-用例-结果追踪矩阵、四类场景与演练结果、缺陷与已知问题、质量指标（参考）、风险/结论/签署、附件与证据。报告只记录一次全量自动化运行；stats 块、失败项、用例表与未验证/评审/失败分栏规则见 [testing-standards.md](standards/testing-standards.md) §8.1。
+4. 用例编号 `TC-<stage>-<capability>-<序号>`，测试代码标注 `Req` 与 `Type: positive|negative|adversarial|supplementary`；每个 Requirement/Scenario 至少映射 1 个用例，核心需求-场景覆盖 100%（不适用需写明原因）。报告用例表固定列与「每个顶层测试至少出现一次且只归入一个主用例或全仓回归表」的要求见 [testing-standards.md](standards/testing-standards.md) §8.1。
 5. 测试数据只用合成 fixtures，固定、可重复、自清理；真实模型 smoke `RUN_REAL_LLM=1` 默认跳过并说明。
 6. 缺陷等级 blocker/critical/major/minor；blocker/critical 未关闭不得完成阶段，major 需修复计划或用户确认接受。
 7. 报告与代码同一变更提交，归档后不覆盖修改，更正追加勘误/新报告；`make docs-check` 校验报告章节、Requirement 覆盖、链接和脱敏模式。
