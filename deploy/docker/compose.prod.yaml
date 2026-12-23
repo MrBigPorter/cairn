@@ -1,0 +1,104 @@
+# Production-like compose for the IM gateway.
+#
+# Run from the repository root:
+#   docker compose --env-file .env.prod -f deploy/docker/compose.prod.yaml up -d --wait gateway
+#
+# `.env.prod` is gitignored and must stay mode 0600 on the host. Never pass it
+# as a Docker build argument or copy it into the image.
+
+name: cairn-prod
+
+x-cairn-app: &cairn-app
+  image: ${GATEWAY_IMAGE:-ghcr.io/mrbigporter/cairn-gateway:latest}
+  build:
+    context: ../..
+    dockerfile: deploy/docker/gateway.Dockerfile
+    args:
+      VERSION: ${VERSION:-0.1.0}
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    image: ${DATABASE_IMAGE:-postgres:17.7@sha256:2006493727bd5277eece187319af1ef82b4cf82cf4fc1ed00da0775b646ac2a4}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cairn_gateway}
+      POSTGRES_USER: ${POSTGRES_USER:-cairn_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_RUNTIME_PASSWORD: ${POSTGRES_RUNTIME_PASSWORD:?POSTGRES_RUNTIME_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init/01-create-runtime-role.sh:/docker-entrypoint-initdb.d/01-create-runtime-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  migrate:
+    <<: *cairn-app
+    restart: "no"
+    command: ["/usr/local/bin/migrate"]
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      APP_ENV: prod
+      SERVICE_NAME: migrate
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      GATEWAY_MIGRATION_DATABASE_URL: postgres://${POSTGRES_USER:-cairn_migrator}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-cairn_gateway}?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gateway:
+    <<: *cairn-app
+    restart: unless-stopped
+    command: ["/usr/local/bin/gateway", "-config", "/etc/cairn/gateway.yaml"]
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      APP_ENV: prod
+      SERVICE_NAME: gateway
+      VERSION: ${VERSION:-0.1.0}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      GATEWAY_CORS_ALLOWED_ORIGINS: ${GATEWAY_CORS_ALLOWED_ORIGINS:-}
+      GATEWAY_DATABASE_URL: postgres://cairn_runtime:${POSTGRES_RUNTIME_PASSWORD:?POSTGRES_RUNTIME_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-cairn_gateway}?sslmode=disable
+      AUTH_TOKEN_SIGNING_KEY: ${AUTH_TOKEN_SIGNING_KEY:?AUTH_TOKEN_SIGNING_KEY is required}
+      AUTH_TOKEN_SIGNING_KEY_ID: ${AUTH_TOKEN_SIGNING_KEY_ID:?AUTH_TOKEN_SIGNING_KEY_ID is required}
+      AUTH_TOKEN_PREVIOUS_VERIFY_KEYS: ${AUTH_TOKEN_PREVIOUS_VERIFY_KEYS:-}
+      AUTH_MOCK_IDENTITY_ENABLED: "false"
+    volumes:
+      - ./gateway.yaml:/etc/cairn/gateway.yaml:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  postgres_data:
+    name: cairn_prod_pgdata

@@ -25,8 +25,9 @@
 
 - 配置在 composition root 一次性加载为强类型对象，显式构造注入；禁止全局单例和 import 时读环境变量或连库。
 - 优先级固定：默认值 < 非密钥可选文件 < 本地开发 `.env` < 进程环境；生产密钥只从环境变量或受控密钥注入读取。
+- 非密钥可选文件为版本化的 [deploy/docker/gateway.yaml](../deploy/docker/gateway.yaml)，容器内只读挂载到 `/etc/cairn/gateway.yaml` 并由 `gateway -config` 加载；该文件只放非密钥运行参数，禁止密码、签名密钥、数据库连接串。
 - 校验失败必须 fail-fast，并一次性聚合报告全部非法项；测试直接注入配置，不依赖进程环境变量。
-- `.env`、`.env.*` 不提交（`.env.example` 除外）；`.env.example` 只放合成值或空值，禁止真实凭据。
+- `.env`、`.env.*` 不提交（`.env.example` 除外）；`.env.example` 只放合成值或空值，禁止真实凭据。本地 `.env` 仅作为开发个人覆盖/密钥文件，不承载非密钥默认值。
 
 ### 2.2 命名空间与归属
 
@@ -40,6 +41,8 @@
 | `R2_*` / `MODELS_*` 等 | 后续 AI/RAG 服务 | 仅未来 `ai` profile；IM 不读取、不校验 |
 
 ## 3. IM Profile 变量表
+
+> `deploy/docker/gateway.yaml` 是 gateway 非密钥运行参数的版本化基线。下表 `GATEWAY_HTTP_*`、`GATEWAY_READINESS_TIMEOUT_SECONDS`、`GATEWAY_SHUTDOWN_TIMEOUT_SECONDS`、`GATEWAY_DB_*`（除 `GATEWAY_DATABASE_URL`）与 `AUTH_TOKEN_TTL_SECONDS` 的默认值由该文件提供；进程环境变量（Compose `environment:` 或开发 shell）仍是覆盖层。密钥、数据库 URL、CORS、日志级别、`APP_ENV` 等环境相关项不得写入该 YAML。
 
 ### 3.1 通用与 Gateway
 
@@ -132,6 +135,64 @@
 | 网络 | dev 本地可暴露 gateway 与（仅本地）PostgreSQL 端口；staging/prod 只允许受控入口访问 gateway，数据库不直接暴露 |
 | AI 服务 | 不在 IM profile 中；未来 `ai` profile 以独立 compose overlay/编排显式叠加，不改变 IM 最小启动命令 |
 
+**配置注入与读取**
+
+```text
+deploy/docker/gateway.yaml（版本化非密钥运行参数）
+        │ compose 只读挂载 → /etc/cairn/gateway.yaml
+        │ gateway -config 读取
+dev: 仓库根 .env（可选，gitignored，仅本地个人覆盖/密钥）
+类生产/线上: 仓库根 .env.prod / 远端 /opt/cairn/.env.prod（workflow 写入密钥/部署差异）
+        │ Makefile / workflow 显式传 --env-file
+        ▼
+docker compose 插值 ${VAR} → 各服务 environment:
+        ▼
+gateway config.Load（进程环境 > -config YAML > dev/test -dotenv > 默认值）
+```
+
+- compose 文件不写 `env_file:`；`--env-file` 只负责插值，各服务通过 `environment:` 显式接收变量，避免 gateway 拿到迁移数据库 URL 等无关变量。
+- gateway 的 `environment:` 只保留通用项与密钥/部署差异（`APP_ENV`、`SERVICE_NAME`、`VERSION`、`LOG_LEVEL`、`GATEWAY_DATABASE_URL`、`GATEWAY_CORS_ALLOWED_ORIGINS`、`AUTH_TOKEN_*`、`AUTH_MOCK_IDENTITY_ENABLED`）；HTTP/DB 超时、限流、连接池与 `AUTH_TOKEN_TTL_SECONDS` 由只读挂载的 `gateway.yaml` 提供。
+- 开发 `.env` 继续保留给 `make serve-gateway` / `make migrate-local` source，以及 dev Compose `--env-file` 插值，但只放本地个人覆盖和密钥（例如 `APP_ENV`、`LOG_LEVEL`、本机 `GATEWAY_*_DATABASE_URL`、`POSTGRES_*`、`AUTH_*`、`AUTH_MOCK_IDENTITY_ENABLED`）；不提交、权限 `600`。由于进程环境优先级高于 `-config` YAML，在 `make serve-gateway` 下旧 `.env` 中残留的 `GATEWAY_HTTP_*`/`GATEWAY_DB_*`/`AUTH_TOKEN_TTL_SECONDS` 仍会覆盖 `gateway.yaml`（dev Compose 只传递 `environment:` 显式列出的键，不会传入这些旧键），想以 YAML 为基线时删除对应旧键即可。生产不使用开发 `.env`。
+- prod compose 固定 `APP_ENV=prod`、`AUTH_MOCK_IDENTITY_ENABLED=false` 与各服务 `SERVICE_NAME`；只有 `${VAR}` 形式才从 env 文件取值。
+- 手动运行需位于仓库根或显式传 `--env-file`，否则 Compose 从当前工作目录查找默认 `.env`。Go 读取入口为 `go/internal/platform/config/config.go`，staging/prod 忽略 `-dotenv`，只认进程环境覆盖 `gateway.yaml`。
+
+### 4.1 生产/类生产部署（`compose.prod.yaml`）
+
+| 项目 | 约定 |
+|---|---|
+| 环境文件 | 仓库根目录 `.env.prod`（被 `.gitignore` 的 `.env.*` 忽略）；模板为 `deploy/docker/prod.env.example`。只放密钥与部署差异（数据库凭据、签名密钥、`LOG_LEVEL`、`GATEWAY_CORS_ALLOWED_ORIGINS`、`POSTGRES_DB`/`POSTGRES_USER` 等），非密钥运行参数见 `gateway.yaml`。文件权限必须为 `600`（目录 `700`），禁止提交、打包进镜像或作为 Docker build arg/artifact 上传。本地生成的 `.env.prod` 只用于本地类生产验证，真实生产值由 GitHub Environment secrets 或受控密钥管理器提供 |
+| 非密钥配置 | `deploy/docker/gateway.yaml` 版本化、无密钥；compose 将其只读挂载到 `/etc/cairn/gateway.yaml`，gateway 以 `-config /etc/cairn/gateway.yaml` 加载，提供 HTTP 超时/请求体/限流、readiness/shutdown、DB 连接池/会话超时与 `AUTH_TOKEN_TTL_SECONDS`。部署 workflow 与 compose 同批同步到 `/opt/cairn/deploy/docker/gateway.yaml` |
+| 格式 | 每行 `KEY=VALUE`，不使用 `export`；值不得含换行，且不要含 `$`（Compose `--env-file` 会做变量插值，导致密钥被改写；部署 workflow 会直接拒绝含换行或 `$` 的值）。`POSTGRES_PASSWORD`/`POSTGRES_RUNTIME_PASSWORD` 会被拼进 PostgreSQL 连接 URL，必须使用 URL-safe 字符；`AUTH_TOKEN_SIGNING_KEY` 必须是 `APP_ENV=prod` 校验接受的高熵强密钥（`>=32` 字节）；模板占位符会被 prod 校验拒绝 |
+| 注入方式 | 见 §4「配置注入与读取」；staging/prod 下 gateway 忽略 `-dotenv`，进程环境覆盖 `gateway.yaml`。部署脚本/编排必须把密钥以进程环境注入容器，gateway 不接收 `GATEWAY_MIGRATION_DATABASE_URL`；非密钥参数不要写进 `.env.prod` 或 compose `environment:` |
+| 必填密钥 | `POSTGRES_PASSWORD`、`POSTGRES_RUNTIME_PASSWORD`、`AUTH_TOKEN_SIGNING_KEY`、`AUTH_TOKEN_SIGNING_KEY_ID`；Compose 使用 `${VAR:?message}` fail-closed，缺失时在 `compose config`/启动前直接失败 |
+| 可选密钥与轮换 | `AUTH_TOKEN_PREVIOUS_VERIFY_KEYS` 仅在密钥轮换验签期设置；`GATEWAY_CORS_ALLOWED_ORIGINS` 默认空。清空可选键时应同时从 `.env.prod` 删除该行，避免旧值残留 |
+| 固定值与隔离 | `compose.prod.yaml` 固定 `APP_ENV=prod`、`AUTH_MOCK_IDENTITY_ENABLED=false`、`SERVICE_NAME` 分别为 `gateway`/`migrate`；`gateway.yaml` 只读挂载且不含密钥；`migrate` 只拿迁移凭据，`gateway` 只拿 runtime 凭据；`gateway`/`migrate` 使用 `read_only`、`cap_drop: ALL`、`no-new-privileges`；PostgreSQL 不发布宿主端口，数据卷为 `cairn_prod_pgdata`；gateway 只绑定 `127.0.0.1:8080`，由前置反向代理/入口对外 |
+| 镜像变量 | `GATEWAY_IMAGE`（Compose 插值变量，不传进 gateway 进程，默认 `ghcr.io/mrbigporter/cairn-gateway:latest`）指定 gateway/migrate 共用镜像；`VERSION` 同时作为构建参数与容器内版本信息；`DATABASE_IMAGE` 默认 PostgreSQL 17 固定 tag + digest |
+| 本地命令 | `make prod-config`（仅校验插值）、`make prod-build`、`make up-prod`（先迁移后启动 gateway 并等待 ready）、`make prod-migrate`、`make stop-prod`；`COMPOSE_PROD_ENV` 可覆盖环境文件路径。等价命令：`docker compose --env-file .env.prod -f deploy/docker/compose.prod.yaml ...` |
+
+### 4.2 GitHub Actions 自动部署
+
+`.github/workflows/deploy-gateway.yml` 在 `main` 分支的 `go/**`、`deploy/docker/**` 或本 workflow 变化时，以及手动 `workflow_dispatch` 时运行：
+
+1. `build` job 构建并推送 `linux/amd64` 镜像到 GHCR：tag 为 `ghcr.io/mrbigporter/cairn-gateway:<git-sha>` 与 `:latest`，`VERSION` build arg 为 commit SHA。
+2. `deploy` job 绑定 GitHub `production` environment，先把 `deploy/docker/compose.prod.yaml`、`deploy/docker/gateway.yaml` 与 PostgreSQL 初始化脚本 `deploy/docker/postgres/init/01-create-runtime-role.sh` 同步到目标主机 `/opt/cairn`（与 compose 中的相对 bind mount 路径一致），再通过 SSH 把 secrets/vars 写入 `/opt/cairn/.env.prod`（`umask 077`、`mktemp` + `awk` 原子替换、`chmod 600`，不打印值；空值会删除对应旧键，用于清理轮换密钥或 CORS）。`.env.prod` 只写密钥与部署差异，非密钥参数由 `gateway.yaml` 提供。随后拉取目标镜像，启动 postgres、执行一次性迁移、重建 gateway 并等待 `/ready`；gateway 启动失败时尝试回滚到上一个镜像（仅回滚容器镜像，不回滚已应用的数据库迁移）。
+
+GitHub `production` environment 需要配置：
+
+| 类型 | 名称 | 说明 |
+|---|---|---|
+| secret | `SSH_HOST`、`SSH_USERNAME`、`SSH_PRIVATE_KEY` | 部署主机与 SSH 凭据；`SSH_PORT` 可选，默认 `22` |
+| secret | `POSTGRES_PASSWORD`、`POSTGRES_RUNTIME_PASSWORD` | 数据库迁移角色与 runtime 角色密码 |
+| secret | `AUTH_TOKEN_SIGNING_KEY`、`AUTH_TOKEN_SIGNING_KEY_ID` | 访问令牌签名密钥与密钥标识；`AUTH_TOKEN_PREVIOUS_VERIFY_KEYS` 可选，仅轮换期使用 |
+| secret | `VPS_GHCR_PAT` | 可选；目标主机拉取私有 GHCR 镜像使用的只读 package token（写入 workflow 只用于 `docker login --password-stdin`） |
+| variable | `POSTGRES_DB`、`POSTGRES_USER`、`LOG_LEVEL`、`GATEWAY_CORS_ALLOWED_ORIGINS` | 可选；省略时使用 `cairn_gateway`、`cairn_migrator`、`info`、空 CORS |
+
+安全边界：
+
+- `deploy/docker/gateway.yaml` 只含非密钥运行参数并随镜像版本化部署；`.env.prod` 与 `docker inspect`/容器环境变量对拥有 Docker daemon 或宿主机访问权限的用户可见；环境变量不是加密存储，必须限制宿主机登录、Docker socket/`docker` 组权限，并依赖 GitHub environment 的审批/分支保护规则控制谁能触发部署。当前应用未实现 `_FILE` 读取，不能宣称已使用 Docker secrets 文件注入。
+- 工作流只在部署主机写入 `/opt/cairn/.env.prod`，不把该文件作为 artifact 上传；部署日志不输出 secret 值。轮换密钥时更新 GitHub environment secrets，并清空/删除旧键后重新部署。
+- PostgreSQL 初始化脚本只在数据卷首次初始化时执行；已有数据卷上修改 `POSTGRES_PASSWORD`/`POSTGRES_RUNTIME_PASSWORD` 不会自动改数据库角色密码，需要先用迁移角色执行 `ALTER ROLE`（或按备份恢复流程重建数据卷），再更新 `.env.prod` 并重新部署。工作流的失败回滚只恢复上一个 gateway 镜像，数据库迁移按 expand-contract 前向兼容处理，不自动回退 schema。
+
 ## 5. 就绪、安全闸门与日志脱敏
 
 - **`/health`**：进程存活探针，不检查外部依赖；响应只含服务名与版本。
@@ -148,5 +209,6 @@
 ## 6. 变更规则
 
 - 新增、改名或删除环境变量，必须在同一变更中更新本表、`.env.example` 与消费方配置校验；未登记键不得被代码读取。
+- 新增或调整 gateway 非密钥运行参数默认值时，同步更新 `deploy/docker/gateway.yaml` 与该文件相关的配置测试；密钥/部署差异不得迁入 YAML。
 - 环境/profile 边界变化必须同步 [architecture.md](architecture.md)、[adr/0000-tech-stack.md](adr/0000-tech-stack.md) 与对应 OpenSpec change；业务开关变更走能力策略规格，不修改本表来绕过服务端策略。
 - 测试与 CI 环境不得依赖开发者本机 `.env`；只使用注入配置、合成数据与独立测试数据库。

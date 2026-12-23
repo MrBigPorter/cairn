@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -217,6 +218,71 @@ func TestLoad_LayerPrecedence(t *testing.T) {
 	}
 	if cfg.HTTP.Addr != ":18082" || cfg.LogLevel != "error" {
 		t.Errorf("process env did not override dotenv: addr=%q level=%q", cfg.HTTP.Addr, cfg.LogLevel)
+	}
+}
+
+// Req: IM 运行时、迁移与生产安全基线
+// Type: positive
+func TestLoad_BundledGatewayConfigFile(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("APP_ENV", "prod")
+	t.Setenv("LOG_LEVEL", "info")
+	t.Setenv("GATEWAY_DATABASE_URL", "postgres://cairn_runtime:StrongProdPassw0rd_2026@db.internal:5432/cairn_gateway?sslmode=require")
+	setValidProdAuthEnv(t)
+	if err := os.Unsetenv("AUTH_TOKEN_TTL_SECONDS"); err != nil {
+		t.Fatalf("unset AUTH_TOKEN_TTL_SECONDS: %v", err)
+	}
+
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed")
+	}
+	configFile := filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "deploy", "docker", "gateway.yaml")
+	content, err := os.ReadFile(configFile)
+	if err != nil {
+		t.Fatalf("read bundled gateway config: %v", err)
+	}
+	for _, forbidden := range []string{
+		"GATEWAY_DATABASE_URL:",
+		"GATEWAY_MIGRATION_DATABASE_URL:",
+		"AUTH_TOKEN_SIGNING_KEY:",
+		"AUTH_TOKEN_PREVIOUS_VERIFY_KEYS:",
+		"POSTGRES_PASSWORD:",
+		"POSTGRES_RUNTIME_PASSWORD:",
+	} {
+		if strings.Contains(string(content), forbidden) {
+			t.Errorf("bundled gateway config must not contain secret key %q", forbidden)
+		}
+	}
+
+	cfg, err := Load(Options{ConfigFile: configFile})
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.HTTP.Addr != ":8080" ||
+		cfg.HTTP.ReadHeaderTimeout != 5*time.Second ||
+		cfg.HTTP.ReadTimeout != 10*time.Second ||
+		cfg.HTTP.WriteTimeout != 10*time.Second ||
+		cfg.HTTP.IdleTimeout != 30*time.Second ||
+		cfg.HTTP.RequestTimeout != 5*time.Second ||
+		cfg.HTTP.MaxBodyBytes != 1048576 ||
+		cfg.HTTP.RateLimitRPS != 10 ||
+		cfg.HTTP.RateLimitBurst != 20 ||
+		cfg.ReadinessTimeout != 2*time.Second ||
+		cfg.ShutdownTimeout != 10*time.Second {
+		t.Fatalf("unexpected HTTP config from bundled gateway.yaml: %+v", cfg.HTTP)
+	}
+	if cfg.Database.ConnectTimeout != 5*time.Second ||
+		cfg.Database.MaxConns != 10 ||
+		cfg.Database.MinConns != 1 ||
+		cfg.Database.ConnMaxLifetime != 300*time.Second ||
+		cfg.Database.StatementTimeout != 5*time.Second ||
+		cfg.Database.LockTimeout != 2*time.Second ||
+		cfg.Database.IdleTransactionTimeout != 10*time.Second {
+		t.Fatalf("unexpected database config from bundled gateway.yaml: %+v", cfg.Database)
+	}
+	if cfg.Auth.TokenTTL != 900*time.Second {
+		t.Fatalf("Auth.TokenTTL = %v, want 900s from bundled gateway.yaml", cfg.Auth.TokenTTL)
 	}
 }
 

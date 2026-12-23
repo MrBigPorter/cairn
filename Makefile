@@ -7,9 +7,12 @@ else
 COMPOSE_ENV := --env-file .env
 endif
 COMPOSE := docker compose $(COMPOSE_ENV) -f deploy/docker/compose.yaml
+COMPOSE_PROD_ENV ?= .env.prod
+COMPOSE_PROD := docker compose --env-file $(COMPOSE_PROD_ENV) -f deploy/docker/compose.prod.yaml
 
 .PHONY: help sync fmt docs-check validate-spec arch-check \
 	up-db stop-db build-gateway migrate migrate-local serve-gateway up-gateway stop-gateway \
+	prod-config prod-build up-prod prod-migrate stop-prod \
 	test-go test-integration test
 
 help:
@@ -27,9 +30,14 @@ help:
 	@echo "  make build-gateway    Build gateway/migrate container image"
 	@echo "  make migrate          Run migrations in a one-shot container"
 	@echo "  make migrate-local    Run migrations with local go toolchain (sources .env if present)"
-	@echo "  make serve-gateway    Run gateway locally with go run (sources .env if present)"
+	@echo "  make serve-gateway    Run gateway locally with go run (uses gateway.yaml, sources .env if present)"
 	@echo "  make up-gateway       Build, migrate, and start gateway container (waits for health)"
 	@echo "  make stop-gateway     Stop gateway container"
+	@echo "  make prod-config      Validate compose.prod.yaml with .env.prod"
+	@echo "  make prod-build       Build the production gateway/migrate image"
+	@echo "  make up-prod          Start the production-like stack (migrate then gateway)"
+	@echo "  make prod-migrate     Run migrations against the production-like stack"
+	@echo "  make stop-prod        Stop the production-like stack (keeps data volume)"
 	@echo "  make test-go          Run all Go tests (integration tests skip without TEST_DATABASE_URL)"
 	@echo "  make test-integration Run PostgreSQL integration tests (requires TEST_DATABASE_URL)"
 	@echo "  make test             Run full Go suite (fails when TEST_DATABASE_URL is unset)"
@@ -80,13 +88,30 @@ migrate-local:
 serve-gateway:
 	@set -euo pipefail; \
 	if [ -f .env ]; then set -a; source .env; set +a; fi; \
-	cd go && go run ./cmd/gateway
+	cd go && go run ./cmd/gateway -config ../deploy/docker/gateway.yaml
 
 up-gateway: build-gateway
 	$(COMPOSE) up -d --wait gateway
 
 stop-gateway:
 	$(COMPOSE) stop gateway
+
+prod-config:
+	$(COMPOSE_PROD) config --quiet
+
+prod-build:
+	$(COMPOSE_PROD) build
+
+up-prod: prod-build
+	$(COMPOSE_PROD) up -d --wait postgres
+	$(COMPOSE_PROD) run --rm migrate
+	$(COMPOSE_PROD) up -d --no-build --no-deps --wait gateway
+
+prod-migrate:
+	$(COMPOSE_PROD) run --rm migrate
+
+stop-prod:
+	$(COMPOSE_PROD) down
 
 test-go:
 	cd go && go test -race -count=1 ./...
