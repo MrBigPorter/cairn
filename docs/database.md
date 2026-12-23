@@ -19,7 +19,9 @@
 | 模块 | 拥有服务 / 数据库 | 迁移目录 | 表范围（当前或规划） |
 |---|---|---|---|
 | `identity` | gateway / `cairn_gateway` | `go/migrations/gateway/` | `apps`、`api_keys`、`app_identity_sources`、`accounts`、`external_identities`、`principals`（平台身份与访问控制） |
-| `im` | gateway / `cairn_gateway` | `go/migrations/gateway/` | `participants`、`conversations`、`conversation_members`、`conversation_sequences`、`messages`、`message_idempotency`（B2）；B3–B7 策略/outbox/群生命周期/动作已读/附件表待后续登记 |
+| `im` | gateway / `cairn_gateway` | `go/migrations/gateway/` | B1：`participants`（IM 参与者投影）；B2 五表：`conversations`、`conversation_members`、`conversation_sequences`、`messages`、`message_idempotency`，均由 `im` 模块独占读写，`app_id` 隔离且禁止跨模块 JOIN/直读；B3–B7 策略/outbox/群生命周期/动作已读/附件表待后续登记 |
+
+- **IM B2 五表权限与不变式**（`0003_im_messaging_baseline`）：`conversations`、`conversation_members`、`conversation_sequences` 运行时角色 `cairn_runtime` 仅 `SELECT/INSERT/UPDATE`（无 `DELETE`/DDL）；`messages`、`message_idempotency` 为 append-only，运行角色仅 `SELECT/INSERT`（无 `UPDATE/DELETE`/DDL）；迁移角色负责建表、约束与授权，生产只执行 `golang-migrate`。消息按 `(conversation_id, seq)` 唯一、同会话单调递增，`message_idempotency` 以 `(app_id, principal_id, operation, idempotency_key_hash)` 为作用域并仅存哈希；会话、成员与消息所属会话由含 `app_id` 的复合外键保证同 app；消息发送者经 `(conversation_id, sender_participant_id)` 引用成员，同 app 一致性由会话与成员的复合外键传递保证。
 | `conversation` | gateway / `cairn_gateway` | `go/migrations/gateway/` | 规划 I6：会话状态、审批、转人工、流式状态 |
 | `task` | 对应拥有服务（gateway/toolservice/ragservice） | 对应 `go/migrations/<service>/` | 规划 I8：长任务、进度、租约 |
 | `audit` | 各服务自有 | 对应 `go/migrations/<service>/` | 各服务 `audit_events` 审计表（append-only） |

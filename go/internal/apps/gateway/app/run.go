@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
 	auditadapter "github.com/MrBigPorter/cairn/go/internal/modules/audit/adapter"
@@ -17,7 +18,10 @@ import (
 	serviceidentity "github.com/MrBigPorter/cairn/go/internal/modules/identity/service"
 	"github.com/MrBigPorter/cairn/go/internal/modules/identity/token"
 	imadapter "github.com/MrBigPorter/cairn/go/internal/modules/im/adapter"
+	imdomain "github.com/MrBigPorter/cairn/go/internal/modules/im/domain"
+	imhandler "github.com/MrBigPorter/cairn/go/internal/modules/im/handler"
 	imrepo "github.com/MrBigPorter/cairn/go/internal/modules/im/repository"
+	serviceim "github.com/MrBigPorter/cairn/go/internal/modules/im/service"
 	"github.com/MrBigPorter/cairn/go/internal/platform/config"
 	"github.com/MrBigPorter/cairn/go/internal/platform/database"
 	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
@@ -92,9 +96,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// BuildServerOptions composes the platform identity stack for the gateway:
-// token issuer/verifier, assertion verifier, repositories, exchange use case,
-// and the B1 IM authentication middleware.
+// BuildServerOptions composes the platform identity stack and the IM messaging
+// stack for the gateway: token issuer/verifier, assertion verifier,
+// repositories, identity exchange use case, B1 authentication middleware, IM
+// use-case services, and the protected IM HTTP routes.
 func BuildServerOptions(cfg config.Config, db *gorm.DB) (ServerOptions, error) {
 	tokens, err := token.New(token.Config{
 		SigningKey:         cfg.Auth.SigningKey,
@@ -112,7 +117,8 @@ func BuildServerOptions(cfg config.Config, db *gorm.DB) (ServerOptions, error) {
 	identities := identityrepo.NewIdentityRepository(db)
 	apiKeys := identityrepo.NewAPIKeyRepository(db)
 	sources := identityrepo.NewAppIdentitySourceRepository(db)
-	participants := imadapter.NewParticipantAdapter(imrepo.NewParticipantRepository(db))
+	participantRepository := imrepo.NewParticipantRepository(db)
+	participants := imadapter.NewParticipantAdapter(participantRepository)
 	auditSink := auditadapter.NewAuditAdapter()
 
 	exchanger, err := serviceidentity.NewExchangeService(serviceidentity.ExchangeDependencies{
@@ -143,8 +149,42 @@ func BuildServerOptions(cfg config.Config, db *gorm.DB) (ServerOptions, error) {
 	if err != nil {
 		return ServerOptions{}, err
 	}
+
+	conversationQueries := imrepo.NewConversationQueryRepository(db)
+	transactor := imrepo.NewTransactor(db)
+	clock := imdomain.SystemClock{}
+	ids := imadapter.NewUUIDv7Generator()
+	conversationService := serviceim.NewConversationService(
+		participantRepository,
+		imrepo.NewConversationRepository(db),
+		imrepo.NewConversationCreationRepository(db),
+		conversationQueries,
+		transactor,
+		clock,
+		ids,
+	)
+	messageService := serviceim.NewMessageService(
+		imrepo.NewMessageRepository(db),
+		conversationQueries,
+		transactor,
+		serviceim.AllowAllSendPolicy{},
+		serviceim.NoopMessageEventRecorder{},
+		clock,
+		ids,
+	)
+	historyService := serviceim.NewMessageHistoryService(
+		imrepo.NewMessageHistoryRepository(db),
+		conversationQueries,
+	)
+	imHandler := imhandler.NewHandler(conversationService, messageService, historyService)
+
 	return ServerOptions{
 		TokenExchanger: exchanger,
 		ProtectedAuth:  protectedAuth,
+		ProtectedRoutes: []func(*gin.RouterGroup){
+			func(group *gin.RouterGroup) {
+				imHandler.Register(group)
+			},
+		},
 	}, nil
 }

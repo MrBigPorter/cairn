@@ -9,8 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/MrBigPorter/cairn/go/internal/platform/config"
 	"github.com/MrBigPorter/cairn/go/internal/platform/logging"
+	"github.com/MrBigPorter/cairn/go/internal/platform/requestcontext"
 )
 
 // Req: IM 运行时、迁移与生产安全基线
@@ -113,5 +116,99 @@ func TestBuildServerOptions_RejectsInvalidAuthConfigurationWithoutLeakingSecrets
 	}
 	if strings.Contains(err.Error(), "TEST_SECRET_MARKER") {
 		t.Fatalf("BuildServerOptions() error leaked secret: %v", err)
+	}
+}
+
+// Req: 会话基础与单聊唯一性; 消息发送、分页与不可变存储; 消息请求幂等
+// Type: positive
+func TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth(t *testing.T) {
+	cfg := testGatewayConfig()
+	opts, err := BuildServerOptions(cfg, nil)
+	if err != nil {
+		t.Fatalf("BuildServerOptions() error = %v", err)
+	}
+	if len(opts.ProtectedRoutes) != 1 {
+		t.Fatalf("BuildServerOptions() protected routes = %d, want 1 IM route registrar", len(opts.ProtectedRoutes))
+	}
+
+	logger, err := logging.New(logging.Options{Level: "debug", Format: "json", Service: "gateway", Output: &bytes.Buffer{}})
+	if err != nil {
+		t.Fatalf("logging.New() error = %v", err)
+	}
+	srv, err := NewServerWithOptions(cfg, logger, readyProbeFunc(func(context.Context) error { return nil }), nil, opts)
+	if err != nil {
+		t.Fatalf("NewServerWithOptions() error = %v", err)
+	}
+
+	conversationID := "44444444-4444-4444-8444-444444444444"
+	routes := []struct {
+		name   string
+		method string
+		path   string
+	}{
+		{name: "create conversation", method: http.MethodPost, path: "/v1/im/conversations"},
+		{name: "direct conversation", method: http.MethodPost, path: "/v1/im/conversations/direct"},
+		{name: "list conversations", method: http.MethodGet, path: "/v1/im/conversations"},
+		{name: "conversation detail", method: http.MethodGet, path: "/v1/im/conversations/" + conversationID},
+		{name: "send message", method: http.MethodPost, path: "/v1/im/conversations/" + conversationID + "/messages"},
+		{name: "message history", method: http.MethodGet, path: "/v1/im/conversations/" + conversationID + "/messages"},
+	}
+	for _, route := range routes {
+		t.Run(route.name, func(t *testing.T) {
+			req := httptest.NewRequest(route.method, route.path, nil)
+			rec := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s %s without credentials status = %d, want 401; body=%s", route.method, route.path, rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), `"code":"UNAUTHORIZED"`) {
+				t.Fatalf("%s %s error body = %s, want UNAUTHORIZED envelope", route.method, route.path, rec.Body.String())
+			}
+		})
+	}
+}
+
+// Req: 会话基础与单聊唯一性; 消息发送、分页与不可变存储; 消息请求幂等
+// Type: negative
+func TestBuildServerOptions_IMRoutesReachWiredServiceWithoutLeakingCause(t *testing.T) {
+	cfg := testGatewayConfig()
+	opts, err := BuildServerOptions(cfg, nil)
+	if err != nil {
+		t.Fatalf("BuildServerOptions() error = %v", err)
+	}
+	opts.ProtectedAuth = func(c *gin.Context) {
+		c.Request = c.Request.WithContext(requestcontext.WithIdentity(c.Request.Context(), requestcontext.Identity{
+			AppID:         "11111111-1111-4111-8111-111111111111",
+			PrincipalID:   "22222222-2222-4222-8222-222222222222",
+			PrincipalType: "HUMAN",
+			Scopes:        []string{"im"},
+			ParticipantID: "33333333-3333-4333-8333-333333333333",
+		}))
+		c.Next()
+	}
+
+	logger, err := logging.New(logging.Options{Level: "debug", Format: "json", Service: "gateway", Output: &bytes.Buffer{}})
+	if err != nil {
+		t.Fatalf("logging.New() error = %v", err)
+	}
+	srv, err := NewServerWithOptions(cfg, logger, readyProbeFunc(func(context.Context) error { return nil }), nil, opts)
+	if err != nil {
+		t.Fatalf("NewServerWithOptions() error = %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/im/conversations", nil)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /v1/im/conversations status = %d, want 503; body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `"code":"SERVICE_UNAVAILABLE"`) {
+		t.Fatalf("body = %s, want SERVICE_UNAVAILABLE envelope", body)
+	}
+	for _, marker := range []string{"list conversations", "database", "gorm", "postgres"} {
+		if strings.Contains(strings.ToLower(body), marker) {
+			t.Fatalf("response leaked internal persistence detail %q: %s", marker, body)
+		}
 	}
 }

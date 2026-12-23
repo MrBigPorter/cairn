@@ -160,6 +160,7 @@ CREATE TABLE messages (
         )
     ),
     CONSTRAINT messages_meta_chk CHECK (
+        -- 8192 canonical JSON bytes plus headroom for spaces added by jsonb::text reserialization.
         octet_length(meta::text) <= 8256
         AND CASE
             WHEN jsonb_typeof(meta) <> 'object' THEN false

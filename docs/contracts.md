@@ -1,7 +1,7 @@
 # Python ↔ Go 契约
 
 > 本文件是接口、请求头、错误码与跨服务交互的事实来源。
-> 机器可读 fixture：`contracts/error-codes.json`、`contracts/sse-events.json`（Python/Go 契约测试共读）。
+> 机器可读 fixture：`contracts/error-codes.json`、`contracts/sse-events.json`、`contracts/im-messaging.json`（Go 契约测试共读）。
 > 全局背景与分阶段规格见 [architecture.md](architecture.md)。
 
 原则：
@@ -213,6 +213,39 @@ Authorization: <内部 token，按部署配置；不对外暴露 toolservice>
 - 工具逻辑失败（如表达式错误、目标资源不存在）返回 `422 TOOL_FAILED` 或 `400 INVALID_REQUEST`（参数类），统一错误体；Python 把失败转为 `错误：<message>` 工具结果回填模型，不中断 Agent 循环。
 - 限流/并发过载返回 `429 RATE_LIMITED` 或 `503 SERVICE_UNAVAILABLE`（retryable=true）；客户端按重试规则退避并复用同一幂等键。
 - 取消：调用方断开或 deadline 到期时，toolservice 通过 `r.Context()` 中止 DB/HTTP 操作并记录审计。
+
+## IM 消息 API（B2）
+
+机器可读 fixture：`contracts/im-messaging.json`（枚举、上限、分页游标、响应对象字段与错误码映射；`go/test/contract/im_messaging_test.go` 校验其与 domain 常量、handler 响应结构和统一错误体一致）。
+
+### 通用规则
+
+- 所有路由位于受保护 `/v1` 组，必须携带有效平台访问令牌（`Authorization: Bearer <token>`）及 `im` scope；身份由服务端解析 `app_id`/`principal_id`/`participant_id`，请求体中的身份字段不被信任。缺失或不完整身份返回 `401 UNAUTHORIZED`。
+- 统一错误体见上文；IM 领域错误映射：`INVALID_REQUEST` 400、`UNAUTHORIZED` 401、`FORBIDDEN` 403、`NOT_FOUND` 404、`CONFLICT` 409、`PAYLOAD_TOO_LARGE` 413、`CANCELLED` 499、`INTERNAL_ERROR` 500、`SERVICE_UNAVAILABLE` 503、`UPSTREAM_TIMEOUT` 504。未知、归档或非成员会话统一折叠为 `404 NOT_FOUND`。
+- 请求体上限 1 MiB（`GATEWAY_HTTP_MAX_BODY_BYTES`，超限 `413 PAYLOAD_TOO_LARGE`）；严格 JSON 拒绝未知字段、尾随数据与公共 `SYSTEM` 消息。
+- 枚举：会话类型 `DIRECT/GROUP/SUPPORT/BUSINESS`（通用创建仅 `GROUP/SUPPORT/BUSINESS`）、会话状态 `ACTIVE/ARCHIVED`、成员角色 `OWNER/ADMIN/MEMBER`、消息类型 `TEXT/IMAGE/AUDIO/VIDEO/FILE/LOCATION/SYSTEM`（公共发送不含 `SYSTEM`）。
+- 上限：初始成员 50；会话名 128 字符；外部引用 `type` 64、`id` 255；`TEXT`/`SYSTEM` 正文 64 KiB；媒体引用 2048 字节；规范化 `meta` 8 KiB；幂等键 1–128 个可见 ASCII 字符且仅经 `Idempotency-Key` 头传入（不写日志、不存明文）。
+
+### 路由
+
+| 方法与路径 | 成功状态 | 请求 / 查询 | 响应对象 |
+|---|---|---|---|
+| `POST /v1/im/conversations` | `201` | `type`、可选 `name`、`external_ref`、`member_participant_ids` | `conversation` |
+| `POST /v1/im/conversations/direct` | `200` | `target_participant_id`（UUID，不能为自己） | `conversation` |
+| `GET /v1/im/conversations` | `200` | `before_activity_at` + `before_conversation_id` 成对游标（可选）、`limit`（默认 20，1–100） | `conversation_list`（按 `last_activity_at DESC, conversation_id DESC`） |
+| `GET /v1/im/conversations/:conversation_id` | `200` | 无 | `conversation_detail` |
+| `POST /v1/im/conversations/:conversation_id/messages` | 首次 `201`，重放 `200` | `Idempotency-Key` 头；`type`、`content`、可选 `meta` | `message` |
+| `GET /v1/im/conversations/:conversation_id/messages` | `200` | `after_seq` 或 `before_seq`（互斥、可选、排他）与 `limit`（默认 50，1–100） | `history_list`（按 `seq ASC`） |
+
+### 响应对象
+
+- `conversation`：`id/type/status/name/external_ref/direct_a_participant_id/direct_b_participant_id/is_mute_all/created_by_participant_id/created_at/updated_at`。
+- `member`：`participant_id/role/muted_until/joined_at`。
+- `message`：`id/conversation_id/seq/sender_participant_id/type/content/meta/created_at/is_self`。
+- `conversation_summary`：`conversation/last_seq/last_activity_at/last_message`。
+- `conversation_detail`：`conversation/member/members`。
+- `conversation_list` 与 `history_list`：`items/has_more`（空列表返回 `[]` 而非 `null`）。
+- 单聊 `POST /v1/im/conversations/direct` 幂等收敛到同一会话；消息发送同键同请求重放同一消息（`200`），同键异请求返回 `409 CONFLICT`，重放先于禁言/策略校验；失败事务不产生消息、seq、幂等或事件残留。
 
 ## 后续接口（随阶段在对应 OpenSpec 定义后补入本文件）
 

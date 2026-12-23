@@ -52,7 +52,7 @@ func testDatabaseURL(t *testing.T) string {
 	t.Helper()
 	raw, err := requireTestDatabaseURL()
 	if err != nil {
-		t.Fatal(err)
+		t.Skipf("skipping PostgreSQL integration test: %v", err)
 	}
 	return raw
 }

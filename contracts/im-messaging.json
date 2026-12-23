@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "base_path": "/v1/im",
+  "auth": {
+    "required": true,
+    "required_identity_fields": ["app_id", "principal_id", "participant_id"],
+    "missing_identity_code": "UNAUTHORIZED",
+    "missing_identity_http_status": 401
+  },
+  "routes": [
+    {
+      "name": "create_conversation",
+      "method": "POST",
+      "path": "/v1/im/conversations",
+      "success_statuses": [201],
+      "request_fields": ["type", "name", "external_ref", "member_participant_ids"],
+      "response_object": "conversation"
+    },
+    {
+      "name": "get_or_create_direct",
+      "method": "POST",
+      "path": "/v1/im/conversations/direct",
+      "success_statuses": [200],
+      "request_fields": ["target_participant_id"],
+      "response_object": "conversation"
+    },
+    {
+      "name": "list_conversations",
+      "method": "GET",
+      "path": "/v1/im/conversations",
+      "success_statuses": [200],
+      "query_fields": ["before_activity_at", "before_conversation_id", "limit"],
+      "response_object": "conversation_list"
+    },
+    {
+      "name": "get_conversation",
+      "method": "GET",
+      "path": "/v1/im/conversations/:conversation_id",
+      "success_statuses": [200],
+      "response_object": "conversation_detail"
+    },
+    {
+      "name": "send_message",
+      "method": "POST",
+      "path": "/v1/im/conversations/:conversation_id/messages",
+      "success_statuses": [201, 200],
+      "required_headers": ["Idempotency-Key"],
+      "request_fields": ["type", "content", "meta"],
+      "response_object": "message"
+    },
+    {
+      "name": "list_history",
+      "method": "GET",
+      "path": "/v1/im/conversations/:conversation_id/messages",
+      "success_statuses": [200],
+      "query_fields": ["after_seq", "before_seq", "limit"],
+      "response_object": "history_list"
+    }
+  ],
+  "enums": {
+    "conversation_types": ["DIRECT", "GROUP", "SUPPORT", "BUSINESS"],
+    "general_creation_types": ["GROUP", "SUPPORT", "BUSINESS"],
+    "conversation_statuses": ["ACTIVE", "ARCHIVED"],
+    "member_roles": ["OWNER", "ADMIN", "MEMBER"],
+    "message_types": ["TEXT", "IMAGE", "AUDIO", "VIDEO", "FILE", "LOCATION", "SYSTEM"],
+    "public_send_message_types": ["TEXT", "IMAGE", "AUDIO", "VIDEO", "FILE", "LOCATION"]
+  },
+  "limits": {
+    "max_initial_members": 50,
+    "max_conversation_name_length": 128,
+    "max_external_reference_type_length": 64,
+    "max_external_reference_id_length": 255,
+    "max_text_content_bytes": 65536,
+    "max_system_content_bytes": 65536,
+    "max_media_reference_bytes": 2048,
+    "max_canonical_meta_bytes": 8192,
+    "min_idempotency_key_length": 1,
+    "max_idempotency_key_length": 128,
+    "max_request_body_bytes": 1048576
+  },
+  "pagination": {
+    "conversations": {
+      "default_limit": 20,
+      "min_limit": 1,
+      "max_limit": 100,
+      "cursor_fields": ["before_activity_at", "before_conversation_id"],
+      "cursor_fields_required_together": true,
+      "order": "last_activity_at DESC, conversation_id DESC"
+    },
+    "history": {
+      "default_limit": 50,
+      "min_limit": 1,
+      "max_limit": 100,
+      "cursor_fields": ["after_seq", "before_seq"],
+      "cursors_mutually_exclusive": true,
+      "order": "seq ASC"
+    }
+  },
+  "objects": {
+    "conversation": [
+      "id",
+      "type",
+      "status",
+      "name",
+      "external_ref",
+      "direct_a_participant_id",
+      "direct_b_participant_id",
+      "is_mute_all",
+      "created_by_participant_id",
+      "created_at",
+      "updated_at"
+    ],
+    "member": ["participant_id", "role", "muted_until", "joined_at"],
+    "message": [
+      "id",
+      "conversation_id",
+      "seq",
+      "sender_participant_id",
+      "type",
+      "content",
+      "meta",
+      "created_at",
+      "is_self"
+    ],
+    "conversation_summary": [
+      "conversation",
+      "last_seq",
+      "last_activity_at",
+      "last_message"
+    ],
+    "conversation_detail": ["conversation", "member", "members"],
+    "conversation_list": ["items", "has_more"],
+    "history_list": ["items", "has_more"]
+  },
+  "error_codes": {
+    "INVALID_REQUEST": {"http_status": 400, "retryable": false},
+    "UNAUTHORIZED": {"http_status": 401, "retryable": false},
+    "FORBIDDEN": {"http_status": 403, "retryable": false},
+    "NOT_FOUND": {"http_status": 404, "retryable": false},
+    "CONFLICT": {"http_status": 409, "retryable": false},
+    "PAYLOAD_TOO_LARGE": {"http_status": 413, "retryable": false},
+    "CANCELLED": {"http_status": 499, "retryable": false},
+    "INTERNAL_ERROR": {"http_status": 500, "retryable": false},
+    "SERVICE_UNAVAILABLE": {"http_status": 503, "retryable": true},
+    "UPSTREAM_TIMEOUT": {"http_status": 504, "retryable": true}
+  }
+}
