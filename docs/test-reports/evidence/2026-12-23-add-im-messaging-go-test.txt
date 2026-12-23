@@ -1,0 +1,35 @@
+?   	github.com/MrBigPorter/cairn/go/cmd/gateway	[no test files]
+?   	github.com/MrBigPorter/cairn/go/cmd/identityctl	[no test files]
+?   	github.com/MrBigPorter/cairn/go/cmd/migrate	[no test files]
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/gateway/app	1.814s
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/gateway/router	2.418s
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/identityctl/app	2.958s
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/migrate/app	3.630s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/audit/adapter	4.267s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/domain	4.766s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/handler	5.281s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/repository	5.681s
+?   	github.com/MrBigPorter/cairn/go/internal/modules/identity/repository/model	[no test files]
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/service	6.121s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/token	5.469s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/adapter	8.238s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/domain	7.901s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/handler	7.933s
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/repository	7.544s
+?   	github.com/MrBigPorter/cairn/go/internal/modules/im/repository/model	[no test files]
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/service	7.052s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/apperror	6.876s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/config	5.252s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/database	5.474s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/httpx	2.980s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/logging	2.918s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/middleware	2.947s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/redaction	2.893s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/requestcontext	2.931s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/requestid	2.830s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/response	1.711s
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/version	1.812s
+ok  	github.com/MrBigPorter/cairn/go/migrations/gateway	1.793s
+ok  	github.com/MrBigPorter/cairn/go/test/architecture	1.827s
+ok  	github.com/MrBigPorter/cairn/go/test/contract	1.371s
+ok  	github.com/MrBigPorter/cairn/go/test/integration	17.674s

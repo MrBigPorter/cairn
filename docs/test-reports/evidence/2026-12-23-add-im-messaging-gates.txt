@@ -1,0 +1,74 @@
+== 2026-12-23 add-im-messaging gates ==
+== gofmt -l go ==
+no output (exit 0)
+== go vet ./... ==
+go vet exit 0
+== make docs-check ==
+./scripts/docs/check-docs.sh
+docs-check: OK
+== make validate-spec ==
+Validating add-core-handwriting-rule
+Change 'add-core-handwriting-rule' is valid
+ℹ [INFO] file: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted
+Validating add-core-loop-closure
+Change 'add-core-loop-closure' is valid
+Validating add-im-attachments-voice
+Change 'add-im-attachments-voice' is valid
+Validating add-im-capability-policy
+Change 'add-im-capability-policy' is valid
+Validating add-im-core
+Change 'add-im-core' is valid
+ℹ [INFO] file: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted
+Validating add-im-groups
+Change 'add-im-groups' is valid
+Validating add-im-message-actions
+Change 'add-im-message-actions' is valid
+Validating add-im-messaging
+Change 'add-im-messaging' is valid
+Validating add-im-realtime
+Change 'add-im-realtime' is valid
+Validating add-long-task-deploy
+Change 'add-long-task-deploy' is valid
+Validating add-minimal-rag
+Change 'add-minimal-rag' is valid
+Validating add-multiformat-rag
+Change 'add-multiformat-rag' is valid
+Validating add-platform-architecture
+Change 'add-platform-architecture' is valid
+ℹ [INFO] file: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted
+Validating add-tool-core
+Change 'add-tool-core' is valid
+Validating align-go-data-access-gorm
+Change 'align-go-data-access-gorm' is valid
+ℹ [INFO] file: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted
+Validating clarify-go-module-layering
+Change 'clarify-go-module-layering' is valid
+ℹ [INFO] file: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted
+Validating harden-go-runtime-encapsulation
+Change 'harden-go-runtime-encapsulation' is valid
+ℹ [INFO] file: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted
+Validating migrate-go-module-layout
+Change 'migrate-go-module-layout' is valid
+ℹ [INFO] file: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted
+== openspec validate add-im-messaging --strict ==
+Change 'add-im-messaging' is valid
+== make arch-check ==
+cd go && go test -race -count=1 ./test/architecture
+ok  	github.com/MrBigPorter/cairn/go/test/architecture	1.380s
+== git diff --check ==
+git diff --check exit 0
+== make test without TEST_DATABASE_URL ==
+TEST_DATABASE_URL is required for make test
+make: *** [test] Error 1
+make test exit=2
+== standalone integration skip without TEST_DATABASE_URL ==
+=== RUN   TestIMMessagingLeavesNoGoroutines
+=== RUN   TestIMMessagingLeavesNoGoroutines/service_and_handler_stack
+    im_messaging_lifecycle_test.go:21: skipping PostgreSQL integration test: TEST_DATABASE_URL is not set; PostgreSQL integration tests require it
+=== RUN   TestIMMessagingLeavesNoGoroutines/gateway_server_graceful_shutdown
+    im_messaging_lifecycle_test.go:46: skipping PostgreSQL integration test: TEST_DATABASE_URL is not set; PostgreSQL integration tests require it
+--- PASS: TestIMMessagingLeavesNoGoroutines (0.00s)
+    --- SKIP: TestIMMessagingLeavesNoGoroutines/service_and_handler_stack (0.00s)
+    --- SKIP: TestIMMessagingLeavesNoGoroutines/gateway_server_graceful_shutdown (0.00s)
+PASS
+ok  	github.com/MrBigPorter/cairn/go/test/integration	1.546s
