@@ -25,23 +25,120 @@ type UUIDv7Generator interface {
 	NewUUIDv7() (string, error)
 }
 
-// SendPolicyInput carries the neutral identity and message routing context
-// passed to the capability policy port.
-type SendPolicyInput struct {
-	AppID            string
-	PrincipalID      string
-	ParticipantID    string
-	ConversationID   string
-	ConversationType ConversationType
-	MessageType      MessageType
+// CapabilityPolicy is the runtime capability decision port. Authorize ensures
+// the app baseline, atomically reads the current policy version, and evaluates
+// the supplied context. Policy denials return Allowed=false with the evaluated
+// version and a nil error; unregistered features are denied the same way.
+// Technical failures (missing input context, corrupted snapshot, storage
+// failure) return ErrServiceUnavailable. Implementations must not query
+// conversation membership and must not cache across versions.
+type CapabilityPolicy interface {
+	Authorize(ctx context.Context, input CapabilityPolicyInput) (CapabilityPolicyDecision, error)
 }
 
-// SendPolicy is the neutral B3 policy port. AuthorizeSend returns nil when the
-// send is allowed, ErrForbidden for a policy denial, or another typed domain
-// error for technical failures. B2 only defines this port; it does not
-// implement a policy.
-type SendPolicy interface {
-	AuthorizeSend(ctx context.Context, input SendPolicyInput) error
+// CapabilityPolicyCurrent is the current persisted policy for one app.
+type CapabilityPolicyCurrent struct {
+	AppID        string
+	Version      int64
+	Snapshot     CapabilityPolicySnapshot
+	SnapshotHash [32]byte
+}
+
+// CapabilityPolicyUpdateInput describes an administrator policy update. The
+// principal identity, type, and scopes come from server-side authentication
+// context only.
+type CapabilityPolicyUpdateInput struct {
+	AppID           string
+	PrincipalID     string
+	PrincipalType   ParticipantType
+	Scopes          []string
+	RequestID       string
+	ExpectedVersion int64
+	Snapshot        CapabilityPolicySnapshot
+}
+
+// CapabilityPolicyUpdateResult is the newly persisted policy version.
+type CapabilityPolicyUpdateResult struct {
+	Version      int64
+	Snapshot     CapabilityPolicySnapshot
+	SnapshotHash [32]byte
+}
+
+// CapabilityPolicyManager reads and updates versioned capability policies.
+type CapabilityPolicyManager interface {
+	GetCurrentPolicy(ctx context.Context, appID string) (CapabilityPolicyCurrent, error)
+	UpdatePolicy(ctx context.Context, input CapabilityPolicyUpdateInput) (CapabilityPolicyUpdateResult, error)
+}
+
+// CapabilityPolicyVersionRecord is one immutable persisted policy version.
+// CreatedByPrincipalID, CreatedByPrincipalType, and RequestID are all nil for
+// the system-generated baseline version and all non-nil for operator updates.
+type CapabilityPolicyVersionRecord struct {
+	AppID                  string
+	Version                int64
+	Snapshot               CapabilityPolicySnapshot
+	SnapshotHash           [32]byte
+	CreatedByPrincipalID   *string
+	CreatedByPrincipalType *ParticipantType
+	RequestID              *string
+	CreatedAt              time.Time
+}
+
+// CapabilityPolicyRepository persists immutable policy versions and the
+// per-app current version pointer. Implementations run only against the IM
+// module tables and use the transaction carried by ctx.
+type CapabilityPolicyRepository interface {
+	// CreateBaselineIfAbsent inserts the immutable version 0 and head pointer when
+	// absent, converging safely under concurrent callers.
+	CreateBaselineIfAbsent(ctx context.Context, appID string, snapshot CapabilityPolicySnapshot, hash [32]byte, createdAt time.Time) error
+	// GetCurrentVersionForUpdate locks the app's head row and returns the current version.
+	GetCurrentVersionForUpdate(ctx context.Context, appID string) (version int64, found bool, err error)
+	// GetCurrentVersion atomically reads the head version and immutable snapshot
+	// from the same version in one query.
+	GetCurrentVersion(ctx context.Context, appID string) (CapabilityPolicyVersionRecord, bool, error)
+	// CreateVersionAndUpdateHead inserts one immutable policy version and updates
+	// the app's head row (current_version and updated_at) from expectedVersion. It
+	// returns ErrConflict when current_version no longer equals expectedVersion.
+	CreateVersionAndUpdateHead(ctx context.Context, record CapabilityPolicyVersionRecord, expectedVersion int64, updatedAt time.Time) error
+}
+
+// PolicyAuditEvent is the neutral policy change audit summary. It carries
+// hashes and changed feature names only, never full snapshots, rule contents,
+// secrets, or PII.
+type PolicyAuditEvent struct {
+	AppID                string
+	ActorPrincipalID     string
+	ActorPrincipalType   ParticipantType
+	RequestID            string
+	PreviousVersion      int64
+	Version              int64
+	PreviousSnapshotHash [32]byte
+	SnapshotHash         [32]byte
+	ChangedFeatures      []CapabilityFeature
+	CreatedAt            time.Time
+}
+
+// PolicyAuditEventCreator appends a policy change audit event inside the caller's
+// transaction. Returning an error must roll back the policy update.
+type PolicyAuditEventCreator interface {
+	CreatePolicyAuditEvent(ctx context.Context, event PolicyAuditEvent) error
+}
+
+// PolicyAdminInput carries the server-side identity context checked before a
+// policy administration action.
+type PolicyAdminInput struct {
+	AppID         string
+	PrincipalID   string
+	PrincipalType ParticipantType
+	Scopes        []string
+}
+
+// PolicyAdminAuthorizer decides whether the authenticated caller may manage
+// capability policy. Implementations must deny by default and must not grant
+// access based on OPERATOR principal type, environment variables, or request
+// payload.
+type PolicyAdminAuthorizer interface {
+	AuthorizePolicyAdmin(ctx context.Context, input PolicyAdminInput) error
 }
 
 // MessageCreatedEvent is the transaction-scoped event emitted after a message

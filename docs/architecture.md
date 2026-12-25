@@ -311,6 +311,7 @@ python/
 deploy/docker/    # {agent,gateway,toolservice,ragservice}.Dockerfile、compose*.yaml；不放业务代码
 scripts/docs/     # 文档检查脚本（check-docs.sh）
 scripts/ops/      # 运维/演练脚本（kebab-case）
+scripts/smoke/    # 网关真实进程冒烟基线（run-gateway-smoke.sh；make smoke）
 mock/             # OpenAI 兼容 mock 替身（I5 起实现，仅 dev/test，禁止 prod）
 ```
 

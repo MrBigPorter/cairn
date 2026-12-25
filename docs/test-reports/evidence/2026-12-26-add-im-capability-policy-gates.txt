@@ -1,0 +1,90 @@
+## date: 2026-12-26 02:26:46 PST
+## gofmt -l go
+exit=0
+## go vet ./...
+exit=0
+## make docs-check
+./scripts/docs/check-docs.sh
+docs-check: OK
+exit=0
+## make validate-spec
+Validating add-core-loop-closure
+Change 'add-core-loop-closure' is valid
+Validating add-im-attachments-voice
+Change 'add-im-attachments-voice' is valid
+Validating add-im-capability-policy
+Change 'add-im-capability-policy' is valid
+Validating add-im-core
+Change 'add-im-core' is valid
+ℹ [INFO] file: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted
+Validating add-im-groups
+Change 'add-im-groups' is valid
+Validating add-im-message-actions
+Change 'add-im-message-actions' is valid
+Validating add-im-realtime
+Change 'add-im-realtime' is valid
+Validating add-long-task-deploy
+Change 'add-long-task-deploy' is valid
+Validating add-minimal-rag
+Change 'add-minimal-rag' is valid
+Validating add-multiformat-rag
+Change 'add-multiformat-rag' is valid
+Validating add-tool-core
+Change 'add-tool-core' is valid
+exit=0
+## make arch-check
+cd go && go test -race -count=1 ./test/architecture
+ok  	github.com/MrBigPorter/cairn/go/test/architecture	1.708s
+exit=0
+## openspec validate add-im-capability-policy --strict
+Change 'add-im-capability-policy' is valid
+exit=0
+## git diff --check
+exit=0
+## env -u TEST_DATABASE_URL -u GATEWAY_DATABASE_URL make test
+TEST_DATABASE_URL is required for make test
+make: *** [test] Error 1
+exit=2
+## missing env single integration run
+=== RUN   TestCapabilityPolicyLeavesNoGoroutines
+    im_capability_policy_test.go:984: skipping PostgreSQL integration test: TEST_DATABASE_URL is not set; PostgreSQL integration tests require it
+--- SKIP: TestCapabilityPolicyLeavesNoGoroutines (0.00s)
+PASS
+ok  	github.com/MrBigPorter/cairn/go/test/integration	1.760s
+exit=0
+
+## coverage documentation update recheck: 2026-12-26 02:35:52 PST
+## make docs-check
+./scripts/docs/check-docs.sh
+docs-check: OK
+exit=0
+## make validate-spec
+Validating add-core-loop-closure
+Change 'add-core-loop-closure' is valid
+Validating add-im-attachments-voice
+Change 'add-im-attachments-voice' is valid
+Validating add-im-capability-policy
+Change 'add-im-capability-policy' is valid
+Validating add-im-core
+Change 'add-im-core' is valid
+ℹ [INFO] file: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted
+Validating add-im-groups
+Change 'add-im-groups' is valid
+Validating add-im-message-actions
+Change 'add-im-message-actions' is valid
+Validating add-im-realtime
+Change 'add-im-realtime' is valid
+Validating add-long-task-deploy
+Change 'add-long-task-deploy' is valid
+Validating add-minimal-rag
+Change 'add-minimal-rag' is valid
+Validating add-multiformat-rag
+Change 'add-multiformat-rag' is valid
+Validating add-tool-core
+Change 'add-tool-core' is valid
+exit=0
+## openspec validate add-im-capability-policy --strict
+Change 'add-im-capability-policy' is valid
+exit=0
+## git diff --check
+exit=0

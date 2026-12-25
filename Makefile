@@ -11,7 +11,7 @@ COMPOSE_PROD_ENV ?= .env.prod
 COMPOSE_PROD := docker compose --env-file $(COMPOSE_PROD_ENV) -f deploy/docker/compose.prod.yaml
 
 .PHONY: help sync fmt docs-check validate-spec arch-check \
-	up-db stop-db build-gateway migrate migrate-local serve-gateway up-gateway stop-gateway \
+	up-db stop-db build-gateway migrate migrate-local smoke serve-gateway up-gateway stop-gateway \
 	prod-config prod-build up-prod prod-migrate stop-prod \
 	test-go test-integration test
 
@@ -30,6 +30,7 @@ help:
 	@echo "  make build-gateway    Build gateway/migrate container image"
 	@echo "  make migrate          Run migrations in a one-shot container"
 	@echo "  make migrate-local    Run migrations with local go toolchain (sources .env if present)"
+	@echo "  make smoke            Run gateway real-process smoke baseline (sources .env if present)"
 	@echo "  make serve-gateway    Run gateway locally with go run (uses gateway.yaml, sources .env if present)"
 	@echo "  make up-gateway       Build, migrate, and start gateway container (waits for health)"
 	@echo "  make stop-gateway     Stop gateway container"
@@ -84,6 +85,28 @@ migrate-local:
 	@set -euo pipefail; \
 	if [ -f .env ]; then set -a; source .env; set +a; fi; \
 	cd go && go run ./cmd/migrate
+
+smoke:
+	@set -euo pipefail; \
+	keys=(APP_ENV TEST_DATABASE_URL GATEWAY_DATABASE_URL SMOKE_KEEP_TMP); \
+	for k in "$${keys[@]}"; do \
+		if [ -n "$${!k+x}" ]; then \
+			printf -v "__caller_set_$$k" '%s' 1; \
+			printf -v "__caller_val_$$k" '%s' "$${!k}"; \
+		else \
+			printf -v "__caller_set_$$k" '%s' ''; \
+		fi; \
+	done; \
+	if [ -f .env ]; then set -a; source .env; set +a; fi; \
+	for k in "$${keys[@]}"; do \
+		setflag="__caller_set_$$k"; \
+		if [ -n "$${!setflag:-}" ]; then \
+			valvar="__caller_val_$$k"; \
+			printf -v "$$k" '%s' "$${!valvar}"; \
+			export "$$k"; \
+		fi; \
+	done; \
+	./scripts/smoke/run-gateway-smoke.sh
 
 serve-gateway:
 	@set -euo pipefail; \

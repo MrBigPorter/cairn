@@ -152,6 +152,13 @@ func (s *ProvisioningService) validateScopes(requested []string) ([]string, erro
 		seen[scope] = struct{}{}
 		scopes = append(scopes, scope)
 	}
+	// Protected IM routes require the im scope and a participant; an
+	// im_admin-only key could never authenticate on any route.
+	if _, ok := seen[identitydomain.ScopeIMAdmin]; ok {
+		if _, ok := seen[identitydomain.ScopeIM]; !ok {
+			return nil, fmt.Errorf("%w: im_admin requires im scope", identitydomain.ErrInvalidIdentityInput)
+		}
+	}
 	return scopes, nil
 }
 

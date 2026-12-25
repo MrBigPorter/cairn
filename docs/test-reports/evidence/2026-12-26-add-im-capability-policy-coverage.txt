@@ -1,0 +1,199 @@
+# B3 (add-im-capability-policy) coverage evidence
+# generated: 2026-12-26 02:32:57 PST (profile mtime; go test wall ended at the same minute)
+# repo: /Volumes/MySSD/work/cairn/go
+# command: set -a && source .env && set +a && go test -race -count=1 -covermode=atomic -coverprofile=/tmp/cairn-b3-cover.out -coverpkg=./internal/...,./migrations/... ./...
+# env: TEST_DATABASE_URL loaded silently from .env (value not recorded); real PostgreSQL 17 test database
+# exit_code: 0
+# profile: /tmp/cairn-b3-cover.out (aggregate atomic profile from all test binaries; blocks merged by coordinate)
+
+## go test -cover output
+?   	github.com/MrBigPorter/cairn/go/cmd/gateway	[no test files]
+?   	github.com/MrBigPorter/cairn/go/cmd/identityctl	[no test files]
+?   	github.com/MrBigPorter/cairn/go/cmd/migrate	[no test files]
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/gateway/app	1.830s	coverage: 21.5% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/gateway/router	2.976s	coverage: 7.0% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/identityctl/app	2.316s	coverage: 5.4% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/apps/migrate/app	3.397s	coverage: 1.6% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/audit/adapter	3.834s	coverage: 2.3% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/audit/repository	4.339s	coverage: 0.9% of statements in ./internal/..., ./migrations/...
+	github.com/MrBigPorter/cairn/go/internal/modules/audit/repository/model		coverage: 0.0% of statements
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/domain	4.588s	coverage: 2.0% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/handler	4.188s	coverage: 11.5% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/repository	4.216s	coverage: 1.5% of statements in ./internal/..., ./migrations/...
+	github.com/MrBigPorter/cairn/go/internal/modules/identity/repository/model		coverage: 0.0% of statements
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/service	3.766s	coverage: 12.2% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/identity/token	3.719s	coverage: 3.0% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/adapter	3.630s	coverage: 0.7% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/domain	3.632s	coverage: 7.1% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/handler	3.681s	coverage: 19.2% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/repository	3.985s	coverage: 4.1% of statements in ./internal/..., ./migrations/...
+	github.com/MrBigPorter/cairn/go/internal/modules/im/repository/model		coverage: 0.0% of statements
+ok  	github.com/MrBigPorter/cairn/go/internal/modules/im/service	3.958s	coverage: 12.4% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/apperror	4.076s	coverage: 0.6% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/config	3.912s	coverage: 8.5% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/database	3.655s	coverage: 6.3% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/httpx	3.749s	coverage: 3.5% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/logging	3.960s	coverage: 1.2% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/middleware	3.468s	coverage: 6.1% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/redaction	3.775s	coverage: 0.3% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/requestcontext	3.827s	coverage: 0.3% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/requestid	3.806s	coverage: 0.1% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/response	3.708s	coverage: 0.3% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/internal/platform/version	3.669s	coverage: 0.0% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/migrations/gateway	3.521s	coverage: 0.3% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/test/architecture	3.639s	coverage: 0.0% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/test/contract	3.232s	coverage: 15.5% of statements in ./internal/..., ./migrations/...
+ok  	github.com/MrBigPorter/cairn/go/test/integration	22.914s	coverage: 62.3% of statements in ./internal/..., ./migrations/...
+
+## go tool cover -func total
+total:														(statements)				90.3%
+
+## merged statement coverage (profile blocks merged by coordinate)
+total: 3831/4244 statements = 90.3%
+
+## package coverage (merged profile)
+| package | covered/total statements | coverage |
+|---|---:|---:|
+| internal/apps/gateway/app | 82/128 | 64.1% |
+| internal/apps/gateway/router | 34/37 | 91.9% |
+| internal/apps/identityctl/app | 102/116 | 87.9% |
+| internal/apps/migrate/app | 9/23 | 39.1% |
+| internal/modules/audit/adapter | 40/42 | 95.2% |
+| internal/modules/audit/repository | 36/36 | 100.0% |
+| internal/modules/audit/repository/model | 1/1 | 100.0% |
+| internal/modules/identity/domain | 90/92 | 97.8% |
+| internal/modules/identity/handler | 108/111 | 97.3% |
+| internal/modules/identity/repository | 206/246 | 83.7% |
+| internal/modules/identity/repository/model | 6/6 | 100.0% |
+| internal/modules/identity/service | 340/359 | 94.7% |
+| internal/modules/identity/token | 129/137 | 94.2% |
+| internal/modules/im/adapter | 20/21 | 95.2% |
+| internal/modules/im/domain | 301/313 | 96.2% |
+| internal/modules/im/handler | 521/554 | 94.0% |
+| internal/modules/im/repository | 440/504 | 87.3% |
+| internal/modules/im/repository/model | 8/8 | 100.0% |
+| internal/modules/im/service | 333/376 | 88.6% |
+| internal/platform/apperror | 37/47 | 78.7% |
+| internal/platform/config | 361/388 | 93.0% |
+| internal/platform/database | 282/330 | 85.5% |
+| internal/platform/httpx | 46/47 | 97.9% |
+| internal/platform/logging | 40/44 | 90.9% |
+| internal/platform/middleware | 200/212 | 94.3% |
+| internal/platform/redaction | 14/15 | 93.3% |
+| internal/platform/requestcontext | 12/12 | 100.0% |
+| internal/platform/requestid | 5/5 | 100.0% |
+| internal/platform/response | 14/16 | 87.5% |
+| migrations/gateway | 14/18 | 77.8% |
+
+## B3 changed/new file coverage (merged profile)
+| file | covered/total statements | coverage |
+|---|---:|---:|
+| internal/apps/gateway/app/run.go (modified: policy service wiring and routes) | 43/78 | 55.1% |
+| internal/modules/identity/domain/scope.go (modified: im_admin scope) | 1/1 | 100.0% |
+| internal/modules/identity/service/exchange_service.go (modified: scope validation) | 155/167 | 92.8% |
+| internal/modules/identity/service/provisioning_service.go (modified: scope validation) | 69/72 | 95.8% |
+| internal/modules/im/domain/ports.go (modified: capability policy ports) | 1/1 | 100.0% |
+| internal/modules/im/handler/conversation_dto.go (modified) | 49/50 | 98.0% |
+| internal/modules/im/handler/message_dto.go (modified) | 51/55 | 92.7% |
+| internal/modules/im/repository/mappers.go (modified) | 48/49 | 98.0% |
+| internal/modules/im/service/conversation_service.go (modified) | 119/120 | 99.2% |
+| internal/modules/im/service/message_service.go (modified) | 55/61 | 90.2% |
+| internal/modules/audit/adapter/policy_audit_adapter.go (new) | 12/14 | 85.7% |
+| internal/modules/audit/repository/audit_event_repository.go (new (helper package file)) | 36/36 | 100.0% |
+| internal/modules/audit/repository/model/audit_event.go (new (helper package file)) | 1/1 | 100.0% |
+| internal/modules/im/domain/capability_policy.go (new) | 158/164 | 96.3% |
+| internal/modules/im/handler/capability_policy_dto.go (new) | 103/113 | 91.2% |
+| internal/modules/im/handler/capability_policy_handler.go (new) | 39/41 | 95.1% |
+| internal/modules/im/repository/capability_policy_repository.go (new) | 64/80 | 80.0% |
+| internal/modules/im/repository/model/capability_policy.go (new) | 2/2 | 100.0% |
+| internal/modules/im/service/capability_policy_service.go (new) | 105/140 | 75.0% |
+| internal/modules/im/service/policy_admin_authorizer.go (new) | 10/11 | 90.9% |
+
+## B3 key file function coverage (go tool cover -func)
+| function | coverage |
+|---|---:|
+
+## uncovered blocks in B3 core new files
+(coordinate ranges from merged profile, count=0)
+### internal/modules/im/service/capability_policy_service.go
+  100.4,101.1 (1 stmts)
+  104.4,105.1 (1 stmts)
+  107.4,108.1 (1 stmts)
+  141.4,142.1 (1 stmts)
+  144.4,145.1 (1 stmts)
+  152.4,153.1 (1 stmts)
+  160.4,161.1 (1 stmts)
+  163.4,164.1 (1 stmts)
+  167.4,168.1 (1 stmts)
+  260.4,261.1 (1 stmts)
+  267.3,268.1 (1 stmts)
+  270.3,271.1 (1 stmts)
+  273.3,273.62 (1 stmts)
+  274.4,275.1 (1 stmts)
+  281.2,282.22 (2 stmts)
+  283.3,284.1 (1 stmts)
+  285.2,286.34 (2 stmts)
+  287.3,288.1 (1 stmts)
+  289.2,289.72 (1 stmts)
+  293.2,293.33 (1 stmts)
+  294.3,295.1 (1 stmts)
+  296.2,296.47 (1 stmts)
+  297.3,298.1 (1 stmts)
+  299.2,299.51 (1 stmts)
+  300.3,301.1 (1 stmts)
+  302.2,302.71 (1 stmts)
+  303.3,304.1 (1 stmts)
+  305.2,305.87 (1 stmts)
+  306.3,307.1 (1 stmts)
+  308.2,308.13 (1 stmts)
+  69.4,70.1 (1 stmts)
+  81.3,82.1 (1 stmts)
+  97.4,98.1 (1 stmts)
+### internal/modules/im/repository/capability_policy_repository.go
+  100.4,101.1 (1 stmts)
+  116.3,117.1 (1 stmts)
+  131.3,132.1 (1 stmts)
+  138.3,139.1 (1 stmts)
+  148.3,149.1 (1 stmts)
+  153.3,154.1 (1 stmts)
+  177.3,178.1 (1 stmts)
+  191.3,192.1 (1 stmts)
+  201.3,202.1 (1 stmts)
+  204.3,205.1 (1 stmts)
+  46.3,47.1 (1 stmts)
+  50.3,51.1 (1 stmts)
+  53.3,54.1 (1 stmts)
+  65.3,66.1 (1 stmts)
+  77.3,78.1 (1 stmts)
+  90.3,91.1 (1 stmts)
+### internal/modules/im/domain/capability_policy.go
+  154.4,155.1 (1 stmts)
+  163.3,164.1 (1 stmts)
+  337.3,338.1 (1 stmts)
+  378.3,379.1 (1 stmts)
+  393.4,394.1 (1 stmts)
+  440.3,441.1 (1 stmts)
+### internal/modules/im/handler/capability_policy_dto.go
+  126.3,127.1 (1 stmts)
+  130.3,131.1 (1 stmts)
+  137.3,138.1 (1 stmts)
+  229.3,230.1 (1 stmts)
+  233.3,234.1 (1 stmts)
+  25.3,26.1 (1 stmts)
+  31.4,32.1 (1 stmts)
+  38.4,39.1 (1 stmts)
+  76.3,77.1 (1 stmts)
+  79.3,80.1 (1 stmts)
+### internal/modules/im/handler/capability_policy_handler.go
+  66.3,68.1 (2 stmts)
+### internal/modules/audit/adapter/policy_audit_adapter.go
+  56.3,60.1 (1 stmts)
+  76.3,77.1 (1 stmts)
+
+## notes
+- 覆盖率口径：`-coverpkg=./internal/...,./migrations/...` 覆盖 internal 与 migrations 的所有可执行语句；不含 cmd/、go/test/、contracts 与测试文件本身。
+- 聚合 profile 中每个测试二进制都会重复输出所有被覆盖包的 blocks；按 block 坐标合并（计数取 max）后与 `go tool cover -func` 的 total 一致。
+- per-package `go test` 输出中的百分比是"该测试二进制覆盖了全部 coverpkg 语句的比例"，不是该包自身覆盖率；包级数字以合并后的 profile 为准。
+- `internal/platform/version` 仅有 package 变量与测试、无可执行语句，故未出现在 profile/blocks 中；`cmd/*` 无测试文件。
+- 已知未覆盖路径：`capabilityPolicyRuleKey` / `capabilityPolicyRuleEqual` 为 0.0%，仅在 |rules| 相同且非空、需要逐条比较时触发；现有 service/集成测试只覆盖了规则从空到非空/长度不同路径。其余未覆盖见上。
+- `make check-tests` 覆盖率阈值门禁仍随 I5 task 6.3 未落地；本次为实测值，非 CI 门禁结果。

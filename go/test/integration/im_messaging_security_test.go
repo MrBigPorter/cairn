@@ -145,12 +145,14 @@ func TestMembershipAndIdempotencyNoLeak(t *testing.T) {
 		other := otherActors[0]
 		if _, err := env.stack.messageService.SendMessage(t.Context(), serviceim.SendMessageInput{
 			AppID: env.appID, PrincipalID: other.PrincipalID, ParticipantID: other.ParticipantID,
+			PrincipalType:  imdomain.ParticipantTypeHuman,
 			ConversationID: conversation.ID, IdempotencyKey: knownKey, Type: imdomain.MessageTypeText, Content: ownerContent,
 		}); !errors.Is(err, imdomain.ErrNotFound) {
 			t.Fatalf("cross-app participant with local app SendMessage() error = %v, want ErrNotFound", err)
 		}
 		if _, err := env.stack.messageService.SendMessage(t.Context(), serviceim.SendMessageInput{
 			AppID: otherAppID, PrincipalID: other.PrincipalID, ParticipantID: other.ParticipantID,
+			PrincipalType:  imdomain.ParticipantTypeHuman,
 			ConversationID: conversation.ID, IdempotencyKey: knownKey, Type: imdomain.MessageTypeText, Content: ownerContent,
 		}); !errors.Is(err, imdomain.ErrNotFound) {
 			t.Fatalf("cross-app SendMessage() error = %v, want ErrNotFound", err)
@@ -182,13 +184,15 @@ func TestMembershipAndIdempotencyNoLeak(t *testing.T) {
 		disabled := env.insertInactiveParticipant(t, "DISABLED")
 		before := env.snapshotResidue(t, conversation.ID)
 		if _, err := env.stack.conversationService.GetOrCreateDirectConversation(t.Context(), serviceim.GetOrCreateDirectConversationInput{
-			AppID: env.appID, ParticipantID: owner.ParticipantID, TargetParticipantID: disabled.ParticipantID,
+			AppID: env.appID, PrincipalID: owner.PrincipalID, ParticipantID: owner.ParticipantID,
+			PrincipalType: imdomain.ParticipantTypeHuman, TargetParticipantID: disabled.ParticipantID,
 		}); !errors.Is(err, imdomain.ErrInvalidRequest) {
 			t.Fatalf("direct conversation with disabled target error = %v, want ErrInvalidRequest", err)
 		}
 		if _, err := env.stack.conversationService.CreateConversation(t.Context(), serviceim.CreateConversationInput{
-			AppID: env.appID, ParticipantID: owner.ParticipantID,
-			Type: imdomain.ConversationTypeGroup, Name: stringPointer("Disabled Member Group"),
+			AppID: env.appID, PrincipalID: owner.PrincipalID, ParticipantID: owner.ParticipantID,
+			PrincipalType: imdomain.ParticipantTypeHuman,
+			Type:          imdomain.ConversationTypeGroup, Name: stringPointer("Disabled Member Group"),
 			MemberParticipantIDs: []string{member.ParticipantID, disabled.ParticipantID},
 		}); !errors.Is(err, imdomain.ErrInvalidRequest) {
 			t.Fatalf("group conversation with disabled member error = %v, want ErrInvalidRequest", err)
@@ -263,6 +267,7 @@ func TestMutedAndPolicyDenied(t *testing.T) {
 			key     = "muted-key-1"
 			content = "MUTED_BODY_MARKER_1"
 		)
+		policyCallsBefore := len(env.policy.Calls())
 		identity := env.identity(member)
 		engine, logs := newIMHTTPEngine(t, env.stack, imHTTPEngineOptions{identity: &identity})
 		rec := doIMHTTP(t, engine, http.MethodPost,
@@ -273,8 +278,8 @@ func TestMutedAndPolicyDenied(t *testing.T) {
 		assertIMTextExcludes(t, "muted HTTP body", rec.Body.String(), []string{content, key, env.dbURL})
 		assertIMTextExcludes(t, "muted HTTP logs", logs.String(), []string{content, key})
 		assertResidueUnchanged(t, before, env.snapshotResidue(t, group.ID))
-		if calls := len(env.policy.Calls()); calls != 0 {
-			t.Fatalf("policy calls after mute denial = %d, want 0", calls)
+		if got := len(env.policy.Calls()); got != policyCallsBefore {
+			t.Fatalf("policy calls after mute denial = %d, want %d", got, policyCallsBefore)
 		}
 
 		env.clock.Set(mutedUntil)
@@ -342,7 +347,7 @@ func TestMutedAndPolicyDenied(t *testing.T) {
 		execSQL(t, env.pool, `UPDATE conversation_members SET muted_until = NULL
 			WHERE app_id = $1::uuid AND conversation_id = $2::uuid`, env.appID, group.ID)
 		policyCallsBefore := len(env.policy.Calls())
-		env.policy.SetDecision(func(_ context.Context, input imdomain.SendPolicyInput) error {
+		env.policy.SetDecision(func(_ context.Context, input imdomain.CapabilityPolicyInput) error {
 			if input.ParticipantID == admin.ParticipantID {
 				return imdomain.ErrForbidden
 			}

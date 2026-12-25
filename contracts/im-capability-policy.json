@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "base_path": "/v1/im",
+  "auth": {
+    "required": true,
+    "required_identity_fields": ["app_id", "principal_id", "participant_id"],
+    "missing_identity_code": "UNAUTHORIZED",
+    "missing_identity_http_status": 401,
+    "admin_scope": "im_admin",
+    "insufficient_scope_code": "FORBIDDEN",
+    "insufficient_scope_http_status": 403
+  },
+  "routes": [
+    {
+      "name": "get_capability_policy",
+      "method": "GET",
+      "path": "/v1/im/capability-policy",
+      "required_scopes": ["im", "im_admin"],
+      "success_statuses": [200],
+      "response_object": "capability_policy"
+    },
+    {
+      "name": "update_capability_policy",
+      "method": "PUT",
+      "path": "/v1/im/capability-policy",
+      "required_scopes": ["im", "im_admin"],
+      "success_statuses": [200],
+      "request_fields": ["expected_version", "schema_version", "features"],
+      "response_object": "capability_policy"
+    }
+  ],
+  "policy_schema": {
+    "schema_version": 1,
+    "snapshot_fields": ["schema_version", "features"],
+    "feature_fields": ["default_effect", "allowed_actor_types", "rules"],
+    "rule_fields": ["role", "conversation_type", "effect"],
+    "rule_defaults": {
+      "role": "omitted means wildcard",
+      "conversation_type": "omitted means wildcard"
+    },
+    "baseline": {
+      "version": 0,
+      "features": {
+        "im.message.send": {
+          "default_effect": "ALLOW",
+          "allowed_actor_types": ["HUMAN", "BOT", "AGENT", "OPERATOR", "SERVICE"],
+          "rules": []
+        },
+        "im.conversation.create": {
+          "default_effect": "ALLOW",
+          "allowed_actor_types": ["HUMAN", "BOT", "AGENT", "OPERATOR", "SERVICE"],
+          "rules": []
+        },
+        "im.voice.call": {
+          "default_effect": "DENY",
+          "allowed_actor_types": ["HUMAN"],
+          "rules": []
+        }
+      }
+    }
+  },
+  "enums": {
+    "features": ["im.message.send", "im.conversation.create", "im.voice.call"],
+    "effects": ["ALLOW", "DENY"],
+    "principal_types": ["HUMAN", "BOT", "AGENT", "OPERATOR", "SERVICE"],
+    "conversation_roles": ["OWNER", "ADMIN", "MEMBER"],
+    "conversation_types": ["DIRECT", "GROUP", "SUPPORT", "BUSINESS"]
+  },
+  "limits": {
+    "max_rules_per_feature": 20,
+    "max_snapshot_bytes": 65536,
+    "max_expected_version": 9223372036854775807,
+    "min_expected_version": 0,
+    "max_request_body_bytes": 1048576
+  },
+  "objects": {
+    "capability_policy": ["version", "schema_version", "features"],
+    "feature_policy": ["default_effect", "allowed_actor_types", "rules"],
+    "rule": ["role", "conversation_type", "effect"]
+  },
+  "audit": {
+    "event_type": "im_capability_policy_updated",
+    "resource_type": "im_capability_policy",
+    "metadata_fields": [
+      "previous_version",
+      "version",
+      "previous_snapshot_hash",
+      "snapshot_hash",
+      "changed_features"
+    ]
+  },
+  "error_codes": {
+    "INVALID_REQUEST": {"http_status": 400, "retryable": false},
+    "UNAUTHORIZED": {"http_status": 401, "retryable": false},
+    "FORBIDDEN": {"http_status": 403, "retryable": false},
+    "CONFLICT": {"http_status": 409, "retryable": false},
+    "PAYLOAD_TOO_LARGE": {"http_status": 413, "retryable": false},
+    "CANCELLED": {"http_status": 499, "retryable": false},
+    "INTERNAL_ERROR": {"http_status": 500, "retryable": false},
+    "SERVICE_UNAVAILABLE": {"http_status": 503, "retryable": true},
+    "UPSTREAM_TIMEOUT": {"http_status": 504, "retryable": true}
+  }
+}

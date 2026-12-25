@@ -25,6 +25,7 @@ type SendMessageInput struct {
 	Type           imdomain.MessageType
 	Content        string
 	Meta           imdomain.MessageMeta
+	PrincipalType  imdomain.ParticipantType
 }
 
 // SendMessageResult is the persisted or replayed message plus whether this
@@ -41,7 +42,7 @@ type MessageService struct {
 	messages      imdomain.MessageCommandRepository
 	conversations imdomain.ConversationQueryReader
 	transactor    imdomain.Transactor
-	policy        imdomain.SendPolicy
+	policy        imdomain.CapabilityPolicy
 	recorder      imdomain.MessageEventRecorder
 	clock         imdomain.Clock
 	ids           imdomain.UUIDv7Generator
@@ -52,7 +53,7 @@ func NewMessageService(
 	messages imdomain.MessageCommandRepository,
 	conversations imdomain.ConversationQueryReader,
 	transactor imdomain.Transactor,
-	policy imdomain.SendPolicy,
+	policy imdomain.CapabilityPolicy,
 	recorder imdomain.MessageEventRecorder,
 	clock imdomain.Clock,
 	ids imdomain.UUIDv7Generator,
@@ -136,15 +137,23 @@ func (s *MessageService) SendMessage(ctx context.Context, input SendMessageInput
 		if conversation.IsMuteAll && member.Role == imdomain.MemberRoleMember {
 			return imdomain.ErrForbidden
 		}
-		if err := s.policy.AuthorizeSend(txCtx, imdomain.SendPolicyInput{
+		decision, err := s.policy.Authorize(txCtx, imdomain.CapabilityPolicyInput{
 			AppID:            input.AppID,
 			PrincipalID:      input.PrincipalID,
 			ParticipantID:    input.ParticipantID,
+			PrincipalType:    input.PrincipalType,
 			ConversationID:   input.ConversationID,
+			ConversationRole: member.Role,
 			ConversationType: conversation.Type,
+			Feature:          imdomain.CapabilityFeatureMessageSend,
 			MessageType:      input.Type,
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+
+		if !decision.Allowed {
+			return imdomain.ErrForbidden
 		}
 
 		seq, err := s.messages.AllocateSequence(txCtx, input.AppID, input.ConversationID, now)

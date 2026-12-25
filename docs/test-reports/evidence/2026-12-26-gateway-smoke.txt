@@ -1,0 +1,242 @@
+# add-gateway-smoke evidence (2026-12-26)
+
+本文件记录 2026-12-26 网关真实进程冒烟基线（`scripts/smoke/run-gateway-smoke.sh` / `make smoke`）的真实运行证据。
+所有输出均为脚本脱敏后的原始文本（保留目录示例的绝对临时路径已替换为占位符）；
+不包含数据库连接串、密码、API Key、访问令牌、签名密钥、合成主体/昵称/消息正文或策略快照字段。
+
+## 1. Environment
+
+- Repository / branch: cairn / docs/im-identity-normalization
+- Code baseline: HEAD 655d14b + 未提交工作区改动：B3 add-im-capability-policy 的 Go 代码/迁移 0004–0006/契约（SETUP_MIGRATE schema_version=6 与 B3 冒烟检查依赖）以及本次 add-gateway-smoke 的脚本、Makefile、OpenSpec、文档与测试报告；本变更自身未修改 Go 代码/测试
+- OS: macOS 26.7.2 (Darwin 25.6.0), arm64
+- Toolchain: go1.27.4 darwin/arm64; Python 3.12.9; curl 8.7.1; psql client PostgreSQL 18.4
+- PostgreSQL server: 17.7 (Debian 17.7-3.pgdg13+1)
+- Database: 每次运行创建随机临时库 cairn_smoke_<12hex>，执行正式迁移到 schema_version=6（dirty=false），使用 runtime 角色 cairn_runtime，结束后删除并确认不存在
+- Secrets: 合成 app / 身份来源 / API Keys、随机签名密钥、合成外部主体/昵称/消息正文均由脚本运行时生成，仅存在于 0700 临时目录与 0600 临时文件或进程环境，不写入本证据
+
+## 2. Positive run: make smoke
+
+- Command: `make smoke`（本地 `.env` 由 Makefile 静默加载；脚本自身不读 `.env`）
+- Exit code: 0
+- Output order: SETUP -> B1 -> B3 GET -> B2 -> B3 update/deny -> DB -> LIFECYCLE -> SEC -> CLEANUP
+
+```text
+PASS SETUP_CONFIG environment validated
+PASS SETUP_BUILD built migrate, identityctl, gateway binaries
+PASS SETUP_DB_CREATE temporary database created
+PASS SETUP_MIGRATE schema_version=6 dirty=false
+PASS SETUP_IDENTITY synthetic app, sources, and api keys ready
+PASS SETUP_GATEWAY_START gateway ready on 127.0.0.1:53739
+PASS B1_HEALTH_READY health=200 ready=200
+PASS B1_TOKEN_USER status=200 token-issued
+PASS B1_TOKEN_ADMIN status=200 token-issued
+PASS B1_TOKEN_MISSING_KEY status=401 code=UNAUTHORIZED retryable=false
+PASS B1_TOKEN_UNKNOWN_ISSUER status=403 code=FORBIDDEN retryable=false
+PASS B1_OPERATOR_TOKEN status=200 token-issued
+PASS B3_POLICY_GET_NO_TOKEN status=401 code=UNAUTHORIZED retryable=false
+PASS B3_POLICY_GET_NORMAL_SCOPE status=403 code=FORBIDDEN retryable=false
+PASS B3_POLICY_GET_OPERATOR_WITHOUT_ADMIN status=403 code=FORBIDDEN retryable=false
+PASS B3_POLICY_GET_ADMIN_BASELINE version=0 schema=1 features=3
+PASS B2_CONVERSATION_CREATE status=201 type=GROUP
+PASS B2_MESSAGE_SEND status=201 seq=1
+PASS B2_MESSAGE_REPLAY status=200 seq=1
+PASS B2_HISTORY_SINGLE status=200 items=1
+PASS B3_POLICY_UPDATE version=1 schema=1 rules=1
+PASS B3_POLICY_GET_AFTER_UPDATE version=1 schema=1 rules=1
+PASS B3_POLICY_STALE_VERSION status=409 code=CONFLICT retryable=false
+PASS B3_POLICY_UNCHANGED status=400 code=INVALID_REQUEST retryable=false
+PASS B3_POLICY_UNKNOWN_FIELD status=400 code=INVALID_REQUEST retryable=false
+PASS B3_POLICY_OVERSIZE status=413 code=PAYLOAD_TOO_LARGE retryable=false
+PASS B3_SEND_DENIED status=403 code=FORBIDDEN retryable=false
+PASS B3_HISTORY_AFTER_DENY status=200 items=1
+PASS DB_RESIDUE_MESSAGES rows=1
+PASS DB_RESIDUE_IDEMPOTENCY rows=1
+PASS DB_RESIDUE_SEQUENCE rows=1 last_seq=1
+PASS DB_POLICY_VERSIONS versions=0,1 hashes=2
+PASS DB_POLICY_HEAD rows=1 current_version=1
+PASS DB_AUDIT events=1 metadata_keys=5
+PASS LIFECYCLE_SIGTERM SIGTERM exit_code=0
+PASS LIFECYCLE_SERVER_STOPPED server_stopped logged
+PASS LIFECYCLE_PORT_RELEASED connection-refused
+PASS SEC_LOG_REDACTION clean files=1
+PASS SEC_ERROR_RESPONSES_REDACTED clean files=13
+PASS CLEANUP_DB_DROPPED temporary database removed
+SMOKE PASSED
+```
+
+- PASS lines: 40; FAIL lines: 0
+
+## 3. Keep-tmp verification: SMOKE_KEEP_TMP=1 make smoke
+
+- Command: `SMOKE_KEEP_TMP=1 make smoke`
+- Exit code: 0
+- Output: same 40 PASS checks as section 2, followed by:
+  `KEEP_TMP_DIR <0700-temp-dir>/cairn-smoke.<random>`（绝对临时路径已替换为占位符）
+  `SMOKE PASSED`
+- Kept directory permissions: `drwx------` (0700)
+- Kept files: `check-results.txt`, `gateway.log` only（含令牌/API Key/连接串的临时文件在保留前已删除）
+- Redaction scan on kept directory: CLEAN（未出现连接串、口令赋值、授权头令牌、策略快照字段名、消息正文/主体/昵称标记、协程堆栈或 Go 文件行号）
+- Cleanup: 验证完成后删除该目录；确认无 `cairn-smoke.*` 临时目录残留
+- 独立评审修复后复跑：同样 40 PASS、退出码 0；`KEEP_TMP_DIR` 目录权限 `drwx------`（0700），仅保留 `check-results.txt` 与 `gateway.log`，扫描 CLEAN，验证后已删除
+
+## 4. Negative verification
+
+### 4.1 Missing TEST_DATABASE_URL
+
+- Command: 本地 `.env` 已静默加载后 unset `TEST_DATABASE_URL`，执行 `./scripts/smoke/run-gateway-smoke.sh`
+- Exit code: 1
+- Output:
+
+```text
+FAIL SETUP_CONFIG missing required environment variable(s): TEST_DATABASE_URL
+SMOKE FAILED
+```
+
+### 4.2 APP_ENV=prod guard
+
+- Direct script invocation: `APP_ENV=prod ./scripts/smoke/run-gateway-smoke.sh` => exit code 1, output:
+
+```text
+FAIL SETUP_CONFIG refusing to run with APP_ENV=prod
+SMOKE FAILED
+```
+
+- Make entry: `APP_ENV=prod make smoke`（本地 `.env` 不覆盖调用者显式设置的 `APP_ENV`）=> make exit code 2（脚本退出码 1 经 make 转译），输出包含：
+
+```text
+FAIL SETUP_CONFIG refusing to run with APP_ENV=prod
+SMOKE FAILED
+```
+
+### 4.3 Wrong runtime credentials (gateway startup failure + trap cleanup)
+
+- Command: 在 shell 内用 Python 内存替换 runtime URL 凭据（不打印）后执行 `./scripts/smoke/run-gateway-smoke.sh`
+- Exit code: 1
+- Output（日志尾部为脚本 tolerant 模式脱敏摘要，重复请求行省略；仅保留关键行）：
+
+```text
+PASS SETUP_CONFIG environment validated
+PASS SETUP_BUILD built migrate, identityctl, gateway binaries
+PASS SETUP_DB_CREATE temporary database created
+PASS SETUP_MIGRATE schema_version=6 dirty=false
+PASS SETUP_IDENTITY synthetic app, sources, and api keys ready
+gateway-log tail (sanitized):
+  ts=2026-12-26T03:03:18.037+08:00 level=INFO msg=request_completed service=gateway req_id=b3a23aac5ef1afaa method=GET path=/ready status=503 duration_ms=4
+  ts=2026-12-26T03:03:18.166+08:00 level=INFO msg=request_completed service=gateway req_id=19cb0121072fbde8 method=GET path=/health status=200 duration_ms=0
+  ts=2026-12-26T03:03:18.180+08:00 level=ERROR msg=db_query_failed service=gateway req_id=3eb2a82fddc19d22 component=db event=db_query_failed duration_ms=4 error_class=sqlstate sqlstate=28P01
+  ts=2026-12-26T03:03:18.180+08:00 level=WARN msg=readiness_check_failed service=gateway req_id=3eb2a82fddc19d22 error_code=SERVICE_UNAVAILABLE status=503 method=GET path=/ready error_type=readiness_check_failed
+FAIL SETUP_GATEWAY_START gateway readiness timeout
+SMOKE FAILED
+```
+
+- Post-failure cleanup:
+  - gateway 进程：由脚本按记录的 PID 停止，无脚本启动进程残留
+  - temporary database: `SELECT count(*) FROM pg_database WHERE datname LIKE 'cairn_smoke_%'` => 0
+  - temporary directories: `/tmp/cairn-smoke.*` 与 `$TMPDIR/cairn-smoke.*` 均无残留
+
+### 4.4 Missing required tools
+
+- Command: `env -i PATH=/usr/bin:/bin HOME="$HOME" TEST_DATABASE_URL=placeholder GATEWAY_DATABASE_URL=placeholder /bin/bash scripts/smoke/run-gateway-smoke.sh`（受限 PATH 不含 `go` 与 `psql`；占位值不连接任何数据库）
+- Exit code: 1
+- Output:
+
+```text
+FAIL SETUP_CONFIG missing required tool(s): go psql
+SMOKE FAILED
+```
+
+- Side effects: 未创建临时库或临时目录（工具检查在任何本地资源创建前执行）
+
+- Missing `ps` only: 使用仅包装 PATH（保留 `go`/`curl`/`psql`/`python3`，移除 `ps`，临时 wrapper 验证后删除）执行 `./scripts/smoke/run-gateway-smoke.sh`；exit code 1，输出：
+
+```text
+FAIL SETUP_CONFIG missing required tool(s): ps
+SMOKE FAILED
+```
+
+- Side effects: 未创建临时库或临时目录。
+
+### 4.5 GRANT CONNECT failure after CREATE DATABASE (failure-path cleanup)
+
+- Command: 使用临时 fake `psql` wrapper（拦截 `GRANT CONNECT` 返回非零，其余透传真实 `psql`；wrapper 验证后删除）执行 `./scripts/smoke/run-gateway-smoke.sh`
+- Exit code: 1
+- Output:
+
+```text
+PASS SETUP_CONFIG environment validated
+PASS SETUP_BUILD built migrate, identityctl, gateway binaries
+FAIL SETUP_DB_CREATE grant connect on temporary database failed
+SMOKE FAILED
+```
+
+- Post-failure cleanup: 尽管 `CREATE DATABASE` 已成功、`SETUP_DB_CREATE` 未 PASS，EXIT trap 仍按建库尝试标记执行删除；`SELECT count(*) FROM pg_database WHERE datname LIKE 'cairn_smoke_%'` => 0；无 gateway 进程或临时目录残留。
+
+## 5. Cleanup confirmation after positive runs
+
+- Temporary database: `SELECT count(*) FROM pg_database WHERE datname LIKE 'cairn_smoke_%'` => 0
+- Temporary directories: `/tmp/cairn-smoke.*` 与 `$TMPDIR/cairn-smoke.*` 均无残留
+- Gateway lifecycle: `SIGTERM` exit code 0；日志出现 `server_stopped`；监听端口连接被拒绝（connection-refused）
+
+## 6. Gates and static checks
+
+2026-12-26 初次门禁复核（独立评审与修复前；发现 proposal 相对链接与 spec 长 Requirement 警告后已修复，下一节记录复核）：
+
+- `bash -n scripts/smoke/run-gateway-smoke.sh` => exit 0
+- `make docs-check` => OK（修复后复核见 6.1）
+- `make validate-spec` => 修复 proposal 链接与 `gateway-smoke/spec.md` 的 B3 Requirement 长度警告后，全部活跃 change valid
+- `openspec validate add-gateway-smoke --strict` => valid
+- `openspec validate add-im-capability-policy --strict` => valid
+- `make arch-check` => `ok github.com/MrBigPorter/cairn/go/test/architecture 1.487s`
+- `git diff --check` => 无输出，exit 0
+- 证据/报告脱敏扫描（数据库连接串、口令赋值、合成 API Key 前缀、授权头令牌、策略快照字段名、协程堆栈、Go 文件行号、合成主体/昵称/消息标记、私钥头）：全部 CLEAN
+
+### 6.1 独立评审修复后最终复核
+
+第一轮 fresh 独立评审（0 Critical / 3 Important / 9 Minor）后完成 Important 与相关 Minor 修复，并执行以下复核：
+
+- `bash -n scripts/smoke/run-gateway-smoke.sh` => exit 0
+- `make docs-check` => `docs-check: OK`，exit 0
+- `make validate-spec` => 全部活跃 change valid，exit 0
+- `openspec validate add-gateway-smoke --strict` => valid，exit 0
+- `openspec validate add-im-capability-policy --strict` => valid，exit 0
+- `make arch-check` => `ok github.com/MrBigPorter/cairn/go/test/architecture 1.423s`，exit 0
+- `git diff --check` => 无输出，exit 0
+- 证据/报告/任务文档脱敏扫描 => CLEAN
+- 修复后真实运行：`make smoke` 40 PASS / 0 FAIL、`SMOKE PASSED`、exit 0（见 §2，端口 `127.0.0.1:53739`）；`SMOKE_KEEP_TMP=1 make smoke` 见 §3；负向运行见 §4.1–§4.5；运行后 `cairn_smoke_*` 临时库计数 0、无临时目录残留。
+
+第二轮 fresh 独立评审结论：PASS，0 Critical / 0 Important / 3 Minor（文档计数/口径与代码基线描述；第一轮 Important 修复项 1–8 复核全部成立）。3 条 Minor 已修复（详见报告 §8.2），随后最终门禁复核：
+
+- `bash -n scripts/smoke/run-gateway-smoke.sh` => exit 0
+- `make docs-check` => `docs-check: OK`，exit 0
+- `make validate-spec` => 全部活跃 change valid，exit 0
+- `openspec validate add-gateway-smoke --strict` => valid，exit 0
+- `openspec validate add-im-capability-policy --strict` => valid，exit 0
+- `make arch-check` => `ok github.com/MrBigPorter/cairn/go/test/architecture`，exit 0
+- `git diff --check` => 无输出，exit 0
+- 证据/报告/任务文档脱敏扫描 => CLEAN（报告 §5.2：`SEC_LOG_REDACTION` 1 个 `gateway.log` + `SEC_ERROR_RESPONSES_REDACTED` 13 个文件，合计 14 个文件）
+
+### 6.2 Go 全量回归（未修改 Go 代码）
+
+- Command: 本地 `.env` 静默加载后执行 `make test`（`go test -race -count=1 ./...`）
+- Exit code: 0
+- 结果：`ok` 包 31 个、`[no test files]` 包 6 个、`FAIL` 包 0 个；`go/test/integration` 用时 23.608s
+- 说明：本轮未修改任何 Go 代码或 Go 测试；回归用于确认 `Makefile` 与文档改动未破坏既有 Go 基线。
+
+## 7. Archive record (2026-12-26)
+
+- User confirmation: 2026-12-26 用户确认 `6.2` 并同意归档 `add-gateway-smoke`。
+- Main spec synced: `openspec/specs/gateway-smoke/spec.md` 由 delta 生成（新 capability，仅含 ADDED）；保留 `## Purpose` 原文，`## ADDED Requirements` 改为 `## Requirements`；共 10 个 Requirement / 25 个 Scenario；无 delta 头；`openspec validate gateway-smoke --type spec` => `Specification 'gateway-smoke' is valid`（exit 0）。
+- Archived to: `openspec/changes/archive/2026-12-26-add-gateway-smoke/`（含 `.openspec.yaml`、`proposal.md`、`specs/gateway-smoke/spec.md`、`design.md`、`tasks.md`）。
+- Tasks status: 15/15 已勾选；`6.2` 已勾选并记录用户 2026-12-26 确认。
+- Archive link fix: 归档多一层目录后，归档 `design.md` 与 `proposal.md` 中指向 `docs/` 与 `openspec/specs/` 的相对链接由 `../../../` 修正为 `../../../../`；`../add-im-capability-policy` 修正为 `../../add-im-capability-policy`；随后 `make docs-check` 通过。
+- Docs synced: `docs/README.md`、`docs/testing.md`、`docs/changes/README.md`、`docs/current-task.md` 与测试报告均改为指向主 spec 与归档路径；报告 §8.2 第 13 条保留归档前评审 finding 原文路径作为历史记录。
+- Post-archive gates（脚本与 Go 代码未改动，未重跑 `make smoke`）：
+  - `bash -n scripts/smoke/run-gateway-smoke.sh` => exit 0
+  - `make docs-check` => `docs-check: OK`，exit 0
+  - `make validate-spec` => 全部活跃 change valid，exit 0
+  - `openspec validate gateway-smoke --type spec` => valid，exit 0
+  - `openspec validate add-im-capability-policy --strict` => valid，exit 0
+  - `make arch-check` => `ok github.com/MrBigPorter/cairn/go/test/architecture 1.506s`，exit 0
+  - `git diff --check` => 无输出，exit 0
+  - 证据/报告/任务文档脱敏扫描 => CLEAN
+- Not committed or pushed; no GitHub Actions workflow added; no Go code or Go test changed.

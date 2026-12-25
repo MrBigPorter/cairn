@@ -149,18 +149,24 @@ func (f *fakeMessageCommands) InsertMessage(ctx context.Context, input imdomain.
 	}, nil
 }
 
-type fakeSendPolicy struct {
-	log   *serviceCallLog
-	input imdomain.SendPolicyInput
-	calls int
-	err   error
+type fakeCapabilityPolicy struct {
+	log      *serviceCallLog
+	input    imdomain.CapabilityPolicyInput
+	decision imdomain.CapabilityPolicyDecision
+	calls    int
+	err      error
 }
 
-func (f *fakeSendPolicy) AuthorizeSend(ctx context.Context, input imdomain.SendPolicyInput) error {
-	f.log.add(ctx, "AuthorizeSend")
+func (f *fakeCapabilityPolicy) Authorize(ctx context.Context, input imdomain.CapabilityPolicyInput) (imdomain.CapabilityPolicyDecision, error) {
+	if f.log != nil {
+		f.log.add(ctx, "Authorize")
+	}
 	f.calls++
 	f.input = input
-	return f.err
+	if f.err != nil {
+		return imdomain.CapabilityPolicyDecision{}, f.err
+	}
+	return f.decision, nil
 }
 
 type fakeRecorder struct {
@@ -204,7 +210,7 @@ type messageServiceFixture struct {
 	conversations *fakeConversationQueries
 	messages      *fakeMessageCommands
 	transactor    *fakeServiceTransactor
-	policy        *fakeSendPolicy
+	policy        *fakeCapabilityPolicy
 	recorder      *fakeRecorder
 	clock         *fakeServiceClock
 	ids           *fakeServiceIDs
@@ -240,7 +246,7 @@ func newMessageServiceFixture(t *testing.T) *messageServiceFixture {
 			allocateSeq:         1,
 		},
 		transactor: &fakeServiceTransactor{},
-		policy:     &fakeSendPolicy{log: log},
+		policy:     &fakeCapabilityPolicy{log: log, decision: imdomain.CapabilityPolicyDecision{Allowed: true}},
 		recorder:   &fakeRecorder{log: log},
 		clock:      &fakeServiceClock{now: now},
 		ids:        &fakeServiceIDs{id: testMessageID},
@@ -272,6 +278,7 @@ func defaultSendInput() SendMessageInput {
 		IdempotencyKey: "send-key-1",
 		Type:           imdomain.MessageTypeText,
 		Content:        "hello",
+		PrincipalType:  imdomain.ParticipantTypeHuman,
 	}
 }
 
@@ -329,7 +336,7 @@ func TestSendMessage_CreatesMessageInTransactionOrder(t *testing.T) {
 		"FindConversation",
 		"FindMember",
 		"InsertIdempotency",
-		"AuthorizeSend",
+		"Authorize",
 		"AllocateSequence",
 		"InsertMessage",
 		"RecordMessageCreated",
@@ -354,12 +361,15 @@ func TestSendMessage_CreatesMessageInTransactionOrder(t *testing.T) {
 	if f.policy.calls != 1 {
 		t.Fatalf("policy calls = %d, want 1", f.policy.calls)
 	}
-	wantPolicy := imdomain.SendPolicyInput{
+	wantPolicy := imdomain.CapabilityPolicyInput{
 		AppID:            testAppID,
 		PrincipalID:      testPrincipalID,
 		ParticipantID:    testParticipantID,
+		PrincipalType:    imdomain.ParticipantTypeHuman,
 		ConversationID:   testConversationID,
+		ConversationRole: imdomain.MemberRoleMember,
 		ConversationType: imdomain.ConversationTypeGroup,
+		Feature:          imdomain.CapabilityFeatureMessageSend,
 		MessageType:      imdomain.MessageTypeText,
 	}
 	if f.policy.input != wantPolicy {
@@ -576,9 +586,9 @@ func TestSendMessage_ForbiddenPathsRollbackPlaceholder(t *testing.T) {
 		{
 			name: "policy denied",
 			configure: func(f *messageServiceFixture) {
-				f.policy.err = imdomain.ErrForbidden
+				f.policy.decision = imdomain.CapabilityPolicyDecision{Allowed: false, PolicyVersion: 1}
 			},
-			wantCalls: []string{"FindConversation", "FindMember", "InsertIdempotency", "AuthorizeSend"},
+			wantCalls: []string{"FindConversation", "FindMember", "InsertIdempotency", "Authorize"},
 		},
 	}
 	for _, tc := range tests {
@@ -660,7 +670,7 @@ func TestSendMessage_EventFailureReturnsErrorWithoutResult(t *testing.T) {
 		"FindConversation",
 		"FindMember",
 		"InsertIdempotency",
-		"AuthorizeSend",
+		"Authorize",
 		"AllocateSequence",
 		"InsertMessage",
 		"RecordMessageCreated",

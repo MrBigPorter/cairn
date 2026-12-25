@@ -960,3 +960,27 @@ func TestExchangeService_RecordRejectionAuditsWithoutRequestFields(t *testing.T)
 		t.Fatalf("rejection audit leaked request fields: %+v", record.Fields)
 	}
 }
+
+// Req: 策略管理授权与租户隔离
+// Type: positive
+func TestExchangeService_DefaultKnownScopesAllowIMAdmin(t *testing.T) {
+	h := newExchangeHarness(t, nil)
+	h.identities.seedApp(activeApp(testAppOne, "joymini"))
+	key := testAPIKey("adminone")
+	h.keys.seed(key, testAppOne, []string{identitydomain.ScopeIM, identitydomain.ScopeIMAdmin}, identitydomain.APIKeyStatusActive)
+	h.sources.seed(testAppOne, "joymini", "user")
+
+	input := validExchangeInput(key)
+	input.Scopes = []string{identitydomain.ScopeIM, identitydomain.ScopeIMAdmin}
+	result, err := h.service.Exchange(context.Background(), input)
+	if err != nil {
+		t.Fatalf("Exchange() error = %v", err)
+	}
+	if len(result.Token.Scopes) != 2 || result.Token.Scopes[0] != identitydomain.ScopeIM ||
+		result.Token.Scopes[1] != identitydomain.ScopeIMAdmin {
+		t.Fatalf("token scopes = %v, want [im im_admin]", result.Token.Scopes)
+	}
+	if result.ParticipantID == "" {
+		t.Fatal("admin key including im scope must provision participant")
+	}
+}

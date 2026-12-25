@@ -250,6 +250,9 @@ func TestProvisioningService_RejectsMalformedKeyInputsAndGeneratorFailures(t *te
 	if _, err := service.IssueAPIKey(ctx, "joymini", "key", []string{identitydomain.ScopeIM, identitydomain.ScopeIM}); !errors.Is(err, identitydomain.ErrInvalidIdentityInput) {
 		t.Fatalf("IssueAPIKey(duplicate scope) error = %v, want ErrInvalidIdentityInput", err)
 	}
+	if _, err := service.IssueAPIKey(ctx, "joymini", "key", []string{identitydomain.ScopeIMAdmin}); !errors.Is(err, identitydomain.ErrInvalidIdentityInput) {
+		t.Fatalf("IssueAPIKey(im_admin without im) error = %v, want ErrInvalidIdentityInput", err)
+	}
 	if _, err := service.IssueAPIKey(ctx, "JoyMini", "key", []string{identitydomain.ScopeIM}); !errors.Is(err, identitydomain.ErrInvalidIdentityInput) {
 		t.Fatalf("IssueAPIKey(invalid app code) error = %v, want ErrInvalidIdentityInput", err)
 	}
@@ -346,5 +349,21 @@ func TestNewProvisioningService_RejectsMissingRepositoryAndInvalidKnownScopes(t 
 		KnownScopes: []string{identitydomain.ScopeIM, identitydomain.ScopeIM},
 	}); err == nil {
 		t.Fatal("NewProvisioningService() accepted duplicate known scope")
+	}
+}
+
+// Req: 策略管理授权与租户隔离
+// Type: positive
+func TestProvisioningService_DefaultKnownScopesAllowIMAdmin(t *testing.T) {
+	repo := &fakeProvisioningRepo{}
+	service := newProvisioningService(t, repo, nil)
+	issued, err := service.IssueAPIKey(context.Background(), "joymini", "admin-client",
+		[]string{identitydomain.ScopeIM, identitydomain.ScopeIMAdmin})
+	if err != nil {
+		t.Fatalf("IssueAPIKey() error = %v", err)
+	}
+	if len(issued.APIKey.Scopes) != 2 || issued.APIKey.Scopes[0] != identitydomain.ScopeIM ||
+		issued.APIKey.Scopes[1] != identitydomain.ScopeIMAdmin {
+		t.Fatalf("issued scopes = %v, want [im im_admin]", issued.APIKey.Scopes)
 	}
 }

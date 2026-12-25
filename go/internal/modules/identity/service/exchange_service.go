@@ -114,7 +114,9 @@ func NewExchangeService(deps ExchangeDependencies) (*ExchangeService, error) {
 
 func normalizeKnownScopes(configured []string) (map[string]struct{}, error) {
 	if configured == nil {
-		configured = []string{identitydomain.ScopeIM}
+		// Default to the IM business scope plus the explicit admin scope so
+		// operators can issue and exchange im_admin API keys through identityctl.
+		configured = []string{identitydomain.ScopeIM, identitydomain.ScopeIMAdmin}
 	}
 	if len(configured) == 0 {
 		return nil, fmt.Errorf("identity service: at least one known scope is required")

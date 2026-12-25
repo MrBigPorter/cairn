@@ -117,7 +117,7 @@ func TestIMMessaging_HTTPRejectsInvalidRequestsWithoutResidue(t *testing.T) {
 	unknownParticipantID := newTestUUID(t, env.pool)
 	unknownConversationID := newTestUUID(t, env.pool)
 
-	env.policy.SetDecision(func(_ context.Context, input imdomain.SendPolicyInput) error {
+	env.policy.SetDecision(func(_ context.Context, input imdomain.CapabilityPolicyInput) error {
 		if input.ConversationID == group.ID {
 			return imdomain.ErrForbidden
 		}

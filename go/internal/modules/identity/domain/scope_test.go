@@ -13,6 +13,7 @@ func TestValidScope(t *testing.T) {
 		want  bool
 	}{
 		{ScopeIM, true},
+		{ScopeIMAdmin, true},
 		{"ai", true},
 		{"", false},
 		{"IM", false},

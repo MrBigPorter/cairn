@@ -408,7 +408,9 @@ func TestConcurrentDirectGetOrCreate(t *testing.T) {
 			conversation, err := pools[i%len(pools)].conversationService.GetOrCreateDirectConversation(
 				t.Context(), serviceim.GetOrCreateDirectConversationInput{
 					AppID:               env.appID,
+					PrincipalID:         caller.PrincipalID,
 					ParticipantID:       caller.ParticipantID,
+					PrincipalType:       imdomain.ParticipantTypeHuman,
 					TargetParticipantID: target.ParticipantID,
 				})
 			if err != nil {

@@ -275,8 +275,12 @@ func TestIdentityMigration_DownAndReapply(t *testing.T) {
 			t.Fatalf("migration did not create table %s", table)
 		}
 	}
-	if err := database.MigrateDownSteps(dbURL, gatewaymigrations.Files, 2); err != nil {
-		t.Fatalf("MigrateDownSteps(2) error = %v", err)
+	latest, err := gatewaymigrations.LatestVersion()
+	if err != nil {
+		t.Fatalf("LatestVersion() error = %v", err)
+	}
+	if err := database.MigrateDownSteps(dbURL, gatewaymigrations.Files, latest); err != nil {
+		t.Fatalf("MigrateDownSteps(%d) error = %v", latest, err)
 	}
 	for _, table := range identityTables {
 		if tableExists(t, pool, table) {

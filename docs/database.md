@@ -18,13 +18,16 @@
 
 | 模块 | 拥有服务 / 数据库 | 迁移目录 | 表范围（当前或规划） |
 |---|---|---|---|
-| `identity` | gateway / `cairn_gateway` | `go/migrations/gateway/` | `apps`、`api_keys`、`app_identity_sources`、`accounts`、`external_identities`、`principals`（平台身份与访问控制） |
-| `im` | gateway / `cairn_gateway` | `go/migrations/gateway/` | B1：`participants`（IM 参与者投影）；B2 五表：`conversations`、`conversation_members`、`conversation_sequences`、`messages`、`message_idempotency`，均由 `im` 模块独占读写，`app_id` 隔离且禁止跨模块 JOIN/直读；B3–B7 策略/outbox/群生命周期/动作已读/附件表待后续登记 |
+| `identity` | gateway / `cairn_gateway` | `go/migrations/gateway/` | `apps`、`api_keys`（`scopes` 约束允许 `im`/`im_admin`，`0006_identity_admin_scope`）、`app_identity_sources`、`accounts`、`external_identities`、`principals`（平台身份与访问控制） |
+| `im` | gateway / `cairn_gateway` | `go/migrations/gateway/` | B1：`participants`（IM 参与者投影）；B2 五表：`conversations`、`conversation_members`、`conversation_sequences`、`messages`、`message_idempotency`；B3 两表：`im_capability_policy_versions`、`im_capability_policy_heads`（均按 `app_id` 隔离）；以上均由 `im` 模块独占读写，禁止跨模块 JOIN/直读；B4–B7 outbox/群生命周期/动作已读/附件表待后续登记 |
 
 - **IM B2 五表权限与不变式**（`0003_im_messaging_baseline`）：`conversations`、`conversation_members`、`conversation_sequences` 运行时角色 `cairn_runtime` 仅 `SELECT/INSERT/UPDATE`（无 `DELETE`/DDL）；`messages`、`message_idempotency` 为 append-only，运行角色仅 `SELECT/INSERT`（无 `UPDATE/DELETE`/DDL）；迁移角色负责建表、约束与授权，生产只执行 `golang-migrate`。消息按 `(conversation_id, seq)` 唯一、同会话单调递增，`message_idempotency` 以 `(app_id, principal_id, operation, idempotency_key_hash)` 为作用域并仅存哈希；会话、成员与消息所属会话由含 `app_id` 的复合外键保证同 app；消息发送者经 `(conversation_id, sender_participant_id)` 引用成员，同 app 一致性由会话与成员的复合外键传递保证。
+- **IM B3 能力策略权限与不变式**（`0005_im_capability_policy_baseline`）：`im_capability_policy_versions` 以 `(app_id, version)` 为主键，为 append-only 不可变快照，运行时角色 `cairn_runtime` 仅 `SELECT/INSERT`（无 `UPDATE/DELETE`/DDL）；`im_capability_policy_heads` 以 `app_id` 为主键并通过 `(app_id, current_version)` 复合外键引用同 app 版本行，运行时角色仅 `SELECT/INSERT/UPDATE`（无 `DELETE`/DDL）。版本快照 `snapshot` 为 JSON object 且 `pg_column_size <= 65536`，`snapshot_hash` 固定 32 字节；操作者三元组（`created_by_principal_id`/`created_by_principal_type`/`request_id`）全空表示系统基线、全非空表示操作者更新，`request_id` 1–128 字符且去首尾空白/无控制字符。
+- **identity 管理 scope**（`0006_identity_admin_scope`）：`api_keys_scopes_chk` 放宽为 `scopes <@ ARRAY['im','im_admin']`；down 迁移先删除仅含 `im_admin`（不含 `im`）的不可用 key，并将混合 key 的 `im_admin` 移除后再恢复原约束。
+- **audit `audit_events` 权限与不变式**（`0004_audit_events_baseline`，归 `audit` 模块，gateway 库）：append-only，运行时角色仅 `SELECT/INSERT`（无 `UPDATE/DELETE`/DDL）；`metadata` 必须为 JSON object；操作者 `actor_principal_id`/`actor_principal_type` 成对为空或成对非空，主体类型限定五类；`request_id` 1–128 字符且去首尾空白/无控制字符；索引 `(app_id, created_at DESC)` 与 `(app_id, event_type, created_at DESC)`。
 | `conversation` | gateway / `cairn_gateway` | `go/migrations/gateway/` | 规划 I6：会话状态、审批、转人工、流式状态 |
 | `task` | 对应拥有服务（gateway/toolservice/ragservice） | 对应 `go/migrations/<service>/` | 规划 I8：长任务、进度、租约 |
-| `audit` | 各服务自有 | 对应 `go/migrations/<service>/` | 各服务 `audit_events` 审计表（append-only） |
+| `audit` | 各服务自有 | 对应 `go/migrations/<service>/` | 各服务 `audit_events` 审计表（append-only；gateway 库已由 `0004_audit_events_baseline` 落地） |
 | `tool` | toolservice / `cairn_toolservice` | `go/migrations/toolservice/` | 规划 I5：工具索引/文件索引、幂等（不含 `audit_events`） |
 | `rag` | ragservice / `cairn_ragservice` | `go/migrations/ragservice/` | 规划 I7/I7.5：文档/版本/chunk/向量代际/任务/资产元数据（不含 `audit_events`） |
 

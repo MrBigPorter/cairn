@@ -41,18 +41,19 @@ func (f *fakeParticipantReader) FindParticipantByID(_ context.Context, appID, pa
 	return f.projection, f.found, f.err
 }
 
-type fakeSendPolicy struct {
-	called bool
-	input  SendPolicyInput
-	ctxVal any
-	err    error
+type fakeCapabilityPolicy struct {
+	called   bool
+	input    CapabilityPolicyInput
+	ctxVal   any
+	decision CapabilityPolicyDecision
+	err      error
 }
 
-func (f *fakeSendPolicy) AuthorizeSend(ctx context.Context, input SendPolicyInput) error {
+func (f *fakeCapabilityPolicy) Authorize(ctx context.Context, input CapabilityPolicyInput) (CapabilityPolicyDecision, error) {
 	f.called = true
 	f.input = input
 	f.ctxVal = ctx.Value(portsTestContextKey("marker"))
-	return f.err
+	return f.decision, f.err
 }
 
 type fakeMessageEventRecorder struct {
@@ -76,7 +77,7 @@ func TestDomainPorts_NeutralContractsAndFakes(t *testing.T) {
 		_ Clock                = fakeClock{}
 		_ Clock                = SystemClock{}
 		_ UUIDv7Generator      = fakeUUIDv7Generator{}
-		_ SendPolicy           = (*fakeSendPolicy)(nil)
+		_ CapabilityPolicy     = (*fakeCapabilityPolicy)(nil)
 		_ MessageEventRecorder = (*fakeMessageEventRecorder)(nil)
 		_ ParticipantReader    = (*fakeParticipantReader)(nil)
 	)
@@ -106,21 +107,26 @@ func TestDomainPorts_NeutralContractsAndFakes(t *testing.T) {
 	}
 
 	ctx := context.WithValue(context.Background(), portsTestContextKey("marker"), "trace-1")
-	policyInput := SendPolicyInput{
+	policyInput := CapabilityPolicyInput{
 		AppID:            "app-1",
 		PrincipalID:      "principal-1",
 		ParticipantID:    "participant-1",
+		PrincipalType:    ParticipantTypeHuman,
 		ConversationID:   "conversation-1",
+		ConversationRole: "member",
 		ConversationType: ConversationTypeGroup,
+		Feature:          CapabilityFeatureMessageSend,
 		MessageType:      MessageTypeText,
 	}
-	policyErr := ErrForbidden
-	policy := &fakeSendPolicy{err: policyErr}
-	if err := policy.AuthorizeSend(ctx, policyInput); !errors.Is(err, policyErr) {
-		t.Fatalf("fake SendPolicy error = %v, want %v", err, policyErr)
+	policyErr := ErrServiceUnavailable
+	policyDecision := CapabilityPolicyDecision{Allowed: false, PolicyVersion: 1}
+	policy := &fakeCapabilityPolicy{decision: policyDecision, err: policyErr}
+	decision, err := policy.Authorize(ctx, policyInput)
+	if !errors.Is(err, policyErr) || decision != policyDecision {
+		t.Fatalf("fake CapabilityPolicy = (%+v, %v), want (%+v, %v)", decision, err, policyDecision, policyErr)
 	}
 	if !policy.called || policy.ctxVal != "trace-1" || !reflect.DeepEqual(policy.input, policyInput) {
-		t.Fatalf("fake SendPolicy captured called=%v ctxVal=%v input=%+v", policy.called, policy.ctxVal, policy.input)
+		t.Fatalf("fake CapabilityPolicy captured called=%v ctxVal=%v input=%+v", policy.called, policy.ctxVal, policy.input)
 	}
 
 	event := MessageCreatedEvent{

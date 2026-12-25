@@ -3,6 +3,7 @@ package integration_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -104,34 +105,40 @@ func (r *imTestRecorder) Len() int {
 	return len(r.events)
 }
 
-// imTestPolicy is a configurable SendPolicy fake for integration tests.
+// imTestPolicy is a configurable CapabilityPolicy fake for integration tests.
 type imTestPolicy struct {
 	mu       sync.Mutex
-	calls    []imdomain.SendPolicyInput
-	decision func(context.Context, imdomain.SendPolicyInput) error
+	calls    []imdomain.CapabilityPolicyInput
+	decision func(context.Context, imdomain.CapabilityPolicyInput) error
 }
 
-func (p *imTestPolicy) AuthorizeSend(ctx context.Context, input imdomain.SendPolicyInput) error {
+func (p *imTestPolicy) Authorize(ctx context.Context, input imdomain.CapabilityPolicyInput) (imdomain.CapabilityPolicyDecision, error) {
 	p.mu.Lock()
 	p.calls = append(p.calls, input)
 	decision := p.decision
 	p.mu.Unlock()
 	if decision == nil {
-		return nil
+		return imdomain.CapabilityPolicyDecision{Allowed: true, PolicyVersion: 1}, nil
 	}
-	return decision(ctx, input)
+	if err := decision(ctx, input); err != nil {
+		if errors.Is(err, imdomain.ErrForbidden) {
+			return imdomain.CapabilityPolicyDecision{Allowed: false, PolicyVersion: 1}, nil
+		}
+		return imdomain.CapabilityPolicyDecision{}, err
+	}
+	return imdomain.CapabilityPolicyDecision{Allowed: true, PolicyVersion: 1}, nil
 }
 
-func (p *imTestPolicy) SetDecision(decision func(context.Context, imdomain.SendPolicyInput) error) {
+func (p *imTestPolicy) SetDecision(decision func(context.Context, imdomain.CapabilityPolicyInput) error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.decision = decision
 }
 
-func (p *imTestPolicy) Calls() []imdomain.SendPolicyInput {
+func (p *imTestPolicy) Calls() []imdomain.CapabilityPolicyInput {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return append([]imdomain.SendPolicyInput(nil), p.calls...)
+	return append([]imdomain.CapabilityPolicyInput(nil), p.calls...)
 }
 
 // imServiceStack groups one independent set of IM repository and service
@@ -155,7 +162,7 @@ type imMessagingEnvOptions struct {
 	actorCount int
 	now        time.Time
 	poolConfig func(*config.DatabaseConfig)
-	policy     imdomain.SendPolicy
+	policy     imdomain.CapabilityPolicy
 	recorder   imdomain.MessageEventRecorder
 }
 
@@ -228,7 +235,7 @@ func newIMMessagingEnv(t *testing.T, opts imMessagingEnvOptions) *imMessagingEnv
 	if opts.recorder != nil {
 		recorder = opts.recorder
 	}
-	var policy imdomain.SendPolicy = env.policy
+	var policy imdomain.CapabilityPolicy = env.policy
 	if opts.policy != nil {
 		policy = opts.policy
 	}
@@ -238,7 +245,7 @@ func newIMMessagingEnv(t *testing.T, opts imMessagingEnvOptions) *imMessagingEnv
 
 func (e *imMessagingEnv) buildStack(
 	pool *integrationDB,
-	policy imdomain.SendPolicy,
+	policy imdomain.CapabilityPolicy,
 	recorder imdomain.MessageEventRecorder,
 ) *imServiceStack {
 	participants := imrepo.NewParticipantRepository(pool.gorm)
@@ -258,7 +265,7 @@ func (e *imMessagingEnv) buildStack(
 		histories:     histories,
 		transactor:    transactor,
 		conversationService: serviceim.NewConversationService(
-			participants, conversations, creation, queries, transactor, e.clock, e.ids,
+			participants, conversations, creation, queries, transactor, policy, e.clock, e.ids,
 		),
 		messageService: serviceim.NewMessageService(
 			messages, queries, transactor, policy, recorder, e.clock, e.ids,
@@ -285,7 +292,9 @@ func (e *imMessagingEnv) createDirectConversation(
 	t.Helper()
 	conversation, err := stack.conversationService.GetOrCreateDirectConversation(t.Context(), serviceim.GetOrCreateDirectConversationInput{
 		AppID:               e.appID,
+		PrincipalID:         caller.PrincipalID,
 		ParticipantID:       caller.ParticipantID,
+		PrincipalType:       imdomain.ParticipantTypeHuman,
 		TargetParticipantID: target.ParticipantID,
 	})
 	if err != nil {
@@ -307,7 +316,9 @@ func (e *imMessagingEnv) createGroupConversation(
 	}
 	conversation, err := stack.conversationService.CreateConversation(t.Context(), serviceim.CreateConversationInput{
 		AppID:                e.appID,
+		PrincipalID:          caller.PrincipalID,
 		ParticipantID:        caller.ParticipantID,
+		PrincipalType:        imdomain.ParticipantTypeHuman,
 		Type:                 imdomain.ConversationTypeGroup,
 		Name:                 stringPointer("Test Group"),
 		MemberParticipantIDs: memberIDs,
@@ -328,6 +339,7 @@ func (e *imMessagingEnv) sendText(
 		AppID:          e.appID,
 		PrincipalID:    actor.PrincipalID,
 		ParticipantID:  actor.ParticipantID,
+		PrincipalType:  imdomain.ParticipantTypeHuman,
 		ConversationID: conversationID,
 		IdempotencyKey: idempotencyKey,
 		Type:           imdomain.MessageTypeText,

@@ -153,10 +153,12 @@ curl -sS http://127.0.0.1:8080/<受保护业务路由> \
 make test-go             # 全部 Go 测试；缺少 TEST_DATABASE_URL 时集成用例显式跳过
 make test-integration    # 仅 PostgreSQL 集成测试；要求 TEST_DATABASE_URL，缺失直接失败
 TEST_DATABASE_URL='postgres://cairn_migrator:...@127.0.0.1:55432/cairn_gateway?sslmode=disable' make test
+make smoke               # 真实进程冒烟基线；要求 TEST_DATABASE_URL（可建库）与 GATEWAY_DATABASE_URL（runtime 角色），缺一失败
 ```
 
 - 集成测试在 `TEST_DATABASE_URL` 指向的 PostgreSQL 17 实例上为每个用例创建并清理临时数据库，执行正式迁移并验证 schema 版本/dirty、连接池会话参数、down/up 与失败注入；不连接开发库的数据表。
 - `make test-go` 不把缺失外部数据库当通过：缺少环境时集成包显式 skip；门禁请用 `make test` 或 `make test-integration`（缺少 `TEST_DATABASE_URL` 必须失败）。
+- `make smoke` 在 `.env` 存在时静默加载后执行 `scripts/smoke/run-gateway-smoke.sh`：独立构建三个二进制、创建随机临时库并迁移、发放合成身份、用随机端口与随机签名密钥启动 gateway，验证 B1/B2/B3 基线、真实 `SIGTERM` 优雅退出与清理；不依赖 Docker compose 或固定端口，适合 CI。检查清单、CI 运行契约与扩展步骤见 [testing.md](testing.md) 第五–七节。
 - 类型检查与静态检查：
 
 ```bash

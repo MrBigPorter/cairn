@@ -14,7 +14,9 @@
 | 外部依赖 | fake + compose 集成 | LLM/embedding/rerank/vision mock、工具服务、PostgreSQL、R2 内存 fake/S3 兼容 endpoint | 单测一律 fake；真实服务只在集成/e2e |
 | 迁移 | migration runner + schema 断言 | up/down/重复执行/回填/索引 | `go/migrations/<service>/` 对应测试 |
 | 基准 | `go test -bench` / pytest benchmark | 性能敏感路径 | 按需，产物不入 CI |
-| 冒烟/e2e | mock e2e 脚本/`make e2e` | 端到端业务流 | `tests/e2e/` 或 `scripts/` |
+| 冒烟/e2e | mock e2e 脚本/`make e2e`；真实进程冒烟 `make smoke` | mock e2e 验证端到端业务流（外部依赖用 fake）；真实进程冒烟用独立二进制、真实端口、真实 PostgreSQL 17 临时库与真实 OS 信号验证网关基线（见 [testing.md](../testing.md) 第五–七节） | `tests/e2e/`；真实进程冒烟 `scripts/smoke/run-gateway-smoke.sh` |
+
+每个新增或改变网关对外行为（HTTP、SSE、长连接、进程生命周期、启动配置）的 change MUST 扩展同一真实进程冒烟基线 `scripts/smoke/run-gateway-smoke.sh`，在其 `tasks.md` 测试矩阵/证据表与测试报告中列出新增检查 ID 与 `make smoke` 真实输出，作为完成定义的一部分；不得另起互不回归的冒烟脚本。真实进程冒烟与 Go 集成测试互补，不替代并发、故障注入、数据量、契约与迁移测试。待 I5 `make verify` 落地后，`make smoke` MUST 纳入 `make verify` 或 CI 同等门禁。
 
 ## 2. 通用写法与断言
 

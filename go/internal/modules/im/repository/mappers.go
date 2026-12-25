@@ -1,6 +1,7 @@
 package imrepo
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -80,6 +81,45 @@ func messageFromModel(row model.Message) imdomain.Message {
 		Meta:                meta,
 		CreatedAt:           row.CreatedAt.UTC(),
 	}
+}
+
+func capabilityPolicyVersionFromModel(row model.CapabilityPolicyVersion) (imdomain.CapabilityPolicyVersionRecord, error) {
+	if len(row.SnapshotHash) != 32 {
+		return imdomain.CapabilityPolicyVersionRecord{}, imPersistenceError("decode capability policy snapshot hash")
+	}
+	var snapshot imdomain.CapabilityPolicySnapshot
+	if err := json.Unmarshal(row.Snapshot, &snapshot); err != nil {
+		return imdomain.CapabilityPolicyVersionRecord{}, imPersistenceError("decode capability policy snapshot")
+	}
+	var hash [32]byte
+	copy(hash[:], row.SnapshotHash)
+
+	var principalID *string
+	if row.CreatedByPrincipalID != nil {
+		value := row.CreatedByPrincipalID.String()
+		principalID = &value
+	}
+	var principalType *imdomain.ParticipantType
+	if row.CreatedByPrincipalType != nil {
+		value := imdomain.ParticipantType(*row.CreatedByPrincipalType)
+		principalType = &value
+	}
+	var requestID *string
+	if row.RequestID != nil {
+		value := *row.RequestID
+		requestID = &value
+	}
+
+	return imdomain.CapabilityPolicyVersionRecord{
+		AppID:                  row.AppID.String(),
+		Version:                row.Version,
+		Snapshot:               snapshot,
+		SnapshotHash:           hash,
+		CreatedByPrincipalID:   principalID,
+		CreatedByPrincipalType: principalType,
+		RequestID:              requestID,
+		CreatedAt:              row.CreatedAt.UTC(),
+	}, nil
 }
 
 func idempotencyRecordFromModel(row model.MessageIdempotency) imdomain.MessageIdempotencyRecord {

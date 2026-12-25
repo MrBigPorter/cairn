@@ -36,7 +36,9 @@ func (req createConversationRequest) validate() error {
 func (req createConversationRequest) toInput(identity requestcontext.Identity) serviceim.CreateConversationInput {
 	input := serviceim.CreateConversationInput{
 		AppID:                identity.AppID,
+		PrincipalID:          identity.PrincipalID,
 		ParticipantID:        identity.ParticipantID,
+		PrincipalType:        imdomain.ParticipantType(identity.PrincipalType),
 		Type:                 req.Type,
 		MemberParticipantIDs: append([]string(nil), req.MemberParticipantIDs...),
 	}
@@ -67,7 +69,9 @@ func (req directConversationRequest) validate() error {
 func (req directConversationRequest) toInput(identity requestcontext.Identity) serviceim.GetOrCreateDirectConversationInput {
 	return serviceim.GetOrCreateDirectConversationInput{
 		AppID:               identity.AppID,
+		PrincipalID:         identity.PrincipalID,
 		ParticipantID:       identity.ParticipantID,
+		PrincipalType:       imdomain.ParticipantType(identity.PrincipalType),
 		TargetParticipantID: req.TargetParticipantID,
 	}
 }

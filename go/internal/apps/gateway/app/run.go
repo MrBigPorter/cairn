@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	auditadapter "github.com/MrBigPorter/cairn/go/internal/modules/audit/adapter"
+	auditrepo "github.com/MrBigPorter/cairn/go/internal/modules/audit/repository"
 	identitydomain "github.com/MrBigPorter/cairn/go/internal/modules/identity/domain"
 	identityhandler "github.com/MrBigPorter/cairn/go/internal/modules/identity/handler"
 	identityrepo "github.com/MrBigPorter/cairn/go/internal/modules/identity/repository"
@@ -154,12 +155,26 @@ func BuildServerOptions(cfg config.Config, db *gorm.DB) (ServerOptions, error) {
 	transactor := imrepo.NewTransactor(db)
 	clock := imdomain.SystemClock{}
 	ids := imadapter.NewUUIDv7Generator()
+	policyAdminAuthorizer, err := serviceim.NewScopePolicyAdminAuthorizer()
+	if err != nil {
+		return ServerOptions{}, err
+	}
+	auditEvents := auditrepo.NewAuditEventRepository(db)
+	policyAudit := auditadapter.NewPolicyAuditAdapter(auditEvents)
+	capabilityPolicyService := serviceim.NewCapabilityPolicyService(
+		imrepo.NewCapabilityPolicyRepository(db),
+		transactor,
+		policyAudit,
+		policyAdminAuthorizer,
+		clock,
+	)
 	conversationService := serviceim.NewConversationService(
 		participantRepository,
 		imrepo.NewConversationRepository(db),
 		imrepo.NewConversationCreationRepository(db),
 		conversationQueries,
 		transactor,
+		capabilityPolicyService,
 		clock,
 		ids,
 	)
@@ -167,7 +182,7 @@ func BuildServerOptions(cfg config.Config, db *gorm.DB) (ServerOptions, error) {
 		imrepo.NewMessageRepository(db),
 		conversationQueries,
 		transactor,
-		serviceim.AllowAllSendPolicy{},
+		capabilityPolicyService,
 		serviceim.NoopMessageEventRecorder{},
 		clock,
 		ids,
@@ -177,6 +192,7 @@ func BuildServerOptions(cfg config.Config, db *gorm.DB) (ServerOptions, error) {
 		conversationQueries,
 	)
 	imHandler := imhandler.NewHandler(conversationService, messageService, historyService)
+	policyHandler := imhandler.NewCapabilityPolicyHandler(capabilityPolicyService, policyAdminAuthorizer)
 
 	return ServerOptions{
 		TokenExchanger: exchanger,
@@ -184,6 +200,7 @@ func BuildServerOptions(cfg config.Config, db *gorm.DB) (ServerOptions, error) {
 		ProtectedRoutes: []func(*gin.RouterGroup){
 			func(group *gin.RouterGroup) {
 				imHandler.Register(group)
+				policyHandler.Register(group)
 			},
 		},
 	}, nil

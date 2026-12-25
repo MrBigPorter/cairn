@@ -126,6 +126,10 @@ func tableColumnNames(t *testing.T, pool *integrationDB, table string) []string 
 func TestIMB2MigrationUpDownUp(t *testing.T) {
 	dbURL, pool := setupIMB2MigrationDatabase(t)
 	ctx := context.Background()
+	latest, err := gatewaymigrations.LatestVersion()
+	if err != nil {
+		t.Fatalf("LatestVersion() error = %v", err)
+	}
 
 	assertVersion := func(wantVersion int, wantDirty bool) {
 		t.Helper()
@@ -139,7 +143,7 @@ func TestIMB2MigrationUpDownUp(t *testing.T) {
 		}
 	}
 
-	assertVersion(3, false)
+	assertVersion(latest, false)
 	for _, table := range imMessagingTables {
 		if !tableExists(t, pool, table) {
 			t.Fatalf("migration did not create table %s", table)
@@ -174,8 +178,8 @@ func TestIMB2MigrationUpDownUp(t *testing.T) {
 	if err := database.MigrateUp(dbURL, gatewaymigrations.Files); err != nil {
 		t.Fatalf("idempotent MigrateUp() error = %v", err)
 	}
-	if err := database.MigrateDownSteps(dbURL, gatewaymigrations.Files, 1); err != nil {
-		t.Fatalf("MigrateDownSteps(1) error = %v", err)
+	if err := database.MigrateDownSteps(dbURL, gatewaymigrations.Files, latest-2); err != nil {
+		t.Fatalf("MigrateDownSteps(%d) error = %v", latest-2, err)
 	}
 	assertVersion(2, false)
 	for _, table := range imMessagingTables {
@@ -195,7 +199,7 @@ func TestIMB2MigrationUpDownUp(t *testing.T) {
 	if err := database.MigrateUp(dbURL, gatewaymigrations.Files); err != nil {
 		t.Fatalf("MigrateUp() after down error = %v", err)
 	}
-	assertVersion(3, false)
+	assertVersion(latest, false)
 	for _, table := range imMessagingTables {
 		if !tableExists(t, pool, table) {
 			t.Fatalf("re-up migration did not recreate table %s", table)
@@ -721,7 +725,12 @@ func TestIMB2MigrationFailureLeavesNoPartialSchemaAndRecoversDirty(t *testing.T)
 	if err := database.MigrateUp(dbURL, gatewaymigrations.Files); err != nil {
 		t.Fatalf("MigrateUp() after dirty recovery error = %v", err)
 	}
-	if err := probe.Check(ctx); err != nil {
+	latest, err := gatewaymigrations.LatestVersion()
+	if err != nil {
+		t.Fatalf("LatestVersion() error = %v", err)
+	}
+	recoveredProbe := database.NewSchemaProbe(pool.gorm, latest)
+	if err := recoveredProbe.Check(ctx); err != nil {
 		t.Fatalf("probe after dirty recovery = %v, want nil", err)
 	}
 	for _, table := range imMessagingTables {

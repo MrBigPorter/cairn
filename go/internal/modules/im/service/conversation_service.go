@@ -13,7 +13,9 @@ import (
 // TargetParticipantID is the peer to resolve or create the conversation with.
 type GetOrCreateDirectConversationInput struct {
 	AppID               string
+	PrincipalID         string
 	ParticipantID       string
+	PrincipalType       imdomain.ParticipantType
 	TargetParticipantID string
 }
 
@@ -22,7 +24,9 @@ type GetOrCreateDirectConversationInput struct {
 // conversation creator.
 type CreateConversationInput struct {
 	AppID                string
+	PrincipalID          string
 	ParticipantID        string
+	PrincipalType        imdomain.ParticipantType
 	Type                 imdomain.ConversationType
 	Name                 *string
 	ExternalRef          *imdomain.ExternalReference
@@ -77,6 +81,7 @@ type ConversationService struct {
 	creator       imdomain.ConversationCreator
 	queries       imdomain.ConversationQueryReader
 	transactor    imdomain.Transactor
+	policy        imdomain.CapabilityPolicy
 	clock         imdomain.Clock
 	ids           imdomain.UUIDv7Generator
 }
@@ -89,6 +94,7 @@ func NewConversationService(
 	creator imdomain.ConversationCreator,
 	queries imdomain.ConversationQueryReader,
 	transactor imdomain.Transactor,
+	policy imdomain.CapabilityPolicy,
 	clock imdomain.Clock,
 	ids imdomain.UUIDv7Generator,
 ) *ConversationService {
@@ -98,6 +104,7 @@ func NewConversationService(
 		creator:       creator,
 		queries:       queries,
 		transactor:    transactor,
+		policy:        policy,
 		clock:         clock,
 		ids:           ids,
 	}
@@ -134,6 +141,21 @@ func (s *ConversationService) GetOrCreateDirectConversation(ctx context.Context,
 	now := s.clock.Now()
 	var conversation imdomain.Conversation
 	err = s.transactor.WithinTransaction(ctx, func(txtx context.Context) error {
+		decision, authorizeErr := s.policy.Authorize(txtx, imdomain.CapabilityPolicyInput{
+			AppID:            input.AppID,
+			PrincipalID:      input.PrincipalID,
+			ParticipantID:    input.ParticipantID,
+			PrincipalType:    input.PrincipalType,
+			ConversationRole: "",
+			ConversationType: imdomain.ConversationTypeDirect,
+			Feature:          imdomain.CapabilityFeatureConversationCreate,
+		})
+		if authorizeErr != nil {
+			return authorizeErr
+		}
+		if !decision.Allowed {
+			return imdomain.ErrForbidden
+		}
 		// 4. Call DirectConversationEnsurer.EnsureDirectConversation with txCtx
 		var ensureErr error
 		conversation, ensureErr = s.conversations.EnsureDirectConversation(txtx, imdomain.DirectConversationCreate{
@@ -182,6 +204,21 @@ func (s *ConversationService) CreateConversation(ctx context.Context, input Crea
 	//    with imdomain.ConversationCreate.
 	var conversation imdomain.Conversation
 	err = s.transactor.WithinTransaction(ctx, func(txCtx context.Context) error {
+		decision, authorizeErr := s.policy.Authorize(txCtx, imdomain.CapabilityPolicyInput{
+			AppID:            input.AppID,
+			PrincipalID:      input.PrincipalID,
+			ParticipantID:    input.ParticipantID,
+			PrincipalType:    input.PrincipalType,
+			ConversationRole: "",
+			ConversationType: input.Type,
+			Feature:          imdomain.CapabilityFeatureConversationCreate,
+		})
+		if authorizeErr != nil {
+			return authorizeErr
+		}
+		if !decision.Allowed {
+			return imdomain.ErrForbidden
+		}
 		var createErr error
 		conversation, createErr = s.creator.CreateConversation(txCtx, imdomain.ConversationCreate{
 			ID:                     conversationID,

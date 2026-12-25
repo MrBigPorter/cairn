@@ -152,6 +152,8 @@ func TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth(t *testing.T) {
 		{name: "conversation detail", method: http.MethodGet, path: "/v1/im/conversations/" + conversationID},
 		{name: "send message", method: http.MethodPost, path: "/v1/im/conversations/" + conversationID + "/messages"},
 		{name: "message history", method: http.MethodGet, path: "/v1/im/conversations/" + conversationID + "/messages"},
+		{name: "get capability policy", method: http.MethodGet, path: "/v1/im/capability-policy"},
+		{name: "update capability policy", method: http.MethodPut, path: "/v1/im/capability-policy"},
 	}
 	for _, route := range routes {
 		t.Run(route.name, func(t *testing.T) {
@@ -165,6 +167,47 @@ func TestBuildServerOptions_MountsIMRoutesBehindProtectedAuth(t *testing.T) {
 				t.Fatalf("%s %s error body = %s, want UNAUTHORIZED envelope", route.method, route.path, rec.Body.String())
 			}
 		})
+	}
+}
+
+// Req: 策略管理授权与租户隔离; IM 运行时、迁移与生产安全基线
+// Type: negative
+func TestBuildServerOptions_CapabilityPolicyRequiresIMAdminBehindProtectedAuth(t *testing.T) {
+	cfg := testGatewayConfig()
+	opts, err := BuildServerOptions(cfg, nil)
+	if err != nil {
+		t.Fatalf("BuildServerOptions() error = %v", err)
+	}
+	opts.ProtectedAuth = func(c *gin.Context) {
+		c.Request = c.Request.WithContext(requestcontext.WithIdentity(c.Request.Context(), requestcontext.Identity{
+			AppID:         "11111111-1111-4111-8111-111111111111",
+			PrincipalID:   "22222222-2222-4222-8222-222222222222",
+			PrincipalType: "HUMAN",
+			Scopes:        []string{"im"},
+			ParticipantID: "33333333-3333-4333-8333-333333333333",
+		}))
+		c.Next()
+	}
+
+	logger, err := logging.New(logging.Options{Level: "debug", Format: "json", Service: "gateway", Output: &bytes.Buffer{}})
+	if err != nil {
+		t.Fatalf("logging.New() error = %v", err)
+	}
+	srv, err := NewServerWithOptions(cfg, logger, readyProbeFunc(func(context.Context) error { return nil }), nil, opts)
+	if err != nil {
+		t.Fatalf("NewServerWithOptions() error = %v", err)
+	}
+
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		req := httptest.NewRequest(method, "/v1/im/capability-policy", strings.NewReader(`{}`))
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("%s /v1/im/capability-policy with im-only scope status = %d, want 403; body=%s", method, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"code":"FORBIDDEN"`) {
+			t.Fatalf("%s capability policy error body = %s, want FORBIDDEN envelope", method, rec.Body.String())
+		}
 	}
 }
 

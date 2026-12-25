@@ -1,7 +1,7 @@
 # Python ↔ Go 契约
 
 > 本文件是接口、请求头、错误码与跨服务交互的事实来源。
-> 机器可读 fixture：`contracts/error-codes.json`、`contracts/sse-events.json`、`contracts/im-messaging.json`（Go 契约测试共读）。
+> 机器可读 fixture：`contracts/error-codes.json`、`contracts/sse-events.json`、`contracts/im-messaging.json`、`contracts/im-capability-policy.json`（Go 契约测试共读）。
 > 全局背景与分阶段规格见 [architecture.md](architecture.md)。
 
 原则：
@@ -112,6 +112,7 @@
 - 统一结构化字段：`ts/level/service/req_id/session_id/event/upstream/status/duration_ms/error_code/attempt`（无值可省略，不写空串）。
 - 统一事件名：`request_start`、`upstream_start`、`upstream_end`、`tool_start`、`tool_end`、`stream_end`、`error`；I6 可扩展 `approval_*`、`turn_*` 等，但不得改名既有事件。
 - 平台身份审计事件 `identity_token_exchange`/`identity_auth_failed` 使用 `ts/level/service/req_id/event/result/app_id/api_key_id/principal_id/participant_id/principal_type/provider/issuer/scopes/error_code/duration_ms`（无值省略），不记录外部 subject、展示资料或密钥。
+- IM 能力策略日志只含元数据：`request_id/app_id/principal_id/participant_id/principal_type/conversation_id/conversation_type/role/feature/policy_version/operation/result/error_code/duration_ms`（无值省略）；禁止完整 snapshot、规则列表、token、API Key、DSN、消息正文与原始幂等键。策略管理审计事件 `im_capability_policy_updated` 写入 `audit_events`，资源类型 `im_capability_policy`、资源 ID 为 `app_id`，metadata 只含 `previous_version/version/previous_snapshot_hash/snapshot_hash/changed_features`（哈希小写 hex，feature 排序），不写快照、规则、密钥或 PII。
 - 禁止记录 API key、平台访问令牌、密码、token、签名、`Authorization`/`X-API-Key` 请求头、外部身份 subject、昵称/头像/展示资料/最小 profile、请求体原文、完整 prompt、完整工具参数中的敏感内容、PII、真实业务数据；工具参数仅记摘要/脱敏字段；错误日志内部可带 cause/stack，响应体绝不可带。
 - 工具调用、审批决策、会话/任务状态变更写审计事件（谁、何时、对什么、结果、req_id/session_id/task_id），不记录敏感正文。
 - 测试必须断言同一个 `req_id` 贯穿 Go 网关、Python、toolservice 日志，且日志/响应中不存在测试密钥与 PII 标记。
@@ -246,6 +247,24 @@ Authorization: <内部 token，按部署配置；不对外暴露 toolservice>
 - `conversation_detail`：`conversation/member/members`。
 - `conversation_list` 与 `history_list`：`items/has_more`（空列表返回 `[]` 而非 `null`）。
 - 单聊 `POST /v1/im/conversations/direct` 幂等收敛到同一会话；消息发送同键同请求重放同一消息（`200`），同键异请求返回 `409 CONFLICT`，重放先于禁言/策略校验；失败事务不产生消息、seq、幂等或事件残留。
+
+## IM 能力策略 API（B3）
+
+> 状态（2026-12-26）：契约已冻结并实现；迁移 0004–0006、domain/仓储/服务核心、审计适配、handler 管理路由、网关装配与契约 fixture 均已落地，并通过单测、契约测试与真实 PostgreSQL 17 集成测试；`[人写]` 任务完成状态与归档仍待人工确认。
+
+机器可读 fixture：`contracts/im-capability-policy.json`（feature 清单、基线默认、规则/快照上限、管理路由、授权 scope 与错误码映射；Go 契约测试校验其与 domain 常量、handler 与统一错误体一致）。
+
+### 路由与授权
+
+- 管理路由位于受保护 `/v1` 组，沿用 `im` scope 的平台访问令牌；此外要求服务端解析的身份 `Scopes` 含 `im_admin`（管理 API Key 使用 `["im","im_admin"]`，`identityctl issue-key`/发放服务拒绝仅 `im_admin` 而缺少 `im` 的组合，复用 B1 换票/撤销）。仅 `OPERATOR` 主体类型或普通 `im` scope 不足以授权，返回 `403 FORBIDDEN`；`app_id` 只取服务端身份上下文，不接受请求体/查询/头中的 app 参数。
+- `GET /v1/im/capability-policy` → `200`：`{"version": <int64>, "schema_version": 1, "features": {...}}`。
+- `PUT /v1/im/capability-policy` → `200`：请求 `{"expected_version": <int64>, "schema_version": 1, "features": {...}}`，响应同 GET 形状（返回新版本）。严格 JSON 拒绝未知字段、尾随数据、显式 `null` 与错误类型；省略 `role`/`conversation_type` 表示通配；`expected_version` 与当前版本不一致返回 `409 CONFLICT`；无变化或非法快照返回 `400 INVALID_REQUEST`；请求体超 1 MiB 返回 `413 PAYLOAD_TOO_LARGE`；策略存储/哈希校验/审计/DB 故障 fail closed 返回 `503 SERVICE_UNAVAILABLE`；取消/超时 `499 CANCELLED`/`504 UPSTREAM_TIMEOUT`；未认证 `401 UNAUTHORIZED`。错误体沿用统一信封，不暴露策略、版本或规则细节。
+- 更新接口不引入 `Idempotency-Key`：`expected_version` 提供乐观并发保护；响应丢失后重试同 payload 将得到 `409`，客户端应 `GET` 当前版本后协调。
+
+### 快照与限制
+
+- `features` 必须恰好包含当前注册表：`im.message.send`（基线默认 `ALLOW`，主体五类全允许）、`im.conversation.create`（基线默认 `ALLOW`，主体五类全允许）、`im.voice.call`（基线默认 `DENY`，主体仅 `HUMAN`）。每个 feature 含 `default_effect`（`ALLOW/DENY`）、非空去重的 `allowed_actor_types`（`HUMAN/BOT/AGENT/OPERATOR/SERVICE`）与 `rules`；规则含可选 `role`（`OWNER/ADMIN/MEMBER`）、可选 `conversation_type`（`DIRECT/GROUP/SUPPORT/BUSINESS`）与 `effect`。同一 feature 内重复 `(role, conversation_type)` 模式拒绝。消息类型仅作为判定上下文，不是独立 feature；语音信令入口归 B7，B3 只保证策略可拒绝 `im.voice.call`。
+- 上限：每 feature 规则数 20；规范化快照大小 64 KiB；请求体 1 MiB；基线版本为持久化 version 0（系统初始化，不写审计）。
 
 ## 后续接口（随阶段在对应 OpenSpec 定义后补入本文件）
 

@@ -19,7 +19,7 @@
 | 故障症状处置手册索引 | [runbooks/README.md](runbooks/README.md) | operations.md、release.md、deploy/README.md、environment.md |
 | 可观测性入口与当前缺口 | [observability.md](observability.md) | contracts.md、architecture.md §6、database.md §7（字段与指标规范权威） |
 | 安全基线与上线安全检查 | [security.md](security.md) | environment.md（变量与密钥权威）、contracts.md（鉴权权威）、deploy/README.md、production.md |
-| 测试指南与命令索引 | [testing.md](testing.md) | standards/testing-standards.md（规范权威）、test-reports/、templates/test-report.md |
+| 测试指南与命令索引（含真实进程冒烟基线与 CI 运行契约） | [testing.md](testing.md) | standards/testing-standards.md（规范权威）、test-reports/、templates/test-report.md、[openspec/specs/gateway-smoke/spec.md](../openspec/specs/gateway-smoke/spec.md)（冒烟主 spec；归档 change 细节见 `openspec/changes/archive/2026-12-26-add-gateway-smoke/`） |
 | 开发指南、make 目标、本地启动与调试 | [development.md](development.md) | README.md、CLAUDE.md |
 | 代码注释、测试名、commit message 语言；文档语言 | [standards/language-conventions.md](standards/language-conventions.md) | CLAUDE.md、openspec/config.yaml |
 | 测试分层、写法、对抗性反查清单、测试矩阵、测试数据、覆盖率与门禁 | [standards/testing-standards.md](standards/testing-standards.md) | architecture.md §8.1/§9、各 change 的 `tasks.md` |
@@ -45,10 +45,12 @@
 |---|---|
 | [development.md](development.md) | 本地开发、make 目标、容器与本地进程启动、调试 |
 | [environment.md](environment.md) | 环境矩阵、变量表、密钥规则、端口/卷、prod 安全闸门 |
-| [testing.md](testing.md) | 测试命令索引、当前落点、报告入口与门禁落地现状 |
+| [testing.md](testing.md) | 测试命令索引、真实进程冒烟基线（`make smoke`）与 CI 运行契约、当前落点、报告入口与门禁落地现状 |
 | [onboarding.md](onboarding.md) | 30 分钟跑通、必读顺序、交接清单 |
+| [features/im-capability-policy.md](features/im-capability-policy.md) | IM B3 功能规则讲解、流程图与学习脑图（非权威，冲突以 spec/design 为准） |
 | [api.md](api.md) / [contracts.md](contracts.md) | 接口使用说明（非权威）/ 接口与错误契约（权威） |
 | [bugs.md](bugs.md) | 缺陷与踩坑台账 |
+| [templates/requirement-explanation.md](templates/requirement-explanation.md) | 需求讲解/学习文档模板（先说人话和例子，最后讲实现） |
 
 ### 部署
 
@@ -95,6 +97,7 @@
 
 - 规范/契约变化：先改权威文档（`docs/standards/`、`docs/contracts.md`、`architecture.md`），再在同一变更同步引用它们的入口文档（CLAUDE.md、README.md、openspec/config.yaml、change 文档）。
 - 新增文档前先查权威来源表；能补充既有权威文档的，不新建重复文档。
+- 需求讲解/学习文档统一放 `docs/features/`，并按 [templates/requirement-explanation.md](templates/requirement-explanation.md) 写：先说人话和例子，再讲规则，最后才讲实现；标题和开头不出现未解释的专业名词，专业词第一次出现时先给大白话再括号注代码名。权威 spec/design 保留精确术语，并提供“人话 ↔ 代码名词”对照。
 - 代码与文档同一 change 提交；命令必须可执行；不写密钥、真实 PII、公司数据或未脱敏 prompt，示例只用合成数据。
 - 每个 change 的 `design.md`/`tasks.md` 必须列出同步更新的文档；归档前按 [development-loop.md](standards/development-loop.md) 核对证据与评审记录，并同步更新 [changes/README.md](changes/README.md) 变更台账。
 - 文档基线检查：`make docs-check` 校验相对链接、`docs/standards/` 必需文件与契约 JSON；`make validate-spec` 校验全部 OpenSpec change。

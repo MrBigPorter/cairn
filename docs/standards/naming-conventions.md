@@ -17,6 +17,7 @@
 |---|---|---|
 | 文档与指南 | kebab-case，按“职责”命名，不用课程/代号隐喻 | `docs/architecture.md`、`docs/roadmap.md`、`docs/development.md`、`docs/environment.md`、`docs/database.md`、`docs/operations.md`、`docs/security.md`、`docs/testing.md` |
 | 专项标准 | 放在 `docs/standards/`，kebab-case | `docs/standards/naming-conventions.md` |
+| 功能讲解文档 | 放在 `docs/features/`，kebab-case，按功能/能力命名 | `docs/features/im-capability-policy.md` |
 | 全局总纲 | 固定为 `docs/architecture.md`（原 `docs/agent-core-map.md`） | 服务边界、分层与错误治理、能力表、扩展边界 |
 | 迭代路线 | 固定为 `docs/roadmap.md`（原 `docs/curriculum.md`） | 迭代目标、验收、讲解要点 |
 | 当前任务 | 固定为 `docs/current-task.md`，只记录当前阶段/下一步/最近完成，不复述规格 | 当前迭代与任务快照 |
@@ -93,6 +94,8 @@
 ### 3.3 符号命名
 
 - 导出类型/函数/常量 PascalCase，未导出 camelCase；接口名用能力名（`AgentClient`、`ToolExecutor`、`SessionRepository`），不强制 `I` 前缀。
+- 函数/方法名必须一眼看出 CRUD 动作：创建用 `Create*`、读取用 `Get*`/`List*`、更新用 `Update*`、删除用 `Delete*`；不存在才创建用 `Create*IfAbsent`，加锁读取用 `Get*ForUpdate`。避免 `Ensure*`、`Advance*`、`Insert*` 等需要额外翻译的命名；已有 `Find*` 可保留，但新增读取方法用 `Get*`/`List*`。改接口名需同步 `ports.go`、change 的 `design.md` 端口表与 `tasks.md`。
+- 方法名必须自带操作对象，并用数据库动作措辞：读/改能力策略用 `GetCurrentPolicy`/`UpdatePolicy`，不省略 `Policy`；一次方法写多张表或关键字段时，在名称里写出目标表或字段（`CreateVersionAndUpdateHead` 表示插入版本并更新 head）；追加写事件用 `Create<Event>`（`CreatePolicyAuditEvent`）对齐底层 `CreateAuditEvent`。领域动作（`Authorize*`、`Validate*`）保留自然动词，不硬套 CRUD。
 - 错误变量/构造器：`ErrNotFound`、`NewValidationError`；错误码常量与 `contracts/error-codes.json` 一致（`CodeInvalidRequest` 等）。
 - 测试函数：`Test<Type>_<Behavior>`，表驱动子测试用行为短语。
 

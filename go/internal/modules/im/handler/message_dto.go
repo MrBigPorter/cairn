@@ -66,6 +66,7 @@ func (req sendMessageRequest) toInput(identity requestcontext.Identity, conversa
 		AppID:          identity.AppID,
 		PrincipalID:    identity.PrincipalID,
 		ParticipantID:  identity.ParticipantID,
+		PrincipalType:  imdomain.ParticipantType(identity.PrincipalType),
 		ConversationID: conversationID,
 		IdempotencyKey: idempotencyKey,
 		Type:           req.Type,

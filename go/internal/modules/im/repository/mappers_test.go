@@ -2,6 +2,7 @@ package imrepo
 
 import (
 	"bytes"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -165,5 +166,119 @@ func TestIMColumnProjections_UseBareDatabaseColumns(t *testing.T) {
 				t.Fatalf("%s projection contains %q: %s", name, token, projection)
 			}
 		}
+	}
+}
+
+// Req: 策略版本化与并发更新
+// Type: positive
+func TestCapabilityPolicyVersionFromModel_MapsSnapshotAndActor(t *testing.T) {
+	appID := uuid.MustParse(mapperAppUpper)
+	principalID := uuid.MustParse(mapperCreatorUpper)
+	principalType := string(imdomain.ParticipantTypeOperator)
+	requestID := "req-policy-update-1"
+	createdAt := time.Date(2030, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+8", 8*3600))
+	raw, hash, err := imdomain.ValidateAndHashPolicySnapshot(imdomain.NewDefaultPolicySnapshot())
+	if err != nil {
+		t.Fatalf("canonicalize baseline snapshot: %v", err)
+	}
+
+	got, err := capabilityPolicyVersionFromModel(model.CapabilityPolicyVersion{
+		AppID:                  appID,
+		Version:                3,
+		Snapshot:               database.JSONB(raw),
+		SnapshotHash:           hash[:],
+		CreatedByPrincipalID:   &principalID,
+		CreatedByPrincipalType: &principalType,
+		RequestID:              &requestID,
+		CreatedAt:              createdAt,
+	})
+	if err != nil {
+		t.Fatalf("capabilityPolicyVersionFromModel() error = %v", err)
+	}
+	if got.AppID != strings.ToLower(mapperAppUpper) || got.Version != 3 {
+		t.Fatalf("record AppID/Version = %q/%d, want %q/3", got.AppID, got.Version, strings.ToLower(mapperAppUpper))
+	}
+	if got.SnapshotHash != hash {
+		t.Fatalf("record SnapshotHash = %x, want %x", got.SnapshotHash, hash)
+	}
+	gotCanonical, gotHash, err := imdomain.ValidateAndHashPolicySnapshot(got.Snapshot)
+	if err != nil {
+		t.Fatalf("canonicalize mapped snapshot: %v", err)
+	}
+	if !bytes.Equal(gotCanonical, raw) || gotHash != hash {
+		t.Fatalf("mapped snapshot = %s, want %s", gotCanonical, raw)
+	}
+	if got.CreatedByPrincipalID == nil || *got.CreatedByPrincipalID != strings.ToLower(mapperCreatorUpper) {
+		t.Fatalf("record CreatedByPrincipalID = %v, want %q", got.CreatedByPrincipalID, strings.ToLower(mapperCreatorUpper))
+	}
+	if got.CreatedByPrincipalType == nil || *got.CreatedByPrincipalType != imdomain.ParticipantTypeOperator {
+		t.Fatalf("record CreatedByPrincipalType = %v, want OPERATOR", got.CreatedByPrincipalType)
+	}
+	if got.RequestID == nil || *got.RequestID != requestID {
+		t.Fatalf("record RequestID = %v, want %q", got.RequestID, requestID)
+	}
+	if got.CreatedAt.Location() != time.UTC || !got.CreatedAt.Equal(createdAt) {
+		t.Fatalf("record CreatedAt = %s (%s), want UTC %s", got.CreatedAt, got.CreatedAt.Location(), createdAt)
+	}
+}
+
+// Req: 基线版本与判定结果
+// Type: positive
+func TestCapabilityPolicyVersionFromModel_KeepsBaselineActorNil(t *testing.T) {
+	raw, hash, err := imdomain.ValidateAndHashPolicySnapshot(imdomain.NewDefaultPolicySnapshot())
+	if err != nil {
+		t.Fatalf("canonicalize baseline snapshot: %v", err)
+	}
+	got, err := capabilityPolicyVersionFromModel(model.CapabilityPolicyVersion{
+		AppID:        uuid.MustParse(mapperAppUpper),
+		Version:      0,
+		Snapshot:     database.JSONB(raw),
+		SnapshotHash: hash[:],
+		CreatedAt:    time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatalf("capabilityPolicyVersionFromModel() error = %v", err)
+	}
+	if got.CreatedByPrincipalID != nil || got.CreatedByPrincipalType != nil || got.RequestID != nil {
+		t.Fatalf("baseline actor fields = %v/%v/%v, want nil/nil/nil",
+			got.CreatedByPrincipalID, got.CreatedByPrincipalType, got.RequestID)
+	}
+}
+
+// Req: 策略版本化与并发更新
+// Type: negative
+func TestCapabilityPolicyVersionFromModel_RejectsCorruptRows(t *testing.T) {
+	raw, hash, err := imdomain.ValidateAndHashPolicySnapshot(imdomain.NewDefaultPolicySnapshot())
+	if err != nil {
+		t.Fatalf("canonicalize baseline snapshot: %v", err)
+	}
+	cases := []struct {
+		name string
+		row  model.CapabilityPolicyVersion
+	}{
+		{
+			name: "short snapshot hash",
+			row: model.CapabilityPolicyVersion{
+				AppID:        uuid.MustParse(mapperAppUpper),
+				Snapshot:     database.JSONB(raw),
+				SnapshotHash: hash[:31],
+			},
+		},
+		{
+			name: "invalid snapshot json",
+			row: model.CapabilityPolicyVersion{
+				AppID:        uuid.MustParse(mapperAppUpper),
+				Snapshot:     database.JSONB(`{"schema_version":`),
+				SnapshotHash: hash[:],
+			},
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := capabilityPolicyVersionFromModel(tt.row)
+			if !errors.Is(err, imdomain.ErrServiceUnavailable) {
+				t.Fatalf("error = %v, want ErrServiceUnavailable", err)
+			}
+		})
 	}
 }

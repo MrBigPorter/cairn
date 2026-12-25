@@ -153,6 +153,7 @@ type conversationServiceFixture struct {
 	creator       *fakeConversationCreator
 	queries       *fakeConversationQueryReader
 	transactor    *fakeServiceTransactor
+	policy        *fakeCapabilityPolicy
 	clock         *fakeServiceClock
 	ids           *fakeServiceIDs
 	now           time.Time
@@ -182,6 +183,7 @@ func newConversationServiceFixture(t *testing.T) *conversationServiceFixture {
 		creator:    &fakeConversationCreator{},
 		queries:    &fakeConversationQueryReader{},
 		transactor: &fakeServiceTransactor{},
+		policy:     &fakeCapabilityPolicy{decision: imdomain.CapabilityPolicyDecision{Allowed: true}},
 		clock:      &fakeServiceClock{now: now},
 		ids:        &fakeServiceIDs{id: testConversationID},
 		now:        now,
@@ -192,6 +194,7 @@ func newConversationServiceFixture(t *testing.T) *conversationServiceFixture {
 		f.creator,
 		f.queries,
 		f.transactor,
+		f.policy,
 		f.clock,
 		f.ids,
 	)
@@ -201,7 +204,9 @@ func newConversationServiceFixture(t *testing.T) *conversationServiceFixture {
 func defaultGetOrCreateDirectInput() GetOrCreateDirectConversationInput {
 	return GetOrCreateDirectConversationInput{
 		AppID:               testAppID,
+		PrincipalID:         testPrincipalID,
 		ParticipantID:       testParticipantID,
+		PrincipalType:       imdomain.ParticipantTypeHuman,
 		TargetParticipantID: testPeerParticipantID,
 	}
 }
@@ -254,7 +259,9 @@ func TestGetOrCreateDirectConversation_CanonicalizesUUIDInputs(t *testing.T) {
 	}
 	input := GetOrCreateDirectConversationInput{
 		AppID:               strings.ToUpper(testLetterAppID),
+		PrincipalID:         testPrincipalID,
 		ParticipantID:       strings.ToUpper(testLetterCallerID),
+		PrincipalType:       imdomain.ParticipantTypeHuman,
 		TargetParticipantID: strings.ToUpper(testLetterTargetParticipantID),
 	}
 
@@ -395,7 +402,9 @@ func TestCreateConversation_CreateAllTypes(t *testing.T) {
 			name: "group conversation with name and member",
 			input: CreateConversationInput{
 				AppID:                testAppID,
+				PrincipalID:          testPrincipalID,
 				ParticipantID:        testParticipantID,
+				PrincipalType:        imdomain.ParticipantTypeHuman,
 				Type:                 imdomain.ConversationTypeGroup,
 				Name:                 serviceTestStringPtr("Project Group"),
 				MemberParticipantIDs: []string{testPeerParticipantID},
@@ -406,7 +415,9 @@ func TestCreateConversation_CreateAllTypes(t *testing.T) {
 			name: "support conversation with only creator",
 			input: CreateConversationInput{
 				AppID:         testAppID,
+				PrincipalID:   testPrincipalID,
 				ParticipantID: testParticipantID,
+				PrincipalType: imdomain.ParticipantTypeHuman,
 				Type:          imdomain.ConversationTypeSupport,
 			},
 			wantMembers: []string{testParticipantID},
@@ -415,7 +426,9 @@ func TestCreateConversation_CreateAllTypes(t *testing.T) {
 			name: "business conversation with external reference",
 			input: CreateConversationInput{
 				AppID:                testAppID,
+				PrincipalID:          testPrincipalID,
 				ParticipantID:        testParticipantID,
+				PrincipalType:        imdomain.ParticipantTypeHuman,
 				Type:                 imdomain.ConversationTypeBusiness,
 				ExternalRef:          businessRef,
 				MemberParticipantIDs: []string{testPeerParticipantID},
@@ -477,7 +490,9 @@ func TestCreateConversation_NormalizesAndDedupesMembers(t *testing.T) {
 	f := newConversationServiceFixture(t)
 	input := CreateConversationInput{
 		AppID:         testAppID,
+		PrincipalID:   testPrincipalID,
 		ParticipantID: strings.ToUpper(testLetterCallerID),
+		PrincipalType: imdomain.ParticipantTypeHuman,
 		Type:          imdomain.ConversationTypeGroup,
 		MemberParticipantIDs: []string{
 			strings.ToUpper(testLetterTargetParticipantID),
@@ -580,7 +595,9 @@ func TestCreateConversation_RejectsInvalidInput(t *testing.T) {
 			f := newConversationServiceFixture(t)
 			input := CreateConversationInput{
 				AppID:                testAppID,
+				PrincipalID:          testPrincipalID,
 				ParticipantID:        testParticipantID,
+				PrincipalType:        imdomain.ParticipantTypeHuman,
 				Type:                 imdomain.ConversationTypeGroup,
 				MemberParticipantIDs: []string{testPeerParticipantID},
 			}
@@ -650,7 +667,9 @@ func TestCreateConversation_PropagatesPortErrors(t *testing.T) {
 			tt.setup(f)
 			input := CreateConversationInput{
 				AppID:                testAppID,
+				PrincipalID:          testPrincipalID,
 				ParticipantID:        testParticipantID,
+				PrincipalType:        imdomain.ParticipantTypeHuman,
 				Type:                 imdomain.ConversationTypeGroup,
 				MemberParticipantIDs: []string{testPeerParticipantID},
 			}
