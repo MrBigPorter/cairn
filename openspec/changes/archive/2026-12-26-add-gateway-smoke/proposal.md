@@ -42,4 +42,4 @@
 
 - B1 身份与鉴权冒烟记录：[docs/development.md](../../../../docs/development.md) §4
 - B3 测试报告：[docs/test-reports/2026-12-26-add-im-capability-policy.md](../../../../docs/test-reports/2026-12-26-add-im-capability-policy.md)
-- B1/B2/B3 规格：[openspec/specs/im-foundation/spec.md](../../../../openspec/specs/im-foundation/spec.md)、[openspec/specs/im-messaging/spec.md](../../../../openspec/specs/im-messaging/spec.md)、[add-im-capability-policy spec](../../add-im-capability-policy/specs/im-capability-policy/spec.md)
+- B1/B2/B3 规格：[openspec/specs/im-foundation/spec.md](../../../../openspec/specs/im-foundation/spec.md)、[openspec/specs/im-messaging/spec.md](../../../../openspec/specs/im-messaging/spec.md)、[im-capability-policy spec](../../../../openspec/specs/im-capability-policy/spec.md)

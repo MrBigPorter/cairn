@@ -295,7 +295,7 @@
 
 ## Capability Policy Boundary (B3)
 
-> 本章已由人工审阅确认（2026-12-24），管理员授权原语已确认为方案 A（API Key `im_admin` scope）。这里只定 B3 边界、判定语义、执行顺序与不变量；具体表结构、管理接口、错误码与任务拆分在 [add-im-capability-policy/design.md](../add-im-capability-policy/design.md)、[spec.md](../add-im-capability-policy/specs/im-capability-policy/spec.md)、[tasks.md](../add-im-capability-policy/tasks.md) 中细化（当前为待人工确认的 B3 设计/规格/任务草稿）；本章不授权实现。
+> 本章已由人工审阅确认（2026-12-24），管理员授权原语已确认为方案 A（API Key `im_admin` scope）。这里只定 B3 边界、判定语义、执行顺序与不变量；具体表结构、管理接口、错误码与任务拆分在 [add-im-capability-policy/design.md](../archive/2026-12-26-add-im-capability-policy/design.md)、[spec.md](../archive/2026-12-26-add-im-capability-policy/specs/im-capability-policy/spec.md)、[tasks.md](../archive/2026-12-26-add-im-capability-policy/tasks.md) 中细化（当前为待人工确认的 B3 设计/规格/任务草稿）；本章不授权实现。
 
 ### B3 要做什么
 

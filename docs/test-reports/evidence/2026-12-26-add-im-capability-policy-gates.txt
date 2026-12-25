@@ -88,3 +88,30 @@ Change 'add-im-capability-policy' is valid
 exit=0
 ## git diff --check
 exit=0
+
+## archive and post-archive gates: 2026-12-26
+## user confirmation: 2026-12-26 user confirmed [人写] 3.1/4.1/5.1/5.2/5.3 completion, 2.1/2.2 migration review, 1.1-1.4, 8.4, and archiving add-im-capability-policy
+## tasks: 35/35 checked; [人写] markers preserved
+## archived to: openspec/changes/archive/2026-12-26-add-im-capability-policy/
+## main spec: openspec/specs/im-capability-policy/spec.md (8 Requirements / 25 Scenarios; no delta headers)
+## make docs-check
+docs-check: OK
+exit=0
+## make validate-spec
+all active changes valid
+exit=0
+## openspec validate im-capability-policy --type spec
+Specification 'im-capability-policy' is valid
+exit=0
+## openspec validate gateway-smoke --type spec
+Specification 'gateway-smoke' is valid
+exit=0
+## make arch-check
+ok  	github.com/MrBigPorter/cairn/go/test/architecture	1.722s
+exit=0
+## bash -n scripts/smoke/run-gateway-smoke.sh
+exit=0
+## git diff --check
+exit=0
+## redaction scan (evidence, report, tasks, current-task, ledger)
+CLEAN

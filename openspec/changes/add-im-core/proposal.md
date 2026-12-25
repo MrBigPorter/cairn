@@ -10,7 +10,7 @@ IM 首版需要一份跨阶段共享的总设计，沉淀范围、JoyMini 旧设
 - 不承载实现代码、阶段行为规格或实现任务；阶段实现由以下独立 change 管理：
   - B1 平台地基与身份：[add-im-foundation](../archive/2026-12-21-add-im-foundation/proposal.md)
   - B2 会话与消息主链：[add-im-messaging](../archive/2026-12-24-add-im-messaging/proposal.md)
-  - B3 能力策略与配置：[add-im-capability-policy](../add-im-capability-policy/proposal.md)
+  - B3 能力策略与配置：[add-im-capability-policy](../archive/2026-12-26-add-im-capability-policy/proposal.md)
   - B4 实时事件：[add-im-realtime](../add-im-realtime/proposal.md)
   - B5 群组与成员：[add-im-groups](../add-im-groups/proposal.md)
   - B6 消息动作与已读：[add-im-message-actions](../add-im-message-actions/proposal.md)

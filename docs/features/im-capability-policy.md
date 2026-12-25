@@ -1,6 +1,6 @@
 # IM B3 功能规则：先看懂，再看流程图
 
-> 学习用辅助材料，不是权威规格。权威内容以 [spec](../../openspec/changes/add-im-capability-policy/specs/im-capability-policy/spec.md) 和 [design](../../openspec/changes/add-im-capability-policy/design.md) 为准；内容变化时以两份权威文档为准更新本页。
+> 学习用辅助材料，不是权威规格。权威内容以 [spec](../../openspec/specs/im-capability-policy/spec.md) 和 [design](../../openspec/changes/archive/2026-12-26-add-im-capability-policy/design.md) 为准；内容变化时以两份权威文档为准更新本页。
 >
 > 这里的 Mermaid 图可在支持 Mermaid 的 Markdown 预览中查看，也可以把代码块粘贴到 mermaid.live 预览。
 

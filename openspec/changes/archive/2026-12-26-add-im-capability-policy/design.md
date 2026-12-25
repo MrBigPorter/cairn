@@ -1,10 +1,10 @@
 # Design
 
-> 状态：设计已确认（2026-12-24；其中 5.4 会话创建接入由 `[人写]` 改标为 `[AI写]`）。依据已确认的 [IM 总设计第 5 章](../add-im-core/design.md#capability-policy-boundary-b3) 补齐 B3 的 D1–D7、对齐点、风险与已确认决定；实现时按 `tasks.md` 测试先行与 `[人写]`/`[AI写]` 分工执行。范围见 [proposal.md](proposal.md)，行为规格见 [spec.md](specs/im-capability-policy/spec.md)，任务与测试矩阵见 [tasks.md](tasks.md)。本 change 属 L2（策略判定、版本化权限、迁移与并发事务）。
+> 状态：设计已确认（2026-12-24；其中 5.4 会话创建接入由 `[人写]` 改标为 `[AI写]`）。依据已确认的 [IM 总设计第 5 章](../../add-im-core/design.md#capability-policy-boundary-b3) 补齐 B3 的 D1–D7、对齐点、风险与已确认决定；实现时按 `tasks.md` 测试先行与 `[人写]`/`[AI写]` 分工执行。范围见 [proposal.md](proposal.md)，行为规格见 [spec.md](specs/im-capability-policy/spec.md)，任务与测试矩阵见 [tasks.md](tasks.md)。本 change 属 L2（策略判定、版本化权限、迁移与并发事务）。
 
 ## Context
 
-- 依赖 B1 身份与运行时基线（[B1 设计](../archive/2026-12-21-add-im-foundation/design.md)）与已归档 B2 消息主链（[B2 设计](../archive/2026-12-24-add-im-messaging/design.md)）。
+- 依赖 B1 身份与运行时基线（[B1 设计](../2026-12-21-add-im-foundation/design.md)）与已归档 B2 消息主链（[B2 设计](../2026-12-24-add-im-messaging/design.md)）。
 - B2 仅在消息发送事务中保留中性 `SendPolicy` 端口，默认实现为 `AllowAllSendPolicy`；端口输入缺少会话角色与主体类型（`go/internal/modules/im/domain/ports.go`）。
 - B1 无平台级管理员授权原语；`OPERATOR` principal type 由业务后端断言，不能单独作为策略管理授权（IM 总设计第 3 章）。
 - 现有 audit 模块只有结构化日志适配器，没有 `audit_events` 表与持久化仓储；`go/migrations/gateway/` 当前只有 0001–0003。
@@ -27,7 +27,7 @@
 
 ## 核心分工（已确认）
 
-按 [development-loop.md §3.1](../../../docs/standards/development-loop.md#31-核心手写细节代写)，未经明确改标 AI 不生成或改写 `[人写]` 核心。
+按 [development-loop.md §3.1](../../../../docs/standards/development-loop.md#31-核心手写细节代写)，未经明确改标 AI 不生成或改写 `[人写]` 核心。
 
 | 标注 | 核心范围 | 不可退让的不变量 |
 |---|---|---|

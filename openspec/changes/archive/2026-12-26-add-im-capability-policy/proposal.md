@@ -31,9 +31,9 @@ JoyMini 旧设计把人工专用、Bot/语音等能力靠硬编码与身份魔�
 
 - `go/`：策略 domain/service/repository、判定接入点与迁移。
 - `contracts/`、`docs/`：策略接口与错误契约、数据库与安全文档。
-- 遵循 [architecture.md](../../../docs/architecture.md)、[contracts.md](../../../docs/contracts.md)。
+- 遵循 [architecture.md](../../../../docs/architecture.md)、[contracts.md](../../../../docs/contracts.md)。
 
 ## References
 
-- IM 总设计第 1 章：[../add-im-core/design.md](../add-im-core/design.md)
-- 依赖阶段：[../archive/2026-12-21-add-im-foundation/proposal.md](../archive/2026-12-21-add-im-foundation/proposal.md)、[../add-im-messaging/proposal.md](../archive/2026-12-24-add-im-messaging/proposal.md)
+- IM 总设计第 1 章：[../../add-im-core/design.md](../../add-im-core/design.md)
+- 依赖阶段：[../2026-12-21-add-im-foundation/proposal.md](../2026-12-21-add-im-foundation/proposal.md)、[../2026-12-24-add-im-messaging/proposal.md](../2026-12-24-add-im-messaging/proposal.md)

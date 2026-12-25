@@ -15,14 +15,15 @@
 | 仓库 / 分支 | `cairn` / `docs/im-identity-normalization` |
 | 执行人 | AI（Claude Code） |
 | 独立评审 | 2026-12-26 fresh reviewer（AI），审查最终工作区 diff、验收标准与风险表：0 Critical / 1 Important / 6 Minor；Important 与 6 条 Minor 均已修复并回归（见 §8.2），无阻塞项、无逃逸 bug |
-| 结果摘要 | 本次全量 37 包（31 `ok` + 6 `no test files`）、486 顶层测试（478 唯一名）/1769 RUN、0 FAIL、0 SKIP，exit 0；Requirement 8/8、Scenario 25/25 有验收用例；8.1–8.3 完成；8.4、2.1/2.2 人工复审与 `[人写]` 任务完成状态、归档待人工确认（AI 未勾选 `[人写]`、未改写标记） |
+| 结果摘要 | 本次全量 37 包（31 `ok` + 6 `no test files`）、486 顶层测试（478 唯一名）/1769 RUN、0 FAIL、0 SKIP，exit 0；Requirement 8/8、Scenario 25/25 有验收用例；8.1–8.3 完成；2026-12-26 用户确认 `[人写]` 3.1/4.1/5.1/5.2/5.3 完成状态、2.1/2.2 人工复审、1.1–1.4 与 8.4 并归档（全部 35/35 任务勾选，`[人写]` 标记保留） |
+| 归档 | 已归档至 `openspec/changes/archive/2026-12-26-add-im-capability-policy/`；主 spec 为 `openspec/specs/im-capability-policy/spec.md`（8 个 Requirement / 25 个 Scenario，`openspec validate im-capability-policy --type spec` valid） |
 | 覆盖率实测 | 全仓语句覆盖率 90.3%（3831/4244 statements，`-race -count=1 -covermode=atomic`，`-coverpkg=./internal/...,./migrations/...`）；B3 关键文件与未覆盖路径见 §5.6；证据 [2026-12-26-add-im-capability-policy-coverage.txt](evidence/2026-12-26-add-im-capability-policy-coverage.txt) |
 | 共享真实进程冒烟（独立运行） | `add-gateway-smoke` 的 `make smoke` 40/40 PASS、`SMOKE PASSED` exit 0：真实 OS `SIGTERM` 退出码 0、`server_stopped`、端口拒绝连接、临时库已删除；B1/B2/B3 全链路进程级验证通过；证据见 [evidence/2026-12-26-gateway-smoke.txt](evidence/2026-12-26-gateway-smoke.txt) 与 [2026-12-26-add-gateway-smoke.md](2026-12-26-add-gateway-smoke.md)（不改变本报告全量 Go 运行结论） |
 
 ## 2. 测试范围与依据
 
-- **需求 / 验收标准**：[spec.md](../../openspec/changes/add-im-capability-policy/specs/im-capability-policy/spec.md) 的 8 个 Requirement / 25 个 Scenario——能力策略判定模型、基线版本与判定结果、策略版本化与并发更新、策略变更审计、策略管理授权与租户隔离、策略输入校验、能力判定端口与消息发送接入、会话创建与后续能力接入。
-- **设计 / 任务**：[proposal.md](../../openspec/changes/add-im-capability-policy/proposal.md)、[design.md](../../openspec/changes/add-im-capability-policy/design.md)、[tasks.md](../../openspec/changes/add-im-capability-policy/tasks.md)（第 7 节测试任务与测试矩阵、证据表）。
+- **需求 / 验收标准**：[spec.md](../../openspec/specs/im-capability-policy/spec.md) 的 8 个 Requirement / 25 个 Scenario——能力策略判定模型、基线版本与判定结果、策略版本化与并发更新、策略变更审计、策略管理授权与租户隔离、策略输入校验、能力判定端口与消息发送接入、会话创建与后续能力接入。
+- **设计 / 任务**：[proposal.md](../../openspec/changes/archive/2026-12-26-add-im-capability-policy/proposal.md)、[design.md](../../openspec/changes/archive/2026-12-26-add-im-capability-policy/design.md)、[tasks.md](../../openspec/changes/archive/2026-12-26-add-im-capability-policy/tasks.md)（第 7 节测试任务与测试矩阵、证据表）。
 - **测试范围**：两条管理 HTTP 路由（`GET/PUT /v1/im/capability-policy`）、domain 策略快照校验/规范化哈希/判定核心、策略仓储事务与行锁（基线 v0、版本推进、head 指针）、`CapabilityPolicyService`（判定/读取/更新/审计同事务）、`ScopePolicyAdminAuthorizer`/`DenyAllPolicyAdminAuthorizer`、`audit_events` 仓储与 `PolicyAuditAdapter`、identity `im_admin` scope 与迁移 `0004`–`0006`、消息发送与会话创建接入、网关 `app.BuildServerOptions` 真实策略装配、契约 `contracts/im-capability-policy.json`。
 - **不在本次范围**：B4 durable outbox/实时推送、B5 群组生命周期、B6 已读/消息动作、B7 语音入口与附件（B3 只保证 `im.voice.call` 判定语义可拒绝，不生成通话记录或信令事件）、Python/AI 服务、生产部署、长时间容量压测与人工渗透测试。
 - **依据文档**：[testing-standards.md](../standards/testing-standards.md)、[development-loop.md](../standards/development-loop.md)、[go-engineering.md](../standards/go-engineering.md)、[architecture.md](../architecture.md) §8.1、[contracts.md](../contracts.md)、[database.md](../database.md)、[api.md](../api.md)、[bugs.md](../bugs.md)。
@@ -30,7 +31,7 @@
 
 ## 3. 测试计划摘要
 
-按 [tasks.md](../../openspec/changes/add-im-capability-policy/tasks.md) 第 7 节与 design 测试计划执行：
+按 [tasks.md](../../openspec/changes/archive/2026-12-26-add-im-capability-policy/tasks.md) 第 7 节与 design 测试计划执行：
 
 1. **正面**：domain 精确度 3/2/1/0 全序、主体约束前置、未匹配显式默认、同精确度 DENY 优先、未知 feature 拒绝、基线 v0（含 `im.voice.call` 默认 DENY）、快照规范化 JSON + SHA-256；service 判定/读取/更新与基线确保、审计同事务；handler GET/PUT 严格 JSON 与响应形状；消息/会话创建接入传参；契约枚举/限制/路由/错误码对齐。
 2. **反面**：非法快照（schema/feature 集合/枚举/空主体/重复规则/超 20 规则/超 64 KiB/未知或 `null` 字段）、`expected_version` 失配 409、无变化 400、未授权 403、仅 `OPERATOR` 或普通 `im` token 403、策略拒绝 403 无副作用、技术故障 503、损坏快照 fail closed、超 1 MiB 请求体 413、跨 app 管理拒绝。
@@ -238,7 +239,7 @@
 - **用例 ID**：`TC-B3-<域>-<三位序号>`（`EVAL` 判定模型、`BASE` 基线与 fail closed、`VER` 版本化与并发、`AUD` 审计、`AUTH` 管理授权与租户隔离、`VAL` 输入校验、`SEND` 消息发送接入、`CONV` 会话创建接入、`OPS` 迁移/契约/装配/基础设施）；一个 TC 对应一个可读验收点，可关联多个顶层测试。
 - **默认前置条件**：除行内另注外，均包含在 §5.1 全量命令中——domain 用纯单测；service 用 fake 端口；repository/迁移/并发/故障/数据量/安全用真实 PostgreSQL 17 随机命名临时库并迁移到 0006；handler 用 `httptest` 完整链路；所有测试合成 app/principal/UUID/规则，`t.Cleanup` 清理资源。
 - **输入/步骤**：留 `—` 表示没有额外命令/参数，直接由全量运行中的自动化用例执行；并发用例注明 goroutine 数、独立实例数与同步原语。
-- **预期结果**：取自 [spec.md](../../openspec/changes/add-im-capability-policy/specs/im-capability-policy/spec.md) 与 [testing-standards.md](../standards/testing-standards.md) §5 对应维度的可观察行为，不写实现细节。
+- **预期结果**：取自 [spec.md](../../openspec/specs/im-capability-policy/spec.md) 与 [testing-standards.md](../standards/testing-standards.md) §5 对应维度的可观察行为，不写实现细节。
 - **本次实际 / 判定**：只依据本次 verbose 日志；本次 38 条 TC 均为 PASS。
 - **顶层测试归属**：§6.2 列出 B3 验收相关顶层测试；其余顶层测试（B1/B2 既有回归与平台包）在日志中全部 PASS，不重复展开；B3 验收用例与全仓回归共同构成 §5.2 的 486 个顶层测试运行实例。
 
@@ -427,7 +428,7 @@
 | 指标 | 结果 | 说明 |
 |---|---|---|
 | Requirement / Scenario 覆盖 | 8/8；25/25 | 每个 Requirement/Scenario 均有验收用例行（§6.2、§6.3），无「不适用」 |
-| 七维测试矩阵 | 7/7 覆盖 | 见 [tasks.md](../../openspec/changes/add-im-capability-policy/tasks.md) 测试矩阵与本文 §7.1 |
+| 七维测试矩阵 | 7/7 覆盖 | 见 [tasks.md](../../openspec/changes/archive/2026-12-26-add-im-capability-policy/tasks.md) 测试矩阵与本文 §7.1 |
 | B3 验收用例 | 38 个 TC | 全部在本次日志 PASS；覆盖 domain/service/handler/repository/contract/integration/gateway/identity 相关顶层测试 |
 | 全仓回归 | 486 个顶层测试运行实例 / 478 唯一名 / 37 包行 | 全部 PASS；含 B1/B2 既有回归与平台包 |
 | 全量 Go 测试 | 37 包：31 `ok` + 6 `no test files`；486 顶层测试 / 1283 子测试 / 1769 RUN / 1762 PASS / 0 FAIL / 0 SKIP | `-race -count=1 -v`，exit 0；`test/integration` 21.936s；统计块见 §5.2 |
@@ -441,20 +442,20 @@
 
 ## 10. 风险 / 结论 / 签署
 
-- **结论**：本次全量自动化运行（真实 PostgreSQL 17、`-race -count=1 -v`）37 包全部 `ok` 或有明确无测试文件说明，486 顶层测试 / 1769 RUN 中 0 FAIL、0 SKIP；spec 的 8 个 Requirement、25 个 Scenario 均有 PASS 验收用例；门禁与静态检查通过；追加覆盖率运行实测全仓语句覆盖率 90.3%（§5.6）；fresh 独立评审 0 Critical / 1 Important / 6 Minor 均已修复并回归，无阻塞项、无逃逸 bug。8.1–8.3 由 AI 完成；8.4、2.1/2.2 人工复审、`[人写]` 任务完成状态与归档待人工确认（AI 未勾选 `[人写]`、未改写标记）。
+- **结论**：本次全量自动化运行（真实 PostgreSQL 17、`-race -count=1 -v`）37 包全部 `ok` 或有明确无测试文件说明，486 顶层测试 / 1769 RUN 中 0 FAIL、0 SKIP；spec 的 8 个 Requirement、25 个 Scenario 均有 PASS 验收用例；门禁与静态检查通过；追加覆盖率运行实测全仓语句覆盖率 90.3%（§5.6）；fresh 独立评审 0 Critical / 1 Important / 6 Minor 均已修复并回归，无阻塞项、无逃逸 bug。8.1–8.3 由 AI 完成；2026-12-26 用户确认 `[人写]` 3.1/4.1/5.1/5.2/5.3 完成状态、2.1/2.2 人工复审、1.1–1.4 与 8.4 并归档至 `openspec/changes/archive/2026-12-26-add-im-capability-policy/`（主 spec `openspec/specs/im-capability-policy/spec.md`，全部 35/35 任务勾选；`[人写]` 标记保留）。
 - **残余风险**：
   - 真实 OS `SIGTERM` 退出码与端口释放由共享冒烟基线验证；未做容器级 `SIGKILL`/断电、备份恢复、长时间稳定性与超 10 万版本容量压测、连接池耗尽注入与人工渗透（§5.5）。
   - 覆盖率仅为本次实测（90.3%），尚无 `make check-tests` 阈值门禁；`capabilityPolicyRuleKey`/`capabilityPolicyRuleEqual` 同长度非空规则比较路径 0.0% 未覆盖，且未做分支覆盖率与 mutation 测试，判别力结论仍以关键用例静态三问抽审为主（§5.6、§9）。
   - 测试报告 stats 与矩阵的自动核对脚本（I5 task 6.3）尚未落地，当前由真实日志 + 一次性同口径统计 + 人工核对；报告全量核对已在提交前完成。
   - B7 语音入口尚未实现，B3 仅覆盖判定语义；B4–B7 能力入口接入后需补各自端到端测试。
-  - 2.1/2.2 迁移核心约束/授权 hunk 与 `[人写]` 核心仍待人工复审/确认，未获确认前不得归档。
+  - 2.1/2.2 迁移核心约束/授权 hunk 与 `[人写]` 核心已于 2026-12-26 经人工复审/确认并归档；后续修改仍须按 `[人写]`/`[AI写]` 分工执行。
 - **签署**：
 
 | 角色 | 姓名/标识 | 结论 | 日期 |
 |---|---|---|---|
 | 开发与测试执行 | AI（Claude Code） | 本次全量运行与证据留存完成，提交人工复核 | 2026-12-26 |
 | 独立评审 | fresh reviewer（AI） | 0 阻塞 / 1 Important / 6 Minor，已全部修复并回归 | 2026-12-26 |
-| 用户/负责人验收 | 用户 | 待确认 `[人写]` 完成状态、2.1/2.2 人工复审、8.4 与归档（尚未确认） | 待定 |
+| 用户/负责人验收 | 用户 | 确认 `[人写]` 完成状态、2.1/2.2 人工复审、8.4 与归档（2026-12-26） | 2026-12-26 |
 
 ## 11. 附件与证据
 
@@ -463,9 +464,9 @@
 - 本次统计输出：[evidence/2026-12-26-add-im-capability-policy-stats.md](evidence/2026-12-26-add-im-capability-policy-stats.md)（与 §5.2 逐字一致）
 - 本次门禁与缺环境日志：[evidence/2026-12-26-add-im-capability-policy-gates.txt](evidence/2026-12-26-add-im-capability-policy-gates.txt)
 - 本次覆盖率实测证据：[evidence/2026-12-26-add-im-capability-policy-coverage.txt](evidence/2026-12-26-add-im-capability-policy-coverage.txt)（命令、`go test -cover` 原始输出、合并 profile 口径、包/文件/函数覆盖率与未覆盖 block）
-- 任务清单、测试矩阵与证据表：[openspec/changes/add-im-capability-policy/tasks.md](../../openspec/changes/add-im-capability-policy/tasks.md)
-- 规格与场景：[spec.md](../../openspec/changes/add-im-capability-policy/specs/im-capability-policy/spec.md)
-- 设计与测试计划：[design.md](../../openspec/changes/add-im-capability-policy/design.md)
+- 任务清单、测试矩阵与证据表：[openspec/changes/archive/2026-12-26-add-im-capability-policy/tasks.md](../../openspec/changes/archive/2026-12-26-add-im-capability-policy/tasks.md)
+- 规格与场景：[spec.md](../../openspec/specs/im-capability-policy/spec.md)
+- 设计与测试计划：[design.md](../../openspec/changes/archive/2026-12-26-add-im-capability-policy/design.md)
 - 契约核对：[contracts.md](../contracts.md) 与 [`contracts/im-capability-policy.json`](../../contracts/im-capability-policy.json)
 - 接口使用说明：[api.md](../api.md)；缺陷/踩坑台账：[bugs.md](../bugs.md)
 - 数据库所有权/约束说明：[database.md](../database.md)
